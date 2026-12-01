@@ -233,7 +233,7 @@ export default function Home() {
           connections today.
         </p>
 
-        <div className="mx-auto mt-10 mb-10  !bg-red-400   grid max-w-6xl grid-cols-1 gap-6 text-left sm:grid-cols-2 lg:grid-cols-3">
+        <div className="mx-auto mt-10 mb-10     grid max-w-6xl grid-cols-1 gap-6 text-left sm:grid-cols-2 lg:grid-cols-3">
           {steps.map(({ step, title, description, image }) => (
             <div key={step} className="overflow-hidden rounded-3xl bg-gray-50">
               <div className="flex items-center justify-center opacity-80 bg-gradient-to-br from-[#f3ecfb] to-[#fdeef6] p-6">
