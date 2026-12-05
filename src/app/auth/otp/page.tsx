@@ -1,25 +1,23 @@
 "use client";
 
 import Image from "next/image";
-import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useRef, useState, type ClipboardEvent, type FormEvent, type KeyboardEvent } from "react";
+import { useRouter } from "next/navigation";
+import { useEffect, useRef, useState, type ClipboardEvent, type FormEvent, type KeyboardEvent } from "react";
+import toast from "react-hot-toast";
+import { apiPost, clearAuthFlow, errorMessage, readAuthFlow, safeNext, saveAuthFlow } from "@/lib/api-client";
 
 const OTP_LENGTH = 6;
 
 export default function OtpPage() {
-  return (
-    <Suspense>
-      <OtpForm />
-    </Suspense>
-  );
-}
-
-function OtpForm() {
   const [otp, setOtp] = useState<string[]>(Array(OTP_LENGTH).fill(""));
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const inputRefs = useRef<Array<HTMLInputElement | null>>([]);
   const router = useRouter();
-  const searchParams = useSearchParams();
-  const isSignupFlow = searchParams.get("flow") === "signup";
+
+  // The email and purpose come from the previous step (signup, login or forgot password).
+  useEffect(() => {
+    if (!readAuthFlow()) router.replace("/auth/login");
+  }, [router]);
 
   function updateDigit(index: number, value: string) {
     const digit = value.replace(/\D/g, "").slice(-1);
@@ -55,12 +53,47 @@ function OtpForm() {
     inputRefs.current[Math.min(pastedOtp.length, OTP_LENGTH - 1)]?.focus();
   }
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    const flow = readAuthFlow();
+    if (!flow) return router.replace("/auth/login");
+    if (!otp.every(Boolean)) return;
 
-    if (otp.every(Boolean)) {
-      router.push(isSignupFlow ? "/auth/profile-setup" : "/auth/create-password");
+    setIsSubmitting(true);
+    const result = await apiPost<{ resetToken?: string }>("/api/auth/otp/verify", {
+      email: flow.email,
+      purpose: flow.purpose,
+      code: otp.join(""),
+      remember: flow.remember,
+    });
+    setIsSubmitting(false);
+
+    if (!result.success) {
+      toast.error(errorMessage(result));
+      setOtp(Array(OTP_LENGTH).fill(""));
+      inputRefs.current[0]?.focus();
+      return;
     }
+
+    if (flow.purpose === "RESET_PASSWORD") {
+      saveAuthFlow({ ...flow, resetToken: result.data.resetToken });
+      router.push("/auth/create-password");
+      return;
+    }
+
+    clearAuthFlow();
+    router.replace(flow.purpose === "SIGNUP" ? "/auth/profile-setup" : safeNext(flow.next));
+    router.refresh();
+  }
+
+  async function handleResend() {
+    const flow = readAuthFlow();
+    if (!flow) return router.replace("/auth/login");
+
+    setOtp(Array(OTP_LENGTH).fill(""));
+    const result = await apiPost("/api/auth/otp/send", { email: flow.email, purpose: flow.purpose });
+    if (result.success) toast.success("A new code is on its way");
+    else toast.error(errorMessage(result));
   }
 
   return (
@@ -121,9 +154,10 @@ function OtpForm() {
 
               <button
                 type="submit"
-                className="mt-7 h-11 w-full rounded-lg bg-gradient-to-r from-[#ff5870] to-[#ff7651] text-sm font-semibold text-white transition-opacity hover:opacity-90"
+                disabled={isSubmitting}
+                className="mt-7 h-11 w-full rounded-lg bg-gradient-to-r from-[#ff5870] to-[#ff7651] text-sm font-semibold text-white transition-opacity hover:opacity-90 disabled:opacity-60"
               >
-                Verify
+                {isSubmitting ? "Verifying..." : "Verify"}
               </button>
             </form>
 
@@ -131,7 +165,7 @@ function OtpForm() {
               Didn&apos;t receive OTP?{" "}
               <button
                 type="button"
-                onClick={() => setOtp(Array(OTP_LENGTH).fill(""))}
+                onClick={handleResend}
                 className="font-semibold text-white hover:underline"
               >
                 Resend OTP

@@ -22,7 +22,29 @@ export const publicUserSelect = {
   createdAt: true,
 } satisfies Prisma.UserSelect;
 
-const notDeleted = { deletedAt: null } satisfies Prisma.UserWhereInput;
+/** The signed-in user's own view: public fields plus private account settings. */
+export const meSelect = {
+  ...publicUserSelect,
+  phone: true,
+  emailVerified: true,
+  twoFactorEnabled: true,
+  notifications: true,
+  selfie: true,
+} satisfies Prisma.UserSelect;
+
+export class UsernameTakenError extends Error {
+  constructor() {
+    super("This username is already taken");
+  }
+}
+
+/**
+ * Users that are not soft-deleted. On MongoDB, `deletedAt: null` only matches an explicit null,
+ * and Prisma leaves unset optional fields out of the document, so "missing" must be matched too.
+ */
+export const notDeleted = {
+  OR: [{ deletedAt: null }, { deletedAt: { isSet: false } }],
+} satisfies Prisma.UserWhereInput;
 
 export const userService = {
   list() {
@@ -33,11 +55,24 @@ export const userService = {
     });
   },
 
-  getById(id: string) {
-    return prisma.user.findFirst({ where: { id, ...notDeleted }, select: publicUserSelect });
+  /** The signed-in user's own profile (includes private settings). */
+  getMe(id: string) {
+    return prisma.user.findUniqueOrThrow({ where: { id }, select: meSelect });
   },
 
-  update(id: string, data: UpdateUserInput) {
+  getById(id: string) {
+    return prisma.user.findFirst({ where: { AND: [{ id }, notDeleted] }, select: publicUserSelect });
+  },
+
+  async update(id: string, data: UpdateUserInput) {
+    // Uniqueness is enforced here (not by a DB index), see the note on User.username in the schema.
+    if (data.username) {
+      const taken = await prisma.user.findFirst({
+        where: { id: { not: id }, username: { equals: data.username, mode: "insensitive" } },
+        select: { id: true },
+      });
+      if (taken) throw new UsernameTakenError();
+    }
     return prisma.user.update({ where: { id }, data, select: publicUserSelect });
   },
 

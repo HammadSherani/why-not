@@ -1,43 +1,49 @@
-import { NextRequest, NextResponse } from "next/server";
-import { userService } from "@/server/services/user.service";
-import { updateUserSchema } from "@/server/validations/user.schema";
 import { HTTP_STATUS } from "@/constants";
-import type { ApiResponse } from "@/types";
+import { fail, ok, parseBody, unauthorized } from "@/server/http";
+import { deleteSession, getCurrentUser } from "@/server/auth/session";
+import { UsernameTakenError, userService } from "@/server/services/user.service";
+import { updateUserSchema } from "@/server/validations/user.schema";
 
 type Params = { params: Promise<{ id: string }> };
 
-export async function GET(_req: NextRequest, { params }: Params) {
+const isObjectId = (id: string) => /^[a-f\d]{24}$/i.test(id);
+const forbidden = () => fail(HTTP_STATUS.FORBIDDEN, "You can only change your own account", { code: "FORBIDDEN" });
+
+export async function GET(_req: Request, { params }: Params) {
+  if (!(await getCurrentUser())) return unauthorized();
+
   const { id } = await params;
-  const user = await userService.getById(id);
-
-  if (!user) {
-    return NextResponse.json<ApiResponse<never>>(
-      { success: false, error: "User not found" },
-      { status: HTTP_STATUS.NOT_FOUND }
-    );
-  }
-
-  return NextResponse.json<ApiResponse<typeof user>>({ success: true, data: user });
+  const user = isObjectId(id) ? await userService.getById(id) : null;
+  if (!user) return fail(HTTP_STATUS.NOT_FOUND, "User not found");
+  return ok(user);
 }
 
-export async function PATCH(req: NextRequest, { params }: Params) {
+export async function PATCH(req: Request, { params }: Params) {
+  const me = await getCurrentUser();
+  if (!me) return unauthorized();
   const { id } = await params;
-  const body = await req.json();
-  const parsed = updateUserSchema.safeParse(body);
+  if (id !== me.id) return forbidden();
 
-  if (!parsed.success) {
-    return NextResponse.json<ApiResponse<never>>(
-      { success: false, error: "Validation failed", issues: parsed.error.flatten().fieldErrors },
-      { status: HTTP_STATUS.BAD_REQUEST }
-    );
+  const { data, response } = await parseBody(req, updateUserSchema);
+  if (response) return response;
+
+  try {
+    return ok(await userService.update(id, data));
+  } catch (error) {
+    if (error instanceof UsernameTakenError) {
+      return fail(HTTP_STATUS.CONFLICT, error.message, { code: "USERNAME_TAKEN" });
+    }
+    throw error;
   }
-
-  const user = await userService.update(id, parsed.data);
-  return NextResponse.json<ApiResponse<typeof user>>({ success: true, data: user });
 }
 
-export async function DELETE(_req: NextRequest, { params }: Params) {
+export async function DELETE(_req: Request, { params }: Params) {
+  const me = await getCurrentUser();
+  if (!me) return unauthorized();
   const { id } = await params;
+  if (id !== me.id) return forbidden();
+
   await userService.remove(id);
-  return NextResponse.json<ApiResponse<{ id: string }>>({ success: true, data: { id } });
+  await deleteSession();
+  return ok({ id });
 }

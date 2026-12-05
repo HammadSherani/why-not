@@ -2,10 +2,11 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { Bell, ChevronDown, UserRound } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import ThemeToggle from "@/components/layout/ThemeToggle";
+import { apiPost } from "@/lib/api-client";
 
 const planMenuItems = [
   { label: "Create Plan", href: "/plan/create-my-plan" },
@@ -20,6 +21,7 @@ const profileMenuItems = [
 
 export default function Header() {
   const pathname = usePathname();
+  const router = useRouter();
   const [isPlanMenuOpen, setIsPlanMenuOpen] = useState(false);
   const [isProfileMenuOpen, setIsProfileMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -158,12 +160,17 @@ export default function Header() {
           )}
         </div>
         <ThemeToggle />
-        <Link
-          href="/auth/login"
+        <button
+          type="button"
+          onClick={async () => {
+            await apiPost("/api/auth/logout");
+            router.replace("/auth/login");
+            router.refresh();
+          }}
           className="rounded-full bg-gradient-to-r from-[#ff5870] to-[#ff7651] px-5 py-2.5 text-sm font-semibold text-white"
         >
           Log out
-        </Link>
+        </button>
       </div>
     </header>
   );

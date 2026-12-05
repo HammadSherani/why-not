@@ -3,7 +3,8 @@
 import Image from "next/image";
 import { Eye, EyeOff, Lock } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
+import { apiPost, clearAuthFlow, errorMessage, readAuthFlow } from "@/lib/api-client";
 
 export default function CreatePasswordPage() {
   const [password, setPassword] = useState("");
@@ -11,9 +12,15 @@ export default function CreatePasswordPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [message, setMessage] = useState("");
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const router = useRouter();
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  // Reached only after verifying a RESET_PASSWORD code, which leaves a reset token in the flow.
+  useEffect(() => {
+    if (!readAuthFlow()?.resetToken) router.replace("/auth/forgot-password");
+  }, [router]);
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
     if (password.length < 8) {
@@ -26,7 +33,21 @@ export default function CreatePasswordPage() {
       return;
     }
 
-    router.push("/auth/profile-setup");
+    const resetToken = readAuthFlow()?.resetToken;
+    if (!resetToken) return router.replace("/auth/forgot-password");
+
+    setIsSubmitting(true);
+    const result = await apiPost("/api/auth/reset-password", { resetToken, password });
+    setIsSubmitting(false);
+
+    if (!result.success) {
+      setMessage(errorMessage(result));
+      return;
+    }
+
+    clearAuthFlow();
+    router.replace("/discover");
+    router.refresh();
   }
 
   return (
@@ -117,7 +138,8 @@ export default function CreatePasswordPage() {
 
               <button
                 type="submit"
-                className="mt-2 h-11 w-full rounded-lg bg-gradient-to-r from-[#ff5870] to-[#ff7651] text-sm font-semibold text-white transition-opacity hover:opacity-90"
+                disabled={isSubmitting}
+                className="disabled:opacity-60 mt-2 h-11 w-full rounded-lg bg-gradient-to-r from-[#ff5870] to-[#ff7651] text-sm font-semibold text-white transition-opacity hover:opacity-90"
               >
                 Continue
               </button>

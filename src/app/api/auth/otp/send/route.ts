@@ -1,0 +1,17 @@
+import { ok, parseBody } from "@/server/http";
+import { handleAuthError } from "@/server/auth/handle";
+import { authService } from "@/server/services/auth.service";
+import { sendOtpSchema } from "@/server/validations/auth.schema";
+
+/** (Re)sends a code. Always reports success for unknown emails so accounts can't be enumerated. */
+export async function POST(req: Request) {
+  const { data, response } = await parseBody(req, sendOtpSchema);
+  if (response) return response;
+
+  try {
+    await authService.sendOtp(data.email, data.purpose);
+    return ok({ sent: true });
+  } catch (error) {
+    return handleAuthError(error);
+  }
+}

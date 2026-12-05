@@ -6,6 +6,8 @@ export type ApiSuccess<T> = {
 export type ApiError = {
   success: false;
   error: string;
+  /** Machine-readable reason, e.g. EMAIL_NOT_VERIFIED. */
+  code?: string;
   issues?: Record<string, string[] | undefined>;
 };
 

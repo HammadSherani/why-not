@@ -1,9 +1,9 @@
-import { NextResponse } from "next/server";
+import { ok, unauthorized } from "@/server/http";
+import { getCurrentUser } from "@/server/auth/session";
 import { userService } from "@/server/services/user.service";
-import type { ApiResponse } from "@/types";
 
 // Users are created through the auth signup flow (password hashing + OTP), not here.
 export async function GET() {
-  const users = await userService.list();
-  return NextResponse.json<ApiResponse<typeof users>>({ success: true, data: users });
+  if (!(await getCurrentUser())) return unauthorized();
+  return ok(await userService.list());
 }

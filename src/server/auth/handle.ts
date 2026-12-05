@@ -1,0 +1,16 @@
+import { HTTP_STATUS } from "@/constants";
+import { fail } from "@/server/http";
+import { OtpCooldownError } from "@/server/auth/otp";
+import { AuthError } from "@/server/services/auth.service";
+
+/** Maps known auth errors to API responses; anything else becomes a logged 500. */
+export function handleAuthError(error: unknown) {
+  if (error instanceof AuthError) return fail(error.status, error.message, { code: error.code });
+  if (error instanceof OtpCooldownError) {
+    return fail(HTTP_STATUS.TOO_MANY_REQUESTS, `${error.message} (${error.retryAfterSeconds}s)`, {
+      code: "OTP_COOLDOWN",
+    });
+  }
+  console.error(error);
+  return fail(HTTP_STATUS.INTERNAL_SERVER_ERROR, "Something went wrong. Please try again.");
+}

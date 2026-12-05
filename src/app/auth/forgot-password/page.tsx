@@ -4,17 +4,31 @@ import Image from "next/image";
 import { Mail } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { FormEvent, useState } from "react";
+import toast from "react-hot-toast";
+import { apiPost, errorMessage, saveAuthFlow } from "@/lib/api-client";
 
 export default function ForgotPasswordPage() {
   const [contact, setContact] = useState("");
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const router = useRouter();
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    const email = contact.trim().toLowerCase();
+    if (!email) return;
 
-    if (contact.trim()) {
-      router.push("/auth/otp");
+    setIsSubmitting(true);
+    const result = await apiPost("/api/auth/forgot-password", { email });
+    setIsSubmitting(false);
+
+    if (!result.success) {
+      toast.error(errorMessage(result));
+      return;
     }
+
+    saveAuthFlow({ email, purpose: "RESET_PASSWORD" });
+    toast.success("If this email has an account, we've sent a code");
+    router.push("/auth/otp");
   }
 
   return (
@@ -54,13 +68,14 @@ export default function ForgotPasswordPage() {
               <label className="flex h-14 items-center gap-3 rounded-xl border border-white/70 bg-black/15 px-4">
                 <Mail size={18} className="shrink-0 text-white" />
                 <input
-                  type="text"
+                  type="email"
+                  autoComplete="email"
                   value={contact}
                   onChange={(event) => {
                     setContact(event.target.value);
                   }}
-                  placeholder="Email or Phone"
-                  aria-label="Email or Phone"
+                  placeholder="Email"
+                  aria-label="Email"
                   required
                   className="w-full bg-transparent text-sm text-white placeholder-white/75 outline-none"
                 />
@@ -68,7 +83,8 @@ export default function ForgotPasswordPage() {
 
               <button
                 type="submit"
-                className="h-14 w-full rounded-xl bg-gradient-to-r from-[#ff5870] to-[#ff7651] text-sm font-semibold text-white transition-opacity hover:opacity-90"
+                disabled={isSubmitting}
+                className="disabled:opacity-60 h-14 w-full rounded-xl bg-gradient-to-r from-[#ff5870] to-[#ff7651] text-sm font-semibold text-white transition-opacity hover:opacity-90"
               >
                 Continue
               </button>

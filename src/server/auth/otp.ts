@@ -1,0 +1,84 @@
+import { createHmac, randomInt, timingSafeEqual } from "crypto";
+import type { OtpPurpose } from "@prisma/client";
+import { prisma } from "@/lib/prisma";
+import { env } from "@/config/env";
+import { sendMail } from "@/server/mail";
+
+const OTP_TTL_MS = 10 * 60 * 1000;
+const RESEND_COOLDOWN_MS = 60 * 1000;
+const MAX_ATTEMPTS = 5;
+
+const subjects: Record<OtpPurpose, string> = {
+  SIGNUP: "Verify your email",
+  RESET_PASSWORD: "Reset your password",
+  TWO_FACTOR: "Your sign-in code",
+};
+
+function hashCode(email: string, code: string) {
+  return createHmac("sha256", env.JWT_SECRET).update(`${email}:${code}`).digest("hex");
+}
+
+export class OtpCooldownError extends Error {
+  constructor(public retryAfterSeconds: number) {
+    super("Please wait before requesting a new code");
+  }
+}
+
+/** Creates a fresh 6-digit code (invalidating older ones) and emails it. */
+export async function issueOtp(email: string, purpose: OtpPurpose) {
+  const latest = await prisma.otpCode.findFirst({
+    where: { email, purpose },
+    orderBy: { createdAt: "desc" },
+  });
+  if (latest) {
+    const elapsed = Date.now() - latest.createdAt.getTime();
+    if (elapsed < RESEND_COOLDOWN_MS) {
+      throw new OtpCooldownError(Math.ceil((RESEND_COOLDOWN_MS - elapsed) / 1000));
+    }
+  }
+
+  const code = randomInt(0, 1_000_000).toString().padStart(6, "0");
+  const now = new Date();
+
+  await prisma.$transaction([
+    prisma.otpCode.updateMany({ where: { email, purpose, consumedAt: null }, data: { consumedAt: now } }),
+    prisma.otpCode.create({
+      // consumedAt is written as an explicit null: on MongoDB, `consumedAt: null` filters don't match a missing field.
+      data: {
+        email,
+        purpose,
+        codeHash: hashCode(email, code),
+        expiresAt: new Date(now.getTime() + OTP_TTL_MS),
+        consumedAt: null,
+      },
+    }),
+  ]);
+
+  await sendMail({
+    to: email,
+    subject: `${subjects[purpose]} - Why Not?`,
+    text: `Your Why Not? code is ${code}. It expires in 10 minutes. If you didn't request it, ignore this email.`,
+    html: `<p>Your <strong>Why Not?</strong> code is:</p><p style="font-size:28px;font-weight:700;letter-spacing:6px">${code}</p><p>It expires in 10 minutes. If you didn't request it, ignore this email.</p>`,
+  });
+}
+
+/** Checks a code and consumes it on success. Counts failed attempts against the active code. */
+export async function verifyOtp(email: string, purpose: OtpPurpose, code: string) {
+  const otp = await prisma.otpCode.findFirst({
+    where: { email, purpose, consumedAt: null },
+    orderBy: { createdAt: "desc" },
+  });
+  if (!otp || otp.expiresAt < new Date() || otp.attempts >= MAX_ATTEMPTS) return false;
+
+  const expected = Buffer.from(otp.codeHash, "hex");
+  const actual = Buffer.from(hashCode(email, code), "hex");
+  const matches = expected.length === actual.length && timingSafeEqual(expected, actual);
+
+  if (!matches) {
+    await prisma.otpCode.update({ where: { id: otp.id }, data: { attempts: { increment: 1 } } });
+    return false;
+  }
+
+  await prisma.otpCode.update({ where: { id: otp.id }, data: { consumedAt: new Date() } });
+  return true;
+}

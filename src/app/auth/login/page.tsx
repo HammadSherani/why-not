@@ -2,11 +2,63 @@
 
 import Image from "next/image";
 import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
 import { Eye, EyeOff, Lock, Mail } from "lucide-react";
-import { useState } from "react";
+import { Suspense, useState, type FormEvent } from "react";
+import toast from "react-hot-toast";
+import { apiPost, errorMessage, safeNext, saveAuthFlow } from "@/lib/api-client";
+
+type LoginResult = { twoFactorRequired: true; email: string } | { twoFactorRequired: false };
 
 export default function LoginPage() {
+  return (
+    <Suspense>
+      <LoginForm />
+    </Suspense>
+  );
+}
+
+function LoginForm() {
+  const router = useRouter();
+  const next = safeNext(useSearchParams().get("next"));
   const [showPassword, setShowPassword] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    const identifier = String(form.get("identifier") ?? "").trim();
+    const remember = form.get("remember") === "on";
+
+    setIsSubmitting(true);
+    const result = await apiPost<LoginResult>("/api/auth/login", {
+      identifier,
+      password: String(form.get("password") ?? ""),
+      remember,
+    });
+    setIsSubmitting(false);
+
+    if (!result.success) {
+      // Unverified accounts can't have a username yet, so the identifier is their email.
+      if (result.code === "EMAIL_NOT_VERIFIED") {
+        saveAuthFlow({ email: identifier.toLowerCase(), purpose: "SIGNUP", remember, next });
+        toast(result.error);
+        router.push("/auth/otp");
+        return;
+      }
+      toast.error(errorMessage(result));
+      return;
+    }
+
+    if (result.data.twoFactorRequired) {
+      saveAuthFlow({ email: result.data.email, purpose: "TWO_FACTOR", remember, next });
+      router.push("/auth/otp");
+      return;
+    }
+
+    router.replace(next);
+    router.refresh();
+  }
 
   return (
     <main className="min-h-screen overflow-hidden bg-[#111827]">
@@ -40,11 +92,14 @@ export default function LoginPage() {
               Access your dashboard to manage orders and menu.
             </p>
 
-            <div className="mt-5 space-y-3">
+            <form onSubmit={handleSubmit} className="mt-5 space-y-3">
               <label className="flex h-10 items-center gap-2 rounded-lg border border-white/35 bg-white/[0.03] px-3">
                 <Mail size={16} className="shrink-0 text-white/75" />
                 <input
-                  type="email"
+                  type="text"
+                  name="identifier"
+                  autoComplete="username"
+                  required
                   placeholder="Email or user name"
                   className="w-full bg-transparent text-sm text-white placeholder-white/60 outline-none"
                 />
@@ -54,7 +109,10 @@ export default function LoginPage() {
                 <Lock size={16} className="shrink-0 text-white/75" />
                 <input
                   type={showPassword ? "text" : "password"}
-                  placeholder="Confirm password"
+                  name="password"
+                  autoComplete="current-password"
+                  required
+                  placeholder="Password"
                   className="w-full bg-transparent text-sm text-white placeholder-white/60 outline-none"
                 />
                 <button
@@ -71,6 +129,7 @@ export default function LoginPage() {
                 <label className="flex items-center gap-2">
                   <input
                     type="checkbox"
+                    name="remember"
                     className="size-3.5 accent-[#ff6670]"
                   />
                   Remember me
@@ -80,13 +139,14 @@ export default function LoginPage() {
                 </Link>
               </div>
 
-              <Link
-                href="/discover"
-                className="mt-1 flex h-11 w-full items-center justify-center rounded-lg bg-gradient-to-r from-[#ff5870] to-[#ff7651] text-sm font-semibold text-white transition-opacity hover:opacity-90"
+              <button
+                type="submit"
+                disabled={isSubmitting}
+                className="mt-1 flex h-11 w-full items-center justify-center rounded-lg bg-gradient-to-r from-[#ff5870] to-[#ff7651] text-sm font-semibold text-white transition-opacity hover:opacity-90 disabled:opacity-60"
               >
-                Login
-              </Link>
-            </div>
+                {isSubmitting ? "Logging in..." : "Login"}
+              </button>
+            </form>
 
             <p className="mt-3 text-center text-sm text-white/80">
               Don&apos;t have an account?{" "}
