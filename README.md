@@ -79,6 +79,7 @@ prisma/
 | `Message` | Chat message: text, or a shared plan |
 | `Block` | User blocks another user |
 | `Report` | User reports another user |
+| `RateLimit` | Request counters for rate limiting |
 
 Images are stored on Cloudinary; the DB keeps `{ url, publicId }` (`Photo` type).
 
@@ -95,3 +96,21 @@ The role can only be granted from the command line, for an account that already 
 npm run make-admin -- someone@example.com
 npm run make-admin -- someone@example.com --remove
 ```
+
+## Rate limiting
+
+Limits live in `src/server/rate-limit.ts` (`rateRules`) and are counted in MongoDB, so they
+hold across server instances. Over the limit, the API returns `429` with code `RATE_LIMITED`
+and a `Retry-After` header.
+
+| What | Limit |
+|---|---|
+| Login | 30 per IP per 15 min; 8 wrong passwords per account per 15 min |
+| Signup | 10 per IP per hour |
+| OTP codes emailed | 6 per email per hour (plus the 60s resend cooldown); 20 requests per IP per hour |
+| OTP verify | 10 per email per 15 min; 30 per IP per 15 min |
+| Reset / change password | 10 per IP per 15 min / 5 per user per 15 min |
+| Chat messages | 30 per user per minute |
+
+The IP comes from `x-forwarded-for`, which hosts such as Vercel set. Behind a host that
+doesn't, the header can be spoofed, so the per-account limits are the ones to rely on.

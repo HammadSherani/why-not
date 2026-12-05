@@ -331,3 +331,14 @@ model Report {
   @@index([status])
   @@map("reports")
 }
+
+/// Fixed-window request counters for rate limiting. One row per key (e.g. "login-ip:1.2.3.4").
+model RateLimit {
+  id      String   @id @default(auto()) @map("_id") @db.ObjectId
+  key     String   @unique
+  count   Int
+  resetAt DateTime
+
+  @@index([resetAt])
+  @@map("rate_limits")
+}

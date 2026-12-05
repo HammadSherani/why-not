@@ -3,7 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { Bell, ChevronDown, UserRound } from "lucide-react";
+import { Bell, ChevronDown, Menu, UserRound, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import ThemeToggle from "@/components/layout/ThemeToggle";
 import { useMe } from "@/hooks/use-me";
@@ -57,11 +57,13 @@ export default function Header() {
   const [isPlanMenuOpen, setIsPlanMenuOpen] = useState(false);
   const [isProfileMenuOpen, setIsProfileMenuOpen] = useState(false);
   const [isNotificationsOpen, setIsNotificationsOpen] = useState(false);
+  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [notifications, setNotifications] = useState<NotificationSummary | null>(null);
   const { me } = useMe();
   const menuRef = useRef<HTMLDivElement>(null);
   const profileMenuRef = useRef<HTMLDivElement>(null);
   const notificationsRef = useRef<HTMLDivElement>(null);
+  const mobileMenuRef = useRef<HTMLDivElement>(null);
 
   const loadNotifications = useCallback(async () => {
     const result = await apiGet<NotificationSummary>("/api/me/notifications");
@@ -102,17 +104,42 @@ export default function Header() {
       if (notificationsRef.current && !notificationsRef.current.contains(event.target as Node)) {
         setIsNotificationsOpen(false);
       }
+      if (mobileMenuRef.current && !mobileMenuRef.current.contains(event.target as Node)) {
+        setIsMobileMenuOpen(false);
+      }
     }
     document.addEventListener("mousedown", handleClickOutside);
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
 
+  useEffect(() => {
+    if (!isMobileMenuOpen) return;
+    function handleEscape(event: KeyboardEvent) {
+      if (event.key === "Escape") setIsMobileMenuOpen(false);
+    }
+    document.addEventListener("keydown", handleEscape);
+    return () => document.removeEventListener("keydown", handleEscape);
+  }, [isMobileMenuOpen]);
+
+  async function logOut() {
+    await apiPost("/api/auth/logout");
+    router.replace("/auth/login");
+    router.refresh();
+  }
+
   const isDiscoverActive = pathname?.startsWith("/discover");
   const isPlanActive = pathname?.startsWith("/plan");
   const isChatActive = pathname?.startsWith("/chat");
+  const isActive = (href: string) => pathname === href || pathname?.startsWith(`${href}/`);
+
+  const mobileLinks = [
+    { label: "Discover", href: "/discover", active: !!isDiscoverActive, badge: 0 },
+    ...planMenuItems.map(({ label, href }) => ({ label, href, active: !!isActive(href), badge: 0 })),
+    { label: "Chat", href: "/chat", active: !!isChatActive, badge: notifications?.unreadMessages ?? 0 },
+  ];
 
   return (
-    <header className="flex items-center justify-between gap-4 px-6 py-6 sm:px-10 sm:py-8 lg:px-16 xl:px-24">
+    <header className="relative flex items-center justify-between gap-4 px-6 py-6 sm:px-10 sm:py-8 lg:px-16 xl:px-24">
       <Link href="/discover">
         <Image src="/assets/logo.png" alt="WhyNot" width={90} height={58} className="hidden h-auto w-16 dark:block" />
         <Image
@@ -274,15 +301,65 @@ export default function Header() {
         <ThemeToggle />
         <button
           type="button"
-          onClick={async () => {
-            await apiPost("/api/auth/logout");
-            router.replace("/auth/login");
-            router.refresh();
-          }}
-          className="rounded-full bg-gradient-to-r from-[#ff5870] to-[#ff7651] px-5 py-2.5 text-sm font-semibold text-white"
+          onClick={logOut}
+          className="hidden rounded-full bg-gradient-to-r from-[#ff5870] to-[#ff7651] px-5 py-2.5 text-sm font-semibold text-white sm:block"
         >
           Log out
         </button>
+
+        {/* Small screens: the nav above is hidden, so it lives in this menu instead. */}
+        <div ref={mobileMenuRef} className="sm:hidden">
+          <button
+            type="button"
+            aria-label={isMobileMenuOpen ? "Close menu" : "Open menu"}
+            aria-expanded={isMobileMenuOpen}
+            aria-controls="mobile-menu"
+            onClick={() => setIsMobileMenuOpen((open) => !open)}
+            className="relative flex text-black/70 hover:text-black dark:text-white/80 dark:hover:text-white"
+          >
+            {isMobileMenuOpen ? <X size={24} /> : <Menu size={24} />}
+            {!isMobileMenuOpen && <Badge count={notifications?.unreadMessages ?? 0} />}
+          </button>
+
+          {isMobileMenuOpen && (
+            <nav
+              id="mobile-menu"
+              className="absolute inset-x-4 top-full z-50 overflow-hidden rounded-xl border border-black/10 bg-white py-2 shadow-xl dark:border-white/15 dark:bg-[#121212]"
+            >
+              {mobileLinks.map(({ label, href, active, badge }) => (
+                <Link
+                  key={href}
+                  href={href}
+                  onClick={() => setIsMobileMenuOpen(false)}
+                  aria-current={active ? "page" : undefined}
+                  className={`flex items-center justify-between px-5 py-3 text-sm ${
+                    active
+                      ? "bg-[#ff5870]/10 font-semibold text-[#ff5870]"
+                      : "text-black/75 hover:bg-black/5 dark:text-white/80 dark:hover:bg-white/5"
+                  }`}
+                >
+                  {label}
+                  {badge > 0 && (
+                    <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-[#ff5870] px-1.5 text-[10px] font-semibold text-white">
+                      {badge > 9 ? "9+" : badge}
+                    </span>
+                  )}
+                </Link>
+              ))}
+              <div className="mx-5 my-2 border-t border-black/10 dark:border-white/10" />
+              <button
+                type="button"
+                onClick={() => {
+                  setIsMobileMenuOpen(false);
+                  void logOut();
+                }}
+                className="block w-full px-5 py-3 text-left text-sm font-semibold text-[#ff5870] hover:bg-black/5 dark:hover:bg-white/5"
+              >
+                Log out
+              </button>
+            </nav>
+          )}
+        </div>
       </div>
     </header>
   );

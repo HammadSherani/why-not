@@ -3,6 +3,7 @@ import type { OtpPurpose } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { env } from "@/config/env";
 import { sendMail } from "@/server/mail";
+import { hit, rateRules } from "@/server/rate-limit";
 
 const OTP_TTL_MS = 10 * 60 * 1000;
 const RESEND_COOLDOWN_MS = 60 * 1000;
@@ -19,8 +20,11 @@ function hashCode(email: string, code: string) {
 }
 
 export class OtpCooldownError extends Error {
-  constructor(public retryAfterSeconds: number) {
-    super("Please wait before requesting a new code");
+  constructor(
+    public retryAfterSeconds: number,
+    message = "Please wait before requesting a new code"
+  ) {
+    super(message);
   }
 }
 
@@ -36,6 +40,11 @@ export async function issueOtp(email: string, purpose: OtpPurpose) {
       throw new OtpCooldownError(Math.ceil((RESEND_COOLDOWN_MS - elapsed) / 1000));
     }
   }
+
+  // Caps codes per address across every route that sends one (signup, login, resend, forgot password),
+  // so nobody can flood an inbox or keep drawing fresh codes to guess.
+  const quota = await hit(rateRules.otpEmail, email);
+  if (!quota.allowed) throw new OtpCooldownError(quota.retryAfterSeconds, rateRules.otpEmail.message);
 
   const code = randomInt(0, 1_000_000).toString().padStart(6, "0");
   const now = new Date();

@@ -48,6 +48,18 @@ const publicChatUser = ({ deletedAt, suspendedAt, ...user }: ChatUser) => ({
 });
 
 /** The match, if `userId` is one of its two people, plus which side they are on. */
+/**
+ * Sets fields on one match with a single MongoDB update. Prisma's update/updateMany on MongoDB
+ * wrap the write in a transaction, which fails with a write conflict when both people send or
+ * read at the same moment (and the message would already be saved by then).
+ */
+async function setMatchFields(matchId: string, fields: Record<string, Date | string>) {
+  const $set = Object.fromEntries(
+    Object.entries(fields).map(([key, value]) => [key, value instanceof Date ? { $date: value.toISOString() } : value])
+  );
+  await prisma.$runCommandRaw({ update: "matches", updates: [{ q: { _id: { $oid: matchId } }, u: { $set } }] });
+}
+
 async function loadMatch(matchId: string, userId: string) {
   if (!isObjectId(matchId)) throw matchNotFound();
   const match = await prisma.match.findUnique({
@@ -178,23 +190,17 @@ export const chatService = {
       },
       select: messageSelect,
     });
-    await prisma.match.update({
-      where: { id: matchId },
-      data: {
-        lastMessageAt: message.createdAt,
-        lastMessagePreview: preview,
-        // Your own message means you've seen everything before it.
-        [isOrganizer ? "organizerLastReadAt" : "participantLastReadAt"]: message.createdAt,
-      },
+    await setMatchFields(matchId, {
+      lastMessageAt: message.createdAt,
+      lastMessagePreview: preview,
+      // Your own message means you've seen everything before it.
+      [isOrganizer ? "organizerLastReadAt" : "participantLastReadAt"]: message.createdAt,
     });
     return message;
   },
 
   async markRead(matchId: string, userId: string) {
     const { isOrganizer } = await loadMatch(matchId, userId);
-    await prisma.match.update({
-      where: { id: matchId },
-      data: { [isOrganizer ? "organizerLastReadAt" : "participantLastReadAt"]: new Date() },
-    });
+    await setMatchFields(matchId, { [isOrganizer ? "organizerLastReadAt" : "participantLastReadAt"]: new Date() });
   },
 };
