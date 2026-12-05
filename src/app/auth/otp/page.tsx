@@ -20,7 +20,14 @@ export default function OtpPage() {
   }, [router]);
 
   function updateDigit(index: number, value: string) {
-    const digit = value.replace(/\D/g, "").slice(-1);
+    const digits = value.replace(/\D/g, "");
+    // Autofill (e.g. the phone's "code from email" suggestion) puts the whole code in one box.
+    if (digits.length >= OTP_LENGTH) {
+      setOtp(digits.slice(0, OTP_LENGTH).split(""));
+      inputRefs.current[OTP_LENGTH - 1]?.focus();
+      return;
+    }
+    const digit = digits.slice(-1);
     const nextOtp = [...otp];
     nextOtp[index] = digit;
     setOtp(nextOtp);
@@ -146,7 +153,9 @@ export default function OtpPage() {
                     onPaste={handlePaste}
                     type="text"
                     inputMode="numeric"
-                    maxLength={1}
+                    autoComplete={index === 0 ? "one-time-code" : "off"}
+                    // Room for a whole autofilled code; typing still keeps one digit per box.
+                    maxLength={OTP_LENGTH}
                     aria-label={`OTP digit ${index + 1}`}
                     className="size-9 rounded-md border border-white/70 bg-black/15 text-center text-lg text-white outline-none transition focus:border-[#ff6670] focus:ring-1 focus:ring-[#ff6670] sm:size-10"
                   />

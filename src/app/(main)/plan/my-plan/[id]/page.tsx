@@ -22,7 +22,6 @@ import {
 } from "lucide-react";
 import { apiGet, apiPost, errorMessage } from "@/lib/api-client";
 import {
-  ageFrom,
   categoryIcon,
   categoryLabel,
   formatDuration,
@@ -272,7 +271,7 @@ export default function MyPlanDetailPage() {
 
           <div className="mt-4 space-y-3">
             {detail.requests.map((request, index) => {
-              const age = ageFrom(request.requester.birthDate);
+              const age = request.requester.age;
               return (
                 <div
                   key={request.id}

@@ -101,7 +101,7 @@ export interface JoinRequest {
     id: string;
     firstName: string;
     lastName: string;
-    birthDate: string | null;
+    age: number | null;
     location: string | null;
     avatar: Photo | null;
     verificationStatus: VerificationStatus;

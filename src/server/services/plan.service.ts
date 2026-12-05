@@ -1,8 +1,9 @@
-import type { Prisma } from "@prisma/client";
+import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { destroyImages, isOwnImage } from "@/server/cloudinary";
+import { ageFrom } from "@/server/age";
 import { isObjectId } from "@/server/errors";
-import { blockedUserIds } from "@/server/services/safety.service";
+import { blockState, blockedUserIds } from "@/server/services/safety.service";
 import type { CreatePlanInput, DiscoverQuery } from "@/server/validations/plan.schema";
 
 export class PlanError extends Error {
@@ -82,9 +83,14 @@ export const planService = {
         ? { organizerId, status: { in: ["ACTIVE", "MATCHED"] }, startsAt: { gte: now } }
         : { organizerId, OR: [{ startsAt: { lt: now } }, { status: { in: ["CANCELLED", "COMPLETED"] } }] };
 
+    // Requests from people blocked either way are hidden, so they aren't counted either.
+    const blocked = await blockedUserIds(organizerId);
     const plans = await prisma.plan.findMany({
       where,
-      select: { ...privatePlanSelect, _count: { select: { requests: { where: { status: "PENDING" } } } } },
+      select: {
+        ...privatePlanSelect,
+        _count: { select: { requests: { where: { status: "PENDING", requesterId: { notIn: blocked } } } } },
+      },
       orderBy: { startsAt: tab === "active" ? "asc" : "desc" },
     });
     return plans.map(({ _count, ...plan }) => ({ ...plan, pendingRequests: _count.requests }));
@@ -105,13 +111,27 @@ export const planService = {
     const { venueName, venueAddress, viewCount, organizerId, ...publicPlan } = plan;
 
     if (organizerId === viewerId) {
+      // Requests from people blocked either way are left out (and can't be accepted).
+      const blocked = await blockedUserIds(organizerId);
       const [requests, counts] = await Promise.all([
-        prisma.planRequest.findMany({
-          where: { planId, status: "PENDING" },
-          select: { id: true, message: true, createdAt: true, requester: { select: requesterSelect } },
-          orderBy: { createdAt: "asc" },
+        prisma.planRequest
+          .findMany({
+            where: { planId, status: "PENDING", requesterId: { notIn: blocked } },
+            select: { id: true, message: true, createdAt: true, requester: { select: requesterSelect } },
+            orderBy: { createdAt: "asc" },
+          })
+          // The organizer sees the requester's age, never their full birth date.
+          .then((rows) =>
+            rows.map(({ requester: { birthDate, ...requester }, ...row }) => ({
+              ...row,
+              requester: { ...requester, age: ageFrom(birthDate) },
+            }))
+          ),
+        prisma.planRequest.groupBy({
+          by: ["status"],
+          where: { planId, requesterId: { notIn: blocked } },
+          _count: { _all: true },
         }),
-        prisma.planRequest.groupBy({ by: ["status"], where: { planId }, _count: { _all: true } }),
       ]);
       const count = (status: string) => counts.find((row) => row.status === status)?._count._all ?? 0;
       return {
@@ -181,7 +201,10 @@ export const planService = {
     return plans
       .filter((plan) => {
         const hour = localHour(plan.startsAt, query.tz);
-        return hour >= query.hourFrom! && hour < query.hourTo!;
+        const from = query.hourFrom!;
+        const to = query.hourTo!;
+        // A range like 21 -> 5 ("Night") wraps past midnight.
+        return from <= to ? hour >= from && hour < to : hour >= from || hour < to;
       })
       .slice(0, query.limit);
   },
@@ -203,12 +226,19 @@ export const planService = {
       where: { planId_requesterId: { planId, requesterId } },
       select: { id: true },
     });
-    if (existing) throw new PlanError(409, "ALREADY_REQUESTED", "You've already asked to join this plan");
+    const alreadyRequested = () => new PlanError(409, "ALREADY_REQUESTED", "You've already asked to join this plan");
+    if (existing) throw alreadyRequested();
 
-    return prisma.planRequest.create({
-      data: { planId, requesterId, message: message || null },
-      select: { id: true, status: true, createdAt: true },
-    });
+    try {
+      return await prisma.planRequest.create({
+        data: { planId, requesterId, message: message || null },
+        select: { id: true, status: true, createdAt: true },
+      });
+    } catch (error) {
+      // A double tap sent two requests at once: the unique index let only one through.
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") throw alreadyRequested();
+      throw error;
+    }
   },
 
   /** Left swipe: hide this plan from the viewer's feed. Idempotent. */
@@ -252,33 +282,17 @@ export const planService = {
   async acceptRequest(requestId: string, organizerId: string) {
     if (!isObjectId(requestId)) throw new PlanError(404, "REQUEST_NOT_FOUND", "This request could not be found");
 
-    return prisma.$transaction(async (tx) => {
-      const request = await tx.planRequest.findUnique({
-        where: { id: requestId },
-        select: { id: true, status: true, requesterId: true, plan: { select: { id: true, organizerId: true, status: true } } },
-      });
-      if (!request || request.plan.organizerId !== organizerId) {
-        throw new PlanError(404, "REQUEST_NOT_FOUND", "This request could not be found");
+    // Accepting two requests at once makes MongoDB abort one transaction with a write conflict.
+    // Retrying re-reads the plan, which is MATCHED by then, so the other call gets a clear 409.
+    for (let attempt = 1; ; attempt++) {
+      try {
+        return await acceptOnce(requestId, organizerId);
+      } catch (error) {
+        const conflict = error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2034";
+        if (!conflict) throw error;
+        if (attempt === 3) throw new PlanError(409, "TRY_AGAIN", "Something changed while accepting. Please try again.");
       }
-      if (request.status !== "PENDING") throw new PlanError(409, "REQUEST_CLOSED", "This request was already answered");
-      if (request.plan.status !== "ACTIVE") throw new PlanError(409, "PLAN_CLOSED", "This plan already has a match");
-
-      await tx.planRequest.update({ where: { id: request.id }, data: { status: "ACCEPTED" } });
-      await tx.planRequest.updateMany({
-        where: { planId: request.plan.id, status: "PENDING" },
-        data: { status: "REJECTED" },
-      });
-      await tx.plan.update({ where: { id: request.plan.id }, data: { status: "MATCHED" } });
-      return tx.match.create({
-        data: {
-          planId: request.plan.id,
-          requestId: request.id,
-          organizerId,
-          participantId: request.requesterId,
-        },
-        select: { id: true, planId: true, participantId: true },
-      });
-    });
+    }
   },
 
   async declineRequest(requestId: string, organizerId: string) {
@@ -294,3 +308,46 @@ export const planService = {
     await prisma.planRequest.update({ where: { id: requestId }, data: { status: "REJECTED" } });
   },
 };
+
+/** One attempt at accepting a request: creates the Match, marks the plan MATCHED, declines the rest. */
+function acceptOnce(requestId: string, organizerId: string) {
+  return prisma.$transaction(async (tx) => {
+    const request = await tx.planRequest.findUnique({
+      where: { id: requestId },
+      select: { id: true, status: true, requesterId: true, plan: { select: { id: true, organizerId: true, status: true } } },
+    });
+    if (!request || request.plan.organizerId !== organizerId) {
+      throw new PlanError(404, "REQUEST_NOT_FOUND", "This request could not be found");
+    }
+    if (request.status !== "PENDING") throw new PlanError(409, "REQUEST_CLOSED", "This request was already answered");
+    if (request.plan.status !== "ACTIVE") throw new PlanError(409, "PLAN_CLOSED", "This plan already has a match");
+
+    // A blocked, deleted or suspended person can't be matched with.
+    const [blocks, requester] = await Promise.all([
+      blockState(organizerId, request.requesterId),
+      tx.user.findUnique({ where: { id: request.requesterId }, select: { deletedAt: true, suspendedAt: true } }),
+    ]);
+    if (blocks.blockedByMe || blocks.blockedMe) {
+      throw new PlanError(404, "REQUEST_NOT_FOUND", "This request could not be found");
+    }
+    if (!requester || requester.deletedAt || requester.suspendedAt) {
+      throw new PlanError(409, "USER_UNAVAILABLE", "This account is no longer available");
+    }
+
+    await tx.planRequest.update({ where: { id: request.id }, data: { status: "ACCEPTED" } });
+    await tx.planRequest.updateMany({
+      where: { planId: request.plan.id, status: "PENDING" },
+      data: { status: "REJECTED" },
+    });
+    await tx.plan.update({ where: { id: request.plan.id }, data: { status: "MATCHED" } });
+    return tx.match.create({
+      data: {
+        planId: request.plan.id,
+        requestId: request.id,
+        organizerId,
+        participantId: request.requesterId,
+      },
+      select: { id: true, planId: true, participantId: true },
+    });
+  });
+}

@@ -34,6 +34,7 @@ import type { ChatMessage, ChatUser, Conversation, PlanPrivate, ReportReason } f
 // Chat is polled for now; real-time can replace these later.
 const MESSAGES_POLL_MS = 4_000;
 const CONVERSATIONS_POLL_MS = 10_000;
+const POLL_OVERLAP_MS = 15_000;
 const FALLBACK_PLAN_IMAGE = "/assets/sign-up.jpeg";
 const QUICK_EMOJIS = ["😊", "😂", "😍", "🥰", "😎", "🤔", "👍", "🙏", "🎉", "❤️", "🔥", "✨", "☕", "🍕", "🌄", "📍"];
 
@@ -209,7 +210,11 @@ function Chat() {
     async (matchId: string) => {
       const existing = messagesRef.current[matchId];
       const last = existing?.at(-1);
-      const query = last ? `?after=${encodeURIComponent(last.createdAt)}` : "";
+      // Look back a little: a message sent at the same moment as ours can get an earlier timestamp
+      // but be saved after we polled, and would be skipped for good. mergeMessages drops repeats.
+      const query = last
+        ? `?after=${encodeURIComponent(new Date(new Date(last.createdAt).getTime() - POLL_OVERLAP_MS).toISOString())}`
+        : "";
       const result = await apiGet<ChatMessage[]>(`/api/matches/${matchId}/messages${query}`);
       if (!result.success) {
         if (!existing) toast.error(errorMessage(result));

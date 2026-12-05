@@ -7,6 +7,7 @@ import { isObjectId } from "@/server/errors";
 import { publicPlanSelect } from "@/server/services/plan.service";
 import { blockedUserIds } from "@/server/services/safety.service";
 import type { PhotoInput, UpdateUserInput } from "@/server/validations/user.schema";
+import { ageFrom } from "@/server/age";
 
 /** Fields other signed-in users may see: never email, phone, passwordHash or settings. */
 export const publicUserSelect = {
@@ -38,17 +39,6 @@ export const meSelect = {
   selfie: true,
   role: true,
 } satisfies Prisma.UserSelect;
-
-function ageFrom(birthDate: Date | null) {
-  if (!birthDate) return null;
-  const now = new Date();
-  let age = now.getUTCFullYear() - birthDate.getUTCFullYear();
-  const beforeBirthday =
-    now.getUTCMonth() < birthDate.getUTCMonth() ||
-    (now.getUTCMonth() === birthDate.getUTCMonth() && now.getUTCDate() < birthDate.getUTCDate());
-  if (beforeBirthday) age--;
-  return age;
-}
 
 export class UsernameTakenError extends Error {
   constructor() {
@@ -205,7 +195,14 @@ export const userService = {
         tokenVersion: { increment: 1 },
       },
     });
-    await prisma.plan.updateMany({ where: { organizerId: id, status: "ACTIVE" }, data: { status: "CANCELLED" } });
+    // Same clean-up as a suspension: their open plans close, and nobody can match with them any more.
+    const openPlans = await prisma.plan.findMany({ where: { organizerId: id, status: "ACTIVE" }, select: { id: true } });
+    const planIds = openPlans.map((plan) => plan.id);
+    await prisma.$transaction([
+      prisma.plan.updateMany({ where: { id: { in: planIds } }, data: { status: "CANCELLED" } }),
+      prisma.planRequest.updateMany({ where: { planId: { in: planIds }, status: "PENDING" }, data: { status: "REJECTED" } }),
+      prisma.planRequest.updateMany({ where: { requesterId: id, status: "PENDING" }, data: { status: "CANCELLED" } }),
+    ]);
     await prisma.otpCode.deleteMany({ where: { email: user.email } });
 
     await destroyImages([user.avatar, ...user.photos].filter((p): p is PhotoInput => !!p).map((p) => p.publicId));

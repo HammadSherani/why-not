@@ -104,7 +104,11 @@ export const adminService = {
     const review = { reviewedById: adminId, reviewedAt: new Date(), resolutionNote: input.note || null };
 
     if (input.action === "SUSPEND") {
-      await this.suspendUser(report.reportedUserId, adminId, input.note || `Reported: ${report.reason}`);
+      // Already suspended (e.g. from another report): just close the reports, keep the first reason.
+      const target = await prisma.user.findUnique({ where: { id: report.reportedUserId }, select: { suspendedAt: true } });
+      if (!target?.suspendedAt) {
+        await this.suspendUser(report.reportedUserId, adminId, input.note || `Reported: ${report.reason}`);
+      }
       // One decision closes every open report about this person.
       await prisma.report.updateMany({
         where: { reportedUserId: report.reportedUserId, status: "OPEN" },
@@ -163,8 +167,14 @@ export const adminService = {
     if (userId === adminId) {
       throw new ServiceError(HTTP_STATUS.BAD_REQUEST, "SELF", "You can't suspend your own account");
     }
-    const user = await prisma.user.findUnique({ where: { id: userId }, select: { role: true, deletedAt: true } });
+    const user = await prisma.user.findUnique({
+      where: { id: userId },
+      select: { role: true, deletedAt: true, suspendedAt: true },
+    });
     if (!user || user.deletedAt) throw userNotFound();
+    if (user.suspendedAt) {
+      throw new ServiceError(HTTP_STATUS.CONFLICT, "ALREADY_SUSPENDED", "This account is already suspended");
+    }
     if (user.role === "ADMIN") {
       throw new ServiceError(HTTP_STATUS.BAD_REQUEST, "ADMIN_TARGET", "Remove the admin role before suspending");
     }

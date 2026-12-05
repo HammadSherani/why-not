@@ -36,7 +36,7 @@ const timeRanges: Record<string, [number, number] | null> = {
   Morning: [5, 12],
   Afternoon: [12, 17],
   Evening: [17, 21],
-  Night: [21, 24],
+  Night: [21, 5], // wraps past midnight
 };
 
 const dateRanges = ["Today", "Tomorrow", "This week", "Custom Date"] as const;
