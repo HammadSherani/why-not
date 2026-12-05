@@ -1,25 +1,37 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import Image from "next/image";
+import { useEffect, useState, type FormEvent } from "react";
 import toast from "react-hot-toast";
 import { KeyRound, ShieldCheck, UserX } from "lucide-react";
 import SettingToggleRow from "@/components/ui/SettingToggleRow";
-import { apiPost, errorMessage } from "@/lib/api-client";
+import { apiDelete, apiGet, apiPost, errorMessage } from "@/lib/api-client";
+import type { BlockedUser } from "@/types";
 
-interface BlockedUser {
-  id: number;
-  name: string;
-  gradient: string;
-}
-
-const initialBlockedUsers: BlockedUser[] = [{ id: 1, name: "Sarah Johnson", gradient: "from-[#ff9472] to-[#ff5870]" }];
+const fullName = (user: BlockedUser) => `${user.firstName} ${user.lastName}`.trim();
 
 export default function AccountSafetyPage() {
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [twoFactorEnabled, setTwoFactorEnabled] = useState(false);
-  const [blockedUsers, setBlockedUsers] = useState(initialBlockedUsers);
+  const [blockedUsers, setBlockedUsers] = useState<BlockedUser[] | null>(null);
+  const [unblockingId, setUnblockingId] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    apiGet<BlockedUser[]>("/api/blocks").then((result) => {
+      if (cancelled) return;
+      if (result.success) setBlockedUsers(result.data);
+      else {
+        setBlockedUsers([]);
+        toast.error(errorMessage(result));
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
   const [isUpdatingPassword, setIsUpdatingPassword] = useState(false);
 
   async function handleUpdatePassword(event: FormEvent) {
@@ -47,9 +59,16 @@ export default function AccountSafetyPage() {
     toast.success("Password updated. Other devices have been signed out.");
   }
 
-  function handleUnblock(user: BlockedUser) {
-    setBlockedUsers((current) => current.filter((item) => item.id !== user.id));
-    toast.success(`${user.name} has been unblocked`);
+  async function handleUnblock(user: BlockedUser) {
+    setUnblockingId(user.id);
+    const result = await apiDelete(`/api/blocks/${user.id}`);
+    setUnblockingId(null);
+    if (!result.success) {
+      toast.error(errorMessage(result));
+      return;
+    }
+    setBlockedUsers((current) => current?.filter((item) => item.id !== user.id) ?? current);
+    toast.success(`${fullName(user)} has been unblocked`);
   }
 
   return (
@@ -122,28 +141,36 @@ export default function AccountSafetyPage() {
         <UserX size={15} /> Blocked Users
       </h2>
       <div className="mt-3 space-y-3">
-        {blockedUsers.map((user) => (
+        {blockedUsers === null && (
+          <p className="text-sm text-black/50 dark:text-white/50">Loading...</p>
+        )}
+        {blockedUsers?.map((user) => (
           <div
             key={user.id}
             className="flex items-center gap-4 rounded-xl border border-black/10 bg-white p-4 dark:border-white/10 dark:bg-[#111]"
           >
-            <span
-              className={`flex size-10 shrink-0 items-center justify-center rounded-full bg-gradient-to-br font-semibold text-white ${user.gradient}`}
-            >
-              {user.name.charAt(0)}
-            </span>
-            <p className="min-w-0 flex-1 truncate text-sm font-semibold">{user.name}</p>
+            {user.avatar ? (
+              <span className="relative size-10 shrink-0 overflow-hidden rounded-full">
+                <Image src={user.avatar.url} alt={fullName(user)} fill sizes="40px" className="object-cover" />
+              </span>
+            ) : (
+              <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-[#ff9472] to-[#ff5870] font-semibold text-white">
+                {user.firstName.charAt(0)}
+              </span>
+            )}
+            <p className="min-w-0 flex-1 truncate text-sm font-semibold">{fullName(user)}</p>
             <button
               type="button"
               onClick={() => handleUnblock(user)}
-              className="shrink-0 rounded-md border border-black/20 px-4 py-2 text-sm font-semibold hover:bg-black/5 dark:border-white/25 dark:hover:bg-white/10"
+              disabled={unblockingId === user.id}
+              className="shrink-0 disabled:opacity-60 rounded-md border border-black/20 px-4 py-2 text-sm font-semibold hover:bg-black/5 dark:border-white/25 dark:hover:bg-white/10"
             >
               Unblock
             </button>
           </div>
         ))}
 
-        {blockedUsers.length === 0 && (
+        {blockedUsers?.length === 0 && (
           <p className="rounded-xl border border-black/10 bg-white p-6 text-center text-sm text-black/50 dark:border-white/10 dark:bg-[#111] dark:text-white/50">
             You haven&apos;t blocked anyone.
           </p>

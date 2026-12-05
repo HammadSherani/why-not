@@ -48,7 +48,7 @@ export default function MyPlanDetailPage() {
   // When the detail was loaded; "Live" vs "Ended" is judged against it rather than during render.
   const [loadedAt, setLoadedAt] = useState(0);
   const [busyRequestId, setBusyRequestId] = useState<string | null>(null);
-  const [match, setMatch] = useState<{ name: string; photo: string | null } | null>(null);
+  const [match, setMatch] = useState<{ name: string; photo: string | null; matchId: string } | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -67,7 +67,7 @@ export default function MyPlanDetailPage() {
   async function handleAccept(request: JoinRequest) {
     if (detail?.role !== "organizer") return;
     setBusyRequestId(request.id);
-    const result = await apiPost(`/api/requests/${request.id}/accept`);
+    const result = await apiPost<{ match: { id: string } }>(`/api/requests/${request.id}/accept`);
     setBusyRequestId(null);
     if (!result.success) {
       toast.error(errorMessage(result));
@@ -80,7 +80,11 @@ export default function MyPlanDetailPage() {
       stats: { ...detail.stats, pending: 0, accepted: detail.stats.accepted + 1 },
       requests: [],
     });
-    setMatch({ name: request.requester.firstName, photo: request.requester.avatar?.url ?? null });
+    setMatch({
+      name: request.requester.firstName,
+      photo: request.requester.avatar?.url ?? null,
+      matchId: result.data.match.id,
+    });
   }
 
   async function handleDecline(request: JoinRequest) {
@@ -265,7 +269,13 @@ export default function MyPlanDetailPage() {
       )}
 
       {match && venue && (
-        <MatchModal name={match.name} photo={match.photo} venue={venue} onClose={() => setMatch(null)} />
+        <MatchModal
+          name={match.name}
+          photo={match.photo}
+          venue={venue}
+          matchId={match.matchId}
+          onClose={() => setMatch(null)}
+        />
       )}
     </div>
   );
@@ -315,11 +325,13 @@ function MatchModal({
   name,
   photo,
   venue,
+  matchId,
   onClose,
 }: {
   name: string;
   photo: string | null;
   venue: string;
+  matchId: string;
   onClose: () => void;
 }) {
   const router = useRouter();
@@ -371,7 +383,7 @@ function MatchModal({
         <div className="mt-6 space-y-3">
           <button
             type="button"
-            onClick={() => router.push("/chat")}
+            onClick={() => router.push(`/chat?match=${matchId}`)}
             className="h-12 w-full rounded-md bg-gradient-to-r from-[#ff5870] to-[#ff7651] text-sm font-semibold text-white hover:opacity-90"
           >
             Open Chat Now

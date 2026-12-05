@@ -1,6 +1,8 @@
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { destroyImages, isOwnImage } from "@/server/cloudinary";
+import { isObjectId } from "@/server/errors";
+import { blockedUserIds } from "@/server/services/safety.service";
 import type { CreatePlanInput, DiscoverQuery } from "@/server/validations/plan.schema";
 
 export class PlanError extends Error {
@@ -57,16 +59,6 @@ const requesterSelect = {
   verificationStatus: true,
 } satisfies Prisma.UserSelect;
 
-/** User ids hidden from `userId` in either direction because of a block. */
-async function blockedUserIds(userId: string) {
-  const blocks = await prisma.block.findMany({
-    where: { OR: [{ blockerId: userId }, { blockedId: userId }] },
-    select: { blockerId: true, blockedId: true },
-  });
-  return blocks.map((block) => (block.blockerId === userId ? block.blockedId : block.blockerId));
-}
-
-const isObjectId = (id: string) => /^[a-f\d]{24}$/i.test(id);
 
 /** Local hour of a UTC date for a client whose Date#getTimezoneOffset() is `tz` minutes. */
 const localHour = (date: Date, tz: number) => new Date(date.getTime() - tz * 60_000).getUTCHours();

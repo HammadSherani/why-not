@@ -117,3 +117,63 @@ export type PlanDetail =
     }
   | { role: "participant"; plan: PlanPrivate; matchId: string }
   | { role: "viewer"; plan: PlanSummary; myRequestStatus: RequestStatus | null };
+
+export interface ChatUser {
+  id: string;
+  firstName: string;
+  lastName: string;
+  avatar: Photo | null;
+  verificationStatus: VerificationStatus;
+  deleted: boolean;
+}
+
+/** GET /api/matches */
+export interface Conversation {
+  id: string;
+  plan: { id: string; title: string; category: PlanCategory; startsAt: string; status: PlanStatus };
+  otherUser: ChatUser;
+  lastMessageAt: string | null;
+  lastMessagePreview: string | null;
+  unreadCount: number;
+  blockedByMe: boolean;
+  createdAt: string;
+}
+
+export interface SharedPlan {
+  id: string;
+  organizerId: string;
+  title: string;
+  startsAt: string;
+  venueName: string;
+  venueAddress: string | null;
+  city: string;
+  photos: Photo[];
+  status: PlanStatus;
+}
+
+/** GET /api/matches/[id]/messages */
+export interface ChatMessage {
+  id: string;
+  senderId: string;
+  kind: "TEXT" | "PLAN";
+  text: string | null;
+  createdAt: string;
+  sharedPlan: SharedPlan | null;
+}
+
+export type ReportReason =
+  | "HARASSMENT"
+  | "INAPPROPRIATE_CONTENT"
+  | "FAKE_PROFILE"
+  | "SPAM"
+  | "SAFETY_CONCERN"
+  | "OTHER";
+
+/** GET /api/blocks */
+export interface BlockedUser {
+  id: string;
+  firstName: string;
+  lastName: string;
+  avatar: Photo | null;
+  blockedAt: string;
+}

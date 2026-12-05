@@ -1,0 +1,40 @@
+import { HTTP_STATUS } from "@/constants";
+import { ok, parseBody, parseQuery, unauthorized } from "@/server/http";
+import { getCurrentUser } from "@/server/auth/session";
+import { handleServiceError } from "@/server/errors";
+import { chatService } from "@/server/services/chat.service";
+import { messagesQuerySchema, sendMessageSchema } from "@/server/validations/chat.schema";
+
+type Params = { params: Promise<{ id: string }> };
+
+/** Messages, oldest first. `?after=` for polling, `?before=` for older history. */
+export async function GET(req: Request, { params }: Params) {
+  const user = await getCurrentUser();
+  if (!user) return unauthorized();
+  const { id } = await params;
+
+  const { data, response } = parseQuery(req, messagesQuerySchema);
+  if (response) return response;
+
+  try {
+    return ok(await chatService.listMessages(id, user.id, data));
+  } catch (error) {
+    return handleServiceError(error);
+  }
+}
+
+/** Body: { kind: "TEXT", text } or { kind: "PLAN", planId } */
+export async function POST(req: Request, { params }: Params) {
+  const user = await getCurrentUser();
+  if (!user) return unauthorized();
+  const { id } = await params;
+
+  const { data, response } = await parseBody(req, sendMessageSchema);
+  if (response) return response;
+
+  try {
+    return ok(await chatService.sendMessage(id, user.id, data), HTTP_STATUS.CREATED);
+  } catch (error) {
+    return handleServiceError(error);
+  }
+}

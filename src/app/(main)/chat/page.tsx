@@ -1,7 +1,8 @@
 "use client";
 
 import Image from "next/image";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useSearchParams } from "next/navigation";
+import { Suspense, useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import toast from "react-hot-toast";
 import {
   Ban,
@@ -25,52 +26,23 @@ import {
   UserRound,
   Video,
 } from "lucide-react";
-import { myPlans } from "../plan/my-plan/data";
+import { useMe } from "@/hooks/use-me";
+import { apiDelete, apiGet, apiPost, errorMessage } from "@/lib/api-client";
+import { categoryLabel, formatPlanDateTime } from "@/lib/plans";
+import type { ChatMessage, ChatUser, Conversation, PlanPrivate, ReportReason } from "@/types";
 
-interface SharedPlan {
-  image: string;
-  title: string;
-  dateTime: string;
-  venueName: string;
-  address: string;
-  cancelled?: boolean;
-}
+// Chat is polled for now; real-time can replace these later.
+const MESSAGES_POLL_MS = 4_000;
+const CONVERSATIONS_POLL_MS = 10_000;
+const FALLBACK_PLAN_IMAGE = "/assets/sign-up.jpeg";
 
-interface TextMessage {
-  id: number;
-  from: "them" | "me";
-  time: string;
-  kind: "text";
-  text: string;
-}
-
-interface PlanMessage {
-  id: number;
-  from: "them" | "me";
-  time: string;
-  kind: "plan";
-  plan: SharedPlan;
-}
-
-type Message = TextMessage | PlanMessage;
-
-interface Conversation {
-  id: number;
-  name: string;
-  planTitle: string;
-  avatarGradient: string;
-  unreadCount: number;
-  blocked?: boolean;
-  messages: Message[];
-}
-
-const reportReasons = [
-  "Harassment or bullying",
-  "Inappropriate messages or photos",
-  "Fake profile",
-  "Spam or scam",
-  "Safety concern",
-  "Other",
+const reportReasons: { value: ReportReason; label: string }[] = [
+  { value: "HARASSMENT", label: "Harassment or bullying" },
+  { value: "INAPPROPRIATE_CONTENT", label: "Inappropriate messages or photos" },
+  { value: "FAKE_PROFILE", label: "Fake profile" },
+  { value: "SPAM", label: "Spam or scam" },
+  { value: "SAFETY_CONCERN", label: "Safety concern" },
+  { value: "OTHER", label: "Other" },
 ];
 
 const avatarGradients = [
@@ -83,35 +55,6 @@ const avatarGradients = [
   "from-[#a78bfa] to-[#4c1d95]",
 ];
 
-const seedMessages: Message[] = [
-  { id: 1, from: "them", kind: "text", text: "Hey! I saw your plan Bali Adventure Escape and I'd love to join.", time: "10:30 AM" },
-  { id: 2, from: "me", kind: "text", text: "Hi Sarah! Great to hear that. How are your travel dates looking?", time: "10:32 AM" },
-  { id: 3, from: "them", kind: "text", text: "I'm flexible, thinking anytime between June 5 and June 15 works for me.", time: "10:34 AM" },
-  {
-    id: 4,
-    from: "me",
-    kind: "plan",
-    time: "10:36 AM",
-    plan: {
-      image: "/assets/forgot-screen.jpeg",
-      title: "Coffee & Catch Up",
-      dateTime: "Sat, May 24, 2025, 3:00 PM",
-      venueName: "Brewed Awakenings",
-      address: "123 Greenway Ave, Austin, TX 78701",
-    },
-  },
-  { id: 5, from: "them", kind: "text", text: "That itinerary sounds perfect. I'm in!", time: "10:38 AM" },
-];
-
-const initialConversations: Conversation[] = Array.from({ length: 7 }, (_, index) => ({
-  id: index + 1,
-  name: "Sarah Johnson",
-  planTitle: "Bali Adventure Escape",
-  avatarGradient: avatarGradients[index % avatarGradients.length],
-  unreadCount: index === 0 ? 0 : index % 3 === 0 ? 2 : 1,
-  messages: seedMessages,
-}));
-
 const decorations = [
   { top: "2%", left: "8%", size: 14, rotate: -15, opacity: 0.5, icon: Heart },
   { top: "10%", left: "88%", size: 11, rotate: 15, opacity: 0.45, icon: Sparkles },
@@ -119,25 +62,100 @@ const decorations = [
   { top: "86%", left: "90%", size: 13, rotate: -10, opacity: 0.45, icon: Heart },
 ];
 
-function previewText(message: Message) {
-  return message.kind === "text" ? message.text : `📍 Shared a plan: ${message.plan.title}`;
+/** Same colour for the same person every time. */
+function gradientFor(id: string) {
+  let sum = 0;
+  for (const char of id) sum += char.charCodeAt(0);
+  return avatarGradients[sum % avatarGradients.length];
+}
+
+const fullName = (user: Pick<ChatUser, "firstName" | "lastName">) => `${user.firstName} ${user.lastName}`.trim();
+
+const formatTime = (iso: string) => new Date(iso).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+
+function startOfDay(date: Date) {
+  return new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
+}
+
+/** "Today" / "Yesterday" / "Sat, May 24" */
+function dayLabel(iso: string) {
+  const days = Math.round((startOfDay(new Date()) - startOfDay(new Date(iso))) / 86_400_000);
+  if (days === 0) return "Today";
+  if (days === 1) return "Yesterday";
+  return new Date(iso).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
+}
+
+/** Sidebar time: "10:30 AM" today, otherwise "May 24". */
+function listTime(iso: string) {
+  return dayLabel(iso) === "Today"
+    ? formatTime(iso)
+    : new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+}
+
+/** Adds `incoming` to `current`, dropping duplicates (polling overlaps by design), oldest first. */
+function mergeMessages(current: ChatMessage[], incoming: ChatMessage[]) {
+  const byId = new Map(current.map((message) => [message.id, message]));
+  for (const message of incoming) byId.set(message.id, message);
+  return [...byId.values()].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+}
+
+function previewFor(message: ChatMessage) {
+  return message.kind === "TEXT" ? (message.text ?? "") : `📍 Shared a plan: ${message.sharedPlan?.title ?? ""}`;
+}
+
+/** Calls `callback` every `ms` while the tab is visible. */
+function usePolling(callback: () => unknown, ms: number, enabled: boolean) {
+  const saved = useRef(callback);
+  useEffect(() => {
+    saved.current = callback;
+  });
+  useEffect(() => {
+    if (!enabled) return;
+    const timer = setInterval(() => {
+      if (document.visibilityState === "visible") void saved.current();
+    }, ms);
+    return () => clearInterval(timer);
+  }, [ms, enabled]);
 }
 
 export default function ChatPage() {
-  const [conversations, setConversations] = useState(initialConversations);
-  const [selectedId, setSelectedId] = useState<number | null>(initialConversations[0]?.id ?? null);
+  return (
+    <Suspense>
+      <Chat />
+    </Suspense>
+  );
+}
+
+function Chat() {
+  const searchParams = useSearchParams();
+  const { me } = useMe();
+  const [conversations, setConversations] = useState<Conversation[] | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(searchParams.get("match"));
+  const [messagesByMatch, setMessagesByMatch] = useState<Record<string, ChatMessage[]>>({});
   const [filter, setFilter] = useState<"all" | "unread">("all");
+  const [search, setSearch] = useState("");
   const [draft, setDraft] = useState("");
+  const [isSending, setIsSending] = useState(false);
+  const [shareablePlans, setShareablePlans] = useState<PlanPrivate[] | null>(null);
   const [isShareOpen, setIsShareOpen] = useState(false);
-  const [openPlanMenuId, setOpenPlanMenuId] = useState<number | null>(null);
+  const [openPlanMenuId, setOpenPlanMenuId] = useState<string | null>(null);
   const [isHeaderMenuOpen, setIsHeaderMenuOpen] = useState(false);
   const [isReportModalOpen, setIsReportModalOpen] = useState(false);
-  const [reportReason, setReportReason] = useState("");
+  const [reportReason, setReportReason] = useState<ReportReason | "">("");
   const [reportDetails, setReportDetails] = useState("");
+  const [isReporting, setIsReporting] = useState(false);
 
   const shareMenuRef = useRef<HTMLDivElement>(null);
   const planMenuRef = useRef<HTMLDivElement>(null);
   const headerMenuRef = useRef<HTMLDivElement>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  // Latest values for the polling callbacks.
+  const selectedIdRef = useRef(selectedId);
+  const messagesRef = useRef(messagesByMatch);
+  useEffect(() => {
+    selectedIdRef.current = selectedId;
+    messagesRef.current = messagesByMatch;
+  });
 
   useEffect(() => {
     function handleClickOutside(event: MouseEvent) {
@@ -155,65 +173,147 @@ export default function ChatPage() {
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
 
-  const selected = conversations.find((conversation) => conversation.id === selectedId) ?? null;
-  const totalUnread = conversations.reduce((sum, conversation) => sum + conversation.unreadCount, 0);
-  const visibleConversations =
-    filter === "unread" ? conversations.filter((conversation) => conversation.unreadCount > 0) : conversations;
-  const shareablePlans = myPlans.filter((plan) => plan.status === "active");
+  const updateConversation = useCallback((id: string, update: (conversation: Conversation) => Conversation) => {
+    setConversations((current) => current?.map((item) => (item.id === id ? update(item) : item)) ?? current);
+  }, []);
 
-  function handleSelect(id: number) {
+  const loadConversations = useCallback(async () => {
+    const result = await apiGet<Conversation[]>("/api/matches");
+    if (!result.success) {
+      setConversations((current) => current ?? []);
+      return;
+    }
+    // The open chat is read as it arrives, so don't flash an unread badge on it.
+    const list = result.data.map((item) => (item.id === selectedIdRef.current ? { ...item, unreadCount: 0 } : item));
+    setConversations(list);
+    setSelectedId((current) => (current && list.some((item) => item.id === current) ? current : (list[0]?.id ?? null)));
+  }, []);
+
+  const markRead = useCallback(
+    (matchId: string) => {
+      updateConversation(matchId, (item) => ({ ...item, unreadCount: 0 }));
+      void apiPost(`/api/matches/${matchId}/read`);
+    },
+    [updateConversation],
+  );
+
+  /** First call loads the latest page; later calls fetch only what's new. */
+  const loadMessages = useCallback(
+    async (matchId: string) => {
+      const existing = messagesRef.current[matchId];
+      const last = existing?.at(-1);
+      const query = last ? `?after=${encodeURIComponent(last.createdAt)}` : "";
+      const result = await apiGet<ChatMessage[]>(`/api/matches/${matchId}/messages${query}`);
+      if (!result.success) {
+        if (!existing) toast.error(errorMessage(result));
+        return;
+      }
+      const isNew = !existing || result.data.some((message) => !existing.some((item) => item.id === message.id));
+      setMessagesByMatch((current) => ({ ...current, [matchId]: mergeMessages(current[matchId] ?? [], result.data) }));
+      if (isNew && matchId === selectedIdRef.current) markRead(matchId);
+    },
+    [markRead],
+  );
+
+  useEffect(() => {
+    // Fetch-on-mount: state is only set after the request resolves.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    void loadConversations();
+  }, [loadConversations]);
+
+  useEffect(() => {
+    if (selectedId) void loadMessages(selectedId);
+  }, [selectedId, loadMessages]);
+
+  usePolling(loadConversations, CONVERSATIONS_POLL_MS, true);
+  usePolling(() => selectedId && loadMessages(selectedId), MESSAGES_POLL_MS, selectedId !== null);
+
+  const selected = conversations?.find((conversation) => conversation.id === selectedId) ?? null;
+  const messages = selectedId ? messagesByMatch[selectedId] : undefined;
+
+  // Keep the newest message in view.
+  useEffect(() => {
+    const element = scrollRef.current;
+    if (element) element.scrollTop = element.scrollHeight;
+  }, [selectedId, messages?.length]);
+
+  const totalUnread = conversations?.reduce((sum, conversation) => sum + conversation.unreadCount, 0) ?? 0;
+  const searchTerm = search.trim().toLowerCase();
+  const visibleConversations = (conversations ?? []).filter(
+    (conversation) =>
+      (filter === "all" || conversation.unreadCount > 0) &&
+      (!searchTerm ||
+        fullName(conversation.otherUser).toLowerCase().includes(searchTerm) ||
+        conversation.plan.title.toLowerCase().includes(searchTerm)),
+  );
+
+  function handleSelect(id: string) {
     setSelectedId(id);
-    setConversations((current) =>
-      current.map((conversation) => (conversation.id === id ? { ...conversation, unreadCount: 0 } : conversation)),
-    );
-  }
-
-  function updateSelectedMessages(updater: (messages: Message[]) => Message[]) {
-    if (!selected) return;
-    setConversations((current) =>
-      current.map((conversation) =>
-        conversation.id === selected.id ? { ...conversation, messages: updater(conversation.messages) } : conversation,
-      ),
-    );
-  }
-
-  function handleSend(event: FormEvent) {
-    event.preventDefault();
-    if (!draft.trim() || !selected) return;
-
-    const message: Message = { id: Date.now(), from: "me", kind: "text", text: draft.trim(), time: "Now" };
-    updateSelectedMessages((messages) => [...messages, message]);
+    setIsHeaderMenuOpen(false);
+    setOpenPlanMenuId(null);
     setDraft("");
   }
 
-  function handleSharePlan(plan: (typeof myPlans)[number]) {
-    if (!selected) return;
-    const message: Message = {
-      id: Date.now(),
-      from: "me",
-      kind: "plan",
-      time: "Now",
-      plan: {
-        image: plan.image,
-        title: plan.title,
-        dateTime: plan.date,
-        venueName: plan.venue,
-        address: plan.location,
-      },
-    };
-    updateSelectedMessages((messages) => [...messages, message]);
-    setIsShareOpen(false);
+  async function sendMessage(body: { kind: "TEXT"; text: string } | { kind: "PLAN"; planId: string }) {
+    if (!selected) return false;
+    setIsSending(true);
+    const result = await apiPost<ChatMessage>(`/api/matches/${selected.id}/messages`, body);
+    setIsSending(false);
+    if (!result.success) {
+      toast.error(errorMessage(result));
+      return false;
+    }
+    const message = result.data;
+    setMessagesByMatch((current) => ({ ...current, [selected.id]: mergeMessages(current[selected.id] ?? [], [message]) }));
+    setConversations((current) => {
+      if (!current) return current;
+      const updated = { ...selected, lastMessageAt: message.createdAt, lastMessagePreview: previewFor(message) };
+      return [updated, ...current.filter((item) => item.id !== selected.id)];
+    });
+    return true;
   }
 
-  function handleCancelPlan(messageId: number) {
-    updateSelectedMessages((messages) =>
-      messages.map((message) =>
-        message.kind === "plan" && message.id === messageId
-          ? { ...message, plan: { ...message.plan, cancelled: true } }
-          : message,
+  async function handleSend(event: FormEvent) {
+    event.preventDefault();
+    const text = draft.trim();
+    if (!text || !selected || isSending) return;
+    setDraft("");
+    if (!(await sendMessage({ kind: "TEXT", text }))) setDraft(text);
+  }
+
+  async function toggleShareMenu() {
+    setIsShareOpen((open) => !open);
+    if (shareablePlans) return;
+    const result = await apiGet<PlanPrivate[]>("/api/plans/mine?tab=active");
+    setShareablePlans(result.success ? result.data.filter((plan) => plan.status === "ACTIVE") : []);
+  }
+
+  async function handleSharePlan(plan: PlanPrivate) {
+    setIsShareOpen(false);
+    await sendMessage({ kind: "PLAN", planId: plan.id });
+  }
+
+  async function handleCancelPlan(planId: string) {
+    setOpenPlanMenuId(null);
+    if (!window.confirm("Cancel this plan? Anyone waiting on it will be told it's off.")) return;
+    const result = await apiDelete(`/api/plans/${planId}`);
+    if (!result.success) {
+      toast.error(errorMessage(result));
+      return;
+    }
+    setMessagesByMatch((current) =>
+      Object.fromEntries(
+        Object.entries(current).map(([matchId, list]) => [
+          matchId,
+          list.map((message) =>
+            message.sharedPlan?.id === planId
+              ? { ...message, sharedPlan: { ...message.sharedPlan, status: "CANCELLED" as const } }
+              : message,
+          ),
+        ]),
       ),
     );
-    setOpenPlanMenuId(null);
+    setShareablePlans(null);
     toast.success("Plan cancelled");
   }
 
@@ -229,26 +329,61 @@ export default function ChatPage() {
     setIsReportModalOpen(false);
   }
 
-  function handleSubmitReport() {
-    if (!reportReason || !selected) return;
-    setConversations((current) =>
-      current.map((conversation) => (conversation.id === selected.id ? { ...conversation, blocked: true } : conversation)),
-    );
+  async function handleSubmitReport() {
+    if (!reportReason || !selected || isReporting) return;
+    setIsReporting(true);
+    const result = await apiPost("/api/reports", {
+      userId: selected.otherUser.id,
+      matchId: selected.id,
+      reason: reportReason,
+      details: reportDetails.trim() || undefined,
+    });
+    setIsReporting(false);
+    if (!result.success) {
+      toast.error(errorMessage(result));
+      return;
+    }
+    updateConversation(selected.id, (item) => ({ ...item, blockedByMe: true }));
     setIsReportModalOpen(false);
-    toast.success(`${selected.name} has been reported and blocked`);
+    toast.success(`${fullName(selected.otherUser)} has been reported and blocked`);
   }
 
-  function handleUnblock() {
+  async function handleBlock() {
+    setIsHeaderMenuOpen(false);
     if (!selected) return;
-    setConversations((current) =>
-      current.map((conversation) => (conversation.id === selected.id ? { ...conversation, blocked: false } : conversation)),
-    );
-    toast.success(`${selected.name} has been unblocked`);
+    const result = await apiPost("/api/blocks", { userId: selected.otherUser.id });
+    if (!result.success) {
+      toast.error(errorMessage(result));
+      return;
+    }
+    updateConversation(selected.id, (item) => ({ ...item, blockedByMe: true }));
+    toast.success(`${fullName(selected.otherUser)} has been blocked`);
+  }
+
+  async function handleUnblock() {
+    setIsHeaderMenuOpen(false);
+    if (!selected) return;
+    const result = await apiDelete(`/api/blocks/${selected.otherUser.id}`);
+    if (!result.success) {
+      toast.error(errorMessage(result));
+      return;
+    }
+    updateConversation(selected.id, (item) => ({ ...item, blockedByMe: false }));
+    toast.success(`${fullName(selected.otherUser)} has been unblocked`);
   }
 
   function handleViewProfile() {
     setIsHeaderMenuOpen(false);
-    toast(`Opening ${selected?.name ?? "user"}'s profile...`);
+    toast(`Opening ${selected ? fullName(selected.otherUser) : "user"}'s profile...`);
+  }
+
+  if (conversations === null || !me) {
+    return (
+      <div className="w-full px-6 pb-12 sm:px-10 lg:px-16 xl:px-24">
+        <h1 className="text-3xl font-semibold">Chat</h1>
+        <p className="mt-6 text-sm text-black/50 dark:text-white/50">Loading chats...</p>
+      </div>
+    );
   }
 
   if (conversations.length === 0) {
@@ -299,6 +434,8 @@ export default function ChatPage() {
               <Search size={15} />
               <input
                 type="search"
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
                 placeholder="Search"
                 className="w-full bg-transparent text-sm text-black placeholder-black/40 outline-none dark:text-white dark:placeholder-white/40"
               />
@@ -331,9 +468,12 @@ export default function ChatPage() {
           </div>
 
           <div className="flex-1 space-y-1 overflow-y-auto px-2 pb-2">
+            {visibleConversations.length === 0 && (
+              <p className="px-2 py-6 text-center text-xs text-black/50 dark:text-white/50">No chats match.</p>
+            )}
             {visibleConversations.map((conversation) => {
-              const lastMessage = conversation.messages[conversation.messages.length - 1];
               const isActive = conversation.id === selectedId;
+              const name = fullName(conversation.otherUser);
               return (
                 <button
                   key={conversation.id}
@@ -345,17 +485,28 @@ export default function ChatPage() {
                       : "border-transparent hover:bg-black/5 dark:hover:bg-white/5"
                   }`}
                 >
-                  <InitialAvatar name={conversation.name} gradient={conversation.avatarGradient} className="size-11 shrink-0 text-sm" />
+                  <InitialAvatar
+                    name={name}
+                    photo={conversation.otherUser.avatar?.url}
+                    gradient={gradientFor(conversation.otherUser.id)}
+                    className="size-11 shrink-0 text-sm"
+                  />
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center justify-between gap-2">
                       <span className="flex min-w-0 items-center gap-1 text-sm font-semibold">
-                        <span className="truncate">{conversation.name}</span>
-                        <BadgeCheck size={13} className="shrink-0 text-[#ff5870]" />
+                        <span className="truncate">{name}</span>
+                        {conversation.otherUser.verificationStatus === "VERIFIED" && (
+                          <BadgeCheck size={13} className="shrink-0 text-[#ff5870]" />
+                        )}
                       </span>
-                      <span className="shrink-0 text-[11px] text-black/40 dark:text-white/40">{lastMessage.time}</span>
+                      <span className="shrink-0 text-[11px] text-black/40 dark:text-white/40">
+                        {listTime(conversation.lastMessageAt ?? conversation.createdAt)}
+                      </span>
                     </div>
                     <div className="mt-0.5 flex items-center justify-between gap-2">
-                      <p className="truncate text-xs text-black/50 dark:text-white/50">{previewText(lastMessage)}</p>
+                      <p className="truncate text-xs text-black/50 dark:text-white/50">
+                        {conversation.lastMessagePreview ?? `Matched on ${conversation.plan.title}`}
+                      </p>
                       {conversation.unreadCount > 0 && (
                         <span className="flex size-4 shrink-0 items-center justify-center rounded-full bg-[#ff5870] text-[9px] font-semibold text-white">
                           {conversation.unreadCount}
@@ -373,13 +524,22 @@ export default function ChatPage() {
           <section className="flex flex-1 flex-col">
             <div className="flex items-center justify-between border-b border-black/10 p-4 dark:border-white/10">
               <div className="flex items-center gap-3">
-                <InitialAvatar name={selected.name} gradient={selected.avatarGradient} className="size-10 text-sm" />
+                <InitialAvatar
+                  name={fullName(selected.otherUser)}
+                  photo={selected.otherUser.avatar?.url}
+                  gradient={gradientFor(selected.otherUser.id)}
+                  className="size-10 text-sm"
+                />
                 <div>
                   <div className="flex items-center gap-1 text-sm font-semibold">
-                    {selected.name}
-                    <BadgeCheck size={13} className="text-[#ff5870]" />
+                    {fullName(selected.otherUser)}
+                    {selected.otherUser.verificationStatus === "VERIFIED" && (
+                      <BadgeCheck size={13} className="text-[#ff5870]" />
+                    )}
                   </div>
-                  <p className="text-xs text-black/50 dark:text-white/50">{selected.planTitle} · Active now</p>
+                  <p className="text-xs text-black/50 dark:text-white/50">
+                    {selected.plan.title} · {categoryLabel(selected.plan.category)}
+                  </p>
                 </div>
               </div>
               <div className="flex items-center gap-4 text-black/60 dark:text-white/60">
@@ -402,10 +562,10 @@ export default function ChatPage() {
                     <div className="absolute right-0 top-full z-20 mt-2 w-44 overflow-hidden rounded-lg border border-black/10 bg-white py-1 text-left shadow-xl dark:border-white/15 dark:bg-[#1c1c1c]">
                       <button
                         type="button"
-                        onClick={openReportModal}
+                        onClick={selected.blockedByMe ? handleUnblock : handleBlock}
                         className="flex w-full items-center gap-2 px-3 py-2 text-sm text-black/80 hover:bg-black/5 dark:text-white/80 dark:hover:bg-white/5"
                       >
-                        <Ban size={14} /> Block
+                        <Ban size={14} /> {selected.blockedByMe ? "Unblock" : "Block"}
                       </button>
                       <button
                         type="button"
@@ -427,20 +587,43 @@ export default function ChatPage() {
               </div>
             </div>
 
-            <div className="flex-1 space-y-4 overflow-y-auto p-4">
-              <div className="flex justify-center">
-                <span className="rounded-full bg-black/5 px-3 py-1 text-xs text-black/50 dark:bg-white/10 dark:text-white/50">
-                  Today
-                </span>
-              </div>
+            <div ref={scrollRef} className="flex-1 space-y-4 overflow-y-auto p-4">
+              {messages === undefined && (
+                <p className="py-10 text-center text-sm text-black/40 dark:text-white/40">Loading messages...</p>
+              )}
+              {messages?.length === 0 && (
+                <p className="py-10 text-center text-sm text-black/50 dark:text-white/50">
+                  You matched on {selected.plan.title}. Say hi to {selected.otherUser.firstName}!
+                </p>
+              )}
 
-              {selected.messages.map((message) => {
-                const isMe = message.from === "me";
+              {messages?.map((message, index) => {
+                const isMe = message.senderId === me.id;
+                const day = dayLabel(message.createdAt);
+                const showDay = index === 0 || dayLabel(messages[index - 1].createdAt) !== day;
+                const plan = message.sharedPlan;
+                const canReport = !isMe;
+                const canCancel = isMe && plan?.organizerId === me.id && plan.status === "ACTIVE";
                 return (
-                  <div key={message.id} className={`flex items-end gap-2 ${isMe ? "justify-end" : "justify-start"}`}>
-                    {!isMe && <InitialAvatar name={selected.name} gradient={selected.avatarGradient} className="size-8 shrink-0 text-xs" />}
+                  <div key={message.id} className="space-y-4">
+                  {showDay && (
+                    <div className="flex justify-center">
+                      <span className="rounded-full bg-black/5 px-3 py-1 text-xs text-black/50 dark:bg-white/10 dark:text-white/50">
+                        {day}
+                      </span>
+                    </div>
+                  )}
+                  <div className={`flex items-end gap-2 ${isMe ? "justify-end" : "justify-start"}`}>
+                    {!isMe && (
+                      <InitialAvatar
+                        name={fullName(selected.otherUser)}
+                        photo={selected.otherUser.avatar?.url}
+                        gradient={gradientFor(selected.otherUser.id)}
+                        className="size-8 shrink-0 text-xs"
+                      />
+                    )}
 
-                    {message.kind === "text" ? (
+                    {message.kind === "TEXT" || !plan ? (
                       <div className={`flex max-w-xs flex-col sm:max-w-sm ${isMe ? "items-end" : "items-start"}`}>
                         <div
                           className={`rounded-2xl px-4 py-2.5 text-sm ${
@@ -449,10 +632,10 @@ export default function ChatPage() {
                               : "rounded-bl-sm bg-black/5 text-black dark:bg-white/10 dark:text-white"
                           }`}
                         >
-                          {message.text}
+                          {message.kind === "PLAN" ? "This plan is no longer available." : message.text}
                         </div>
                         <span className="mt-1 flex items-center gap-1 text-[11px] text-black/40 dark:text-white/40">
-                          {message.time}
+                          {formatTime(message.createdAt)}
                           {isMe && <CheckCheck size={12} className="text-[#ff5870]" />}
                         </span>
                       </div>
@@ -464,14 +647,21 @@ export default function ChatPage() {
                         <div className="w-72 max-w-full rounded-xl border border-black/10 bg-white p-3 dark:border-white/10 dark:bg-[#151515]">
                           <div className="flex gap-3">
                             <div className="relative h-16 w-16 shrink-0 overflow-hidden rounded-lg">
-                              <Image src={message.plan.image} alt={message.plan.title} fill className="object-cover" />
+                              <Image
+                                src={plan.photos[0]?.url ?? FALLBACK_PLAN_IMAGE}
+                                alt={plan.title}
+                                fill
+                                sizes="64px"
+                                className="object-cover"
+                              />
                             </div>
                             <div className="min-w-0 flex-1">
                               <div className="flex items-start justify-between gap-2">
                                 <div className="min-w-0">
-                                  <p className="truncate text-sm font-semibold">{message.plan.title}</p>
+                                  <p className="truncate text-sm font-semibold">{plan.title}</p>
                                   <p className="text-[11px] text-black/40 dark:text-white/40">Plan Name</p>
                                 </div>
+                                {(canReport || canCancel) && (
                                 <div ref={openPlanMenuId === message.id ? planMenuRef : undefined} className="relative shrink-0">
                                   <button
                                     type="button"
@@ -483,23 +673,28 @@ export default function ChatPage() {
                                   </button>
                                   {openPlanMenuId === message.id && (
                                     <div className="absolute right-0 top-full z-10 mt-1 w-40 overflow-hidden rounded-lg border border-black/10 bg-white py-1 text-left shadow-xl dark:border-white/15 dark:bg-[#1c1c1c]">
-                                      <button
-                                        type="button"
-                                        onClick={openReportModal}
-                                        className="flex w-full items-center gap-2 px-3 py-2 text-xs text-black/80 hover:bg-black/5 dark:text-white/80 dark:hover:bg-white/5"
-                                      >
-                                        <Flag size={13} /> Report User
-                                      </button>
-                                      <button
-                                        type="button"
-                                        onClick={() => handleCancelPlan(message.id)}
-                                        className="flex w-full items-center gap-2 px-3 py-2 text-xs text-[#ff5870] hover:bg-black/5 dark:hover:bg-white/5"
-                                      >
-                                        <Ban size={13} /> Cancel Plan
-                                      </button>
+                                      {canReport && (
+                                        <button
+                                          type="button"
+                                          onClick={openReportModal}
+                                          className="flex w-full items-center gap-2 px-3 py-2 text-xs text-black/80 hover:bg-black/5 dark:text-white/80 dark:hover:bg-white/5"
+                                        >
+                                          <Flag size={13} /> Report User
+                                        </button>
+                                      )}
+                                      {canCancel && (
+                                        <button
+                                          type="button"
+                                          onClick={() => handleCancelPlan(plan.id)}
+                                          className="flex w-full items-center gap-2 px-3 py-2 text-xs text-[#ff5870] hover:bg-black/5 dark:hover:bg-white/5"
+                                        >
+                                          <Ban size={13} /> Cancel Plan
+                                        </button>
+                                      )}
                                     </div>
                                   )}
                                 </div>
+                                )}
                               </div>
                             </div>
                           </div>
@@ -507,39 +702,51 @@ export default function ChatPage() {
                           <div className="mt-3 space-y-2 border-t border-black/10 pt-3 text-xs dark:border-white/10">
                             <div>
                               <p className="text-black/40 dark:text-white/40">Date/Time</p>
-                              <p className="mt-0.5 font-medium">{message.plan.dateTime}</p>
+                              <p className="mt-0.5 font-medium">{formatPlanDateTime(plan.startsAt)}</p>
                             </div>
                             <div>
                               <p className="text-black/40 dark:text-white/40">Unlocked Venue Address</p>
                               <p className="mt-0.5 flex items-start gap-1 text-black/60 dark:text-white/60">
                                 <MapPin size={12} className="mt-0.5 shrink-0" />
-                                {message.plan.venueName}, {message.plan.address}
+                                {[plan.venueName, plan.venueAddress, plan.city].filter(Boolean).join(", ")}
                               </p>
                             </div>
                           </div>
 
-                          {message.plan.cancelled && (
+                          {plan.status === "CANCELLED" && (
                             <p className="mt-3 rounded-md bg-[#ff5870]/10 py-1 text-center text-[11px] font-semibold text-[#ff5870]">
                               Plan cancelled
                             </p>
                           )}
                         </div>
                         <span className="mt-1 flex items-center gap-1 text-[11px] text-black/40 dark:text-white/40">
-                          {message.time}
+                          {formatTime(message.createdAt)}
                           {isMe && <CheckCheck size={12} className="text-[#ff5870]" />}
                         </span>
                       </div>
                     )}
 
-                    {isMe && <InitialAvatar name="You" gradient="from-[#6a5cff] to-[#3d2b9e]" className="size-8 shrink-0 text-xs" />}
+                    {isMe && (
+                      <InitialAvatar
+                        name={me.firstName || "You"}
+                        photo={me.avatar?.url}
+                        gradient="from-[#6a5cff] to-[#3d2b9e]"
+                        className="size-8 shrink-0 text-xs"
+                      />
+                    )}
+                  </div>
                   </div>
                 );
               })}
             </div>
 
-            {selected.blocked ? (
+            {selected.otherUser.deleted ? (
+              <p className="border-t border-black/10 p-4 text-sm text-black/60 dark:border-white/10 dark:text-white/60">
+                This account has been deleted.
+              </p>
+            ) : selected.blockedByMe ? (
               <div className="flex items-center justify-between gap-3 border-t border-black/10 p-4 dark:border-white/10">
-                <p className="text-sm text-black/60 dark:text-white/60">You've blocked {selected.name}.</p>
+                <p className="text-sm text-black/60 dark:text-white/60">You&apos;ve blocked {fullName(selected.otherUser)}.</p>
                 <button
                   type="button"
                   onClick={handleUnblock}
@@ -558,7 +765,7 @@ export default function ChatPage() {
                 <button
                   type="button"
                   aria-label="Share a plan"
-                  onClick={() => setIsShareOpen((open) => !open)}
+                  onClick={toggleShareMenu}
                   className="text-black/50 hover:text-black dark:text-white/50 dark:hover:text-white"
                 >
                   <Share2 size={19} />
@@ -568,10 +775,13 @@ export default function ChatPage() {
                     <p className="px-3 pb-1.5 pt-2 text-[11px] font-semibold uppercase tracking-wide text-black/40 dark:text-white/40">
                       Share a plan
                     </p>
-                    {shareablePlans.length === 0 && (
+                    {shareablePlans === null && (
+                      <p className="px-3 py-2 text-xs text-black/50 dark:text-white/50">Loading your plans...</p>
+                    )}
+                    {shareablePlans?.length === 0 && (
                       <p className="px-3 py-2 text-xs text-black/50 dark:text-white/50">No active plans to share.</p>
                     )}
-                    {shareablePlans.map((plan) => (
+                    {shareablePlans?.map((plan) => (
                       <button
                         key={plan.id}
                         type="button"
@@ -579,7 +789,7 @@ export default function ChatPage() {
                         className="flex w-full items-center gap-2 px-3 py-2 text-left text-xs text-black/80 hover:bg-black/5 dark:text-white/80 dark:hover:bg-white/5"
                       >
                         <span className="truncate">{plan.title}</span>
-                        <span className="ml-auto shrink-0 text-black/40 dark:text-white/40">{plan.category}</span>
+                        <span className="ml-auto shrink-0 text-black/40 dark:text-white/40">{categoryLabel(plan.category)}</span>
                       </button>
                     ))}
                   </div>
@@ -591,6 +801,7 @@ export default function ChatPage() {
                   value={draft}
                   onChange={(event) => setDraft(event.target.value)}
                   placeholder="Type a Message..."
+                  maxLength={2000}
                   className="w-full bg-transparent text-sm text-black placeholder-black/40 outline-none dark:text-white dark:placeholder-white/40"
                 />
                 <button type="button" aria-label="Emoji" className="text-black/40 hover:text-black dark:text-white/40 dark:hover:text-white">
@@ -599,7 +810,8 @@ export default function ChatPage() {
               </div>
               <button
                 type="submit"
-                className="flex h-11 items-center gap-2 rounded-full bg-gradient-to-r from-[#ff5870] to-[#ff7651] px-5 text-sm font-semibold text-white hover:opacity-90"
+                disabled={isSending || !draft.trim()}
+                className="flex h-11 items-center gap-2 disabled:opacity-60 rounded-full bg-gradient-to-r from-[#ff5870] to-[#ff7651] px-5 text-sm font-semibold text-white hover:opacity-90"
               >
                 Send
                 <Send size={15} />
@@ -647,15 +859,15 @@ export default function ChatPage() {
             <div className="relative">
               <select
                 value={reportReason}
-                onChange={(event) => setReportReason(event.target.value)}
+                onChange={(event) => setReportReason(event.target.value as ReportReason)}
                 className="h-11 w-full appearance-none rounded-lg border border-black/20 bg-transparent px-3 pr-9 text-sm outline-none focus:border-[#ff6670] dark:border-white/20"
               >
                 <option value="" disabled className="bg-white dark:bg-[#111]">
                   Select a reason
                 </option>
-                {reportReasons.map((reason) => (
-                  <option key={reason} value={reason} className="bg-white dark:bg-[#111]">
-                    {reason}
+                {reportReasons.map(({ value, label }) => (
+                  <option key={value} value={value} className="bg-white dark:bg-[#111]">
+                    {label}
                   </option>
                 ))}
               </select>
@@ -671,6 +883,7 @@ export default function ChatPage() {
               value={reportDetails}
               onChange={(event) => setReportDetails(event.target.value)}
               rows={3}
+              maxLength={1000}
               placeholder="Provide any additional details that can help us understand the situation..."
               className="w-full resize-none rounded-lg border border-black/20 bg-transparent px-3 py-2.5 text-sm outline-none placeholder-black/40 focus:border-[#ff6670] dark:border-white/20 dark:placeholder-white/40"
             />
@@ -692,7 +905,7 @@ export default function ChatPage() {
             <button
               type="button"
               onClick={handleSubmitReport}
-              disabled={!reportReason}
+              disabled={!reportReason || isReporting}
               className="h-11 rounded-md bg-gradient-to-r from-[#ff5870] to-[#ff7651] text-sm font-semibold text-white hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
             >
               Submit Report and report user
@@ -705,7 +918,24 @@ export default function ChatPage() {
   );
 }
 
-function InitialAvatar({ name, gradient, className = "" }: { name: string; gradient: string; className?: string }) {
+function InitialAvatar({
+  name,
+  photo,
+  gradient,
+  className = "",
+}: {
+  name: string;
+  photo?: string | null;
+  gradient: string;
+  className?: string;
+}) {
+  if (photo) {
+    return (
+      <div className={`relative overflow-hidden rounded-full border-2 border-black/10 dark:border-white/20 ${className}`}>
+        <Image src={photo} alt={name} fill sizes="48px" className="object-cover" />
+      </div>
+    );
+  }
   return (
     <div
       className={`flex items-center justify-center rounded-full border-2 border-black/10 bg-gradient-to-br font-semibold text-white dark:border-white/20 ${gradient} ${className}`}
