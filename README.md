@@ -43,8 +43,8 @@ src/
 │   ├── api/
 │   │   ├── health/route.ts
 │   │   └── users/
-│   │       ├── route.ts         # GET, POST
-│   │       └── [id]/route.ts    # GET, PATCH, DELETE
+│   │       ├── route.ts         # GET
+│   │       └── [id]/route.ts    # GET, PATCH, DELETE (soft delete)
 │   ├── layout.tsx
 │   ├── page.tsx
 │   └── globals.css
@@ -65,6 +65,22 @@ src/
 prisma/
 └── schema.prisma
 ```
+
+## Data model (`prisma/schema.prisma`)
+
+| Model | Purpose |
+|---|---|
+| `User` | Account, profile, photos, identity verification, notification settings |
+| `OtpCode` | Hashed email OTPs for signup, password reset, 2FA |
+| `Plan` | A plan created by an organizer (venue is private until matched) |
+| `PlanRequest` | A user's request to join a plan (Discover right-swipe) |
+| `PlanSkip` | A plan the user skipped (Discover left-swipe) |
+| `Match` | Created when a request is accepted; also the chat conversation |
+| `Message` | Chat message: text, or a shared plan |
+| `Block` | User blocks another user |
+| `Report` | User reports another user |
+
+Images are stored on Cloudinary; the DB keeps `{ url, publicId }` (`Photo` type).
 
 **Layering convention:** route handlers (`app/api/**/route.ts`) stay thin — they parse
 input, call a `server/services/*` function, and shape the response. Validation schemas

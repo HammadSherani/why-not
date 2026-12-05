@@ -1,5 +1,6 @@
-// This is your Prisma schema file,
-// learn more about it in the docs: https://pris.ly/d/prisma-schema
+// "Why Not?" data model (MongoDB).
+// Docs: https://pris.ly/d/prisma-schema
+// MongoDB has no migrations: sync changes with `npm run prisma:push`.
 
 generator client {
   provider = "prisma-client-js"
@@ -10,26 +11,303 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
-model User {
-  id        String   @id @default(auto()) @map("_id") @db.ObjectId
-  name      String
-  email     String   @unique
-  posts     Post[]
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+// ─── Enums ────────────────────────────────────────────────────────────────────
 
+enum Gender {
+  MALE
+  FEMALE
+  OTHER
+}
+
+enum VerificationStatus {
+  NONE
+  PENDING
+  VERIFIED
+  REJECTED
+}
+
+enum OtpPurpose {
+  SIGNUP
+  RESET_PASSWORD
+  TWO_FACTOR
+}
+
+enum PlanCategory {
+  DINNER
+  COFFEE
+  HIKING
+  WINE
+  SPORTS
+  MUSIC
+  PARK
+  TRAVEL
+  PICNIC
+  NIGHTLIFE
+}
+
+enum PaymentSplit {
+  SPLIT_50_50
+  I_PAY
+  YOU_PAY
+  PREFER_NOT_TO_SAY
+}
+
+enum PlanStatus {
+  ACTIVE
+  MATCHED
+  CANCELLED
+  COMPLETED
+}
+
+enum RequestStatus {
+  PENDING
+  ACCEPTED
+  REJECTED
+  CANCELLED
+}
+
+enum MessageKind {
+  TEXT
+  PLAN
+}
+
+enum ReportReason {
+  HARASSMENT
+  INAPPROPRIATE_CONTENT
+  FAKE_PROFILE
+  SPAM
+  SAFETY_CONCERN
+  OTHER
+}
+
+enum ReportStatus {
+  OPEN
+  REVIEWED
+  ACTIONED
+  DISMISSED
+}
+
+// ─── Embedded documents ───────────────────────────────────────────────────────
+
+/// An image stored on Cloudinary.
+type Photo {
+  url      String
+  publicId String
+}
+
+type SocialLinks {
+  instagram String?
+  tiktok    String?
+  spotify   String?
+  discord   String?
+  website   String?
+}
+
+type NotificationSettings {
+  newMatches   Boolean @default(true)
+  chatMessages Boolean @default(true)
+  marketing    Boolean @default(false)
+  push         Boolean @default(true)
+}
+
+// ─── Models ───────────────────────────────────────────────────────────────────
+
+model User {
+  id           String  @id @default(auto()) @map("_id") @db.ObjectId
+  email        String  @unique
+  phone        String?
+  passwordHash String
+
+  firstName String
+  lastName  String
+  /// Unique per user, enforced in the service layer: a Mongo unique index would
+  /// reject a second user whose username is still unset (missing counts as null).
+  username  String?
+  gender    Gender?
+  birthDate DateTime?
+  bio       String?
+  location  String?
+  interests String[]
+
+  socialLinks SocialLinks?
+  avatar      Photo?
+  photos      Photo[]
+
+  emailVerified      Boolean              @default(false)
+  verificationStatus VerificationStatus   @default(NONE)
+  selfie             Photo?
+  twoFactorEnabled   Boolean              @default(false)
+  notifications      NotificationSettings
+  profileCompleted   Boolean              @default(false)
+
+  /// Incremented on password change / "log out everywhere"; JWTs carry this value.
+  tokenVersion Int       @default(0)
+  deletedAt    DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  plans               Plan[]
+  planRequests        PlanRequest[]
+  planSkips           PlanSkip[]
+  organizedMatches    Match[]       @relation("MatchOrganizer")
+  participatedMatches Match[]       @relation("MatchParticipant")
+  messages            Message[]
+  blocksMade          Block[]       @relation("Blocker")
+  blocksReceived      Block[]       @relation("Blocked")
+  reportsMade         Report[]      @relation("Reporter")
+  reportsReceived     Report[]      @relation("ReportedUser")
+
+  @@index([username])
   @@map("users")
 }
 
-model Post {
-  id        String   @id @default(auto()) @map("_id") @db.ObjectId
-  title     String
-  content   String?
-  published Boolean  @default(false)
-  author    User     @relation(fields: [authorId], references: [id])
-  authorId  String   @db.ObjectId
+model OtpCode {
+  id         String     @id @default(auto()) @map("_id") @db.ObjectId
+  email      String
+  codeHash   String
+  purpose    OtpPurpose
+  expiresAt  DateTime
+  attempts   Int        @default(0)
+  consumedAt DateTime?
+  createdAt  DateTime   @default(now())
+
+  @@index([email, purpose])
+  @@map("otp_codes")
+}
+
+model Plan {
+  id          String @id @default(auto()) @map("_id") @db.ObjectId
+  organizerId String @db.ObjectId
+  organizer   User   @relation(fields: [organizerId], references: [id])
+
+  category        PlanCategory
+  title           String
+  description     String
+  startsAt        DateTime
+  durationMinutes Int?
+  /// Private: only revealed to the matched participant.
+  venueName       String
+  /// Private: only revealed to the matched participant.
+  venueAddress    String?
+  /// Public area shown in Discover.
+  city            String
+  organizerAge    Int
+  paymentSplit    PaymentSplit @default(SPLIT_50_50)
+  dressCode       String?
+  photos          Photo[]
+  status          PlanStatus   @default(ACTIVE)
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  @@map("posts")
+  requests       PlanRequest[]
+  skips          PlanSkip[]
+  matches        Match[]
+  sharedMessages Message[]
+
+  @@index([status, category, city, startsAt])
+  @@index([organizerId])
+  @@map("plans")
+}
+
+model PlanRequest {
+  id          String        @id @default(auto()) @map("_id") @db.ObjectId
+  planId      String        @db.ObjectId
+  plan        Plan          @relation(fields: [planId], references: [id])
+  requesterId String        @db.ObjectId
+  requester   User          @relation(fields: [requesterId], references: [id])
+  status      RequestStatus @default(PENDING)
+  message     String?
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  match Match?
+
+  @@unique([planId, requesterId])
+  @@index([requesterId])
+  @@map("plan_requests")
+}
+
+model PlanSkip {
+  id        String   @id @default(auto()) @map("_id") @db.ObjectId
+  userId    String   @db.ObjectId
+  user      User     @relation(fields: [userId], references: [id])
+  planId    String   @db.ObjectId
+  plan      Plan     @relation(fields: [planId], references: [id])
+  createdAt DateTime @default(now())
+
+  @@unique([userId, planId])
+  @@map("plan_skips")
+}
+
+/// Created when an organizer accepts a request; doubles as the chat conversation.
+model Match {
+  id            String      @id @default(auto()) @map("_id") @db.ObjectId
+  planId        String      @db.ObjectId
+  plan          Plan        @relation(fields: [planId], references: [id])
+  requestId     String      @unique @db.ObjectId
+  request       PlanRequest @relation(fields: [requestId], references: [id])
+  organizerId   String      @db.ObjectId
+  organizer     User        @relation("MatchOrganizer", fields: [organizerId], references: [id])
+  participantId String      @db.ObjectId
+  participant   User        @relation("MatchParticipant", fields: [participantId], references: [id])
+
+  lastMessageAt         DateTime?
+  lastMessagePreview    String?
+  organizerLastReadAt   DateTime?
+  participantLastReadAt DateTime?
+  createdAt             DateTime  @default(now())
+
+  messages Message[]
+  reports  Report[]
+
+  @@index([organizerId, lastMessageAt])
+  @@index([participantId, lastMessageAt])
+  @@map("matches")
+}
+
+model Message {
+  id           String      @id @default(auto()) @map("_id") @db.ObjectId
+  matchId      String      @db.ObjectId
+  match        Match       @relation(fields: [matchId], references: [id])
+  senderId     String      @db.ObjectId
+  sender       User        @relation(fields: [senderId], references: [id])
+  kind         MessageKind @default(TEXT)
+  text         String?
+  sharedPlanId String?     @db.ObjectId
+  sharedPlan   Plan?       @relation(fields: [sharedPlanId], references: [id])
+  createdAt    DateTime    @default(now())
+
+  @@index([matchId, createdAt])
+  @@map("messages")
+}
+
+model Block {
+  id        String   @id @default(auto()) @map("_id") @db.ObjectId
+  blockerId String   @db.ObjectId
+  blocker   User     @relation("Blocker", fields: [blockerId], references: [id])
+  blockedId String   @db.ObjectId
+  blocked   User     @relation("Blocked", fields: [blockedId], references: [id])
+  createdAt DateTime @default(now())
+
+  @@unique([blockerId, blockedId])
+  @@index([blockedId])
+  @@map("blocks")
+}
+
+model Report {
+  id             String       @id @default(auto()) @map("_id") @db.ObjectId
+  reporterId     String       @db.ObjectId
+  reporter       User         @relation("Reporter", fields: [reporterId], references: [id])
+  reportedUserId String       @db.ObjectId
+  reportedUser   User         @relation("ReportedUser", fields: [reportedUserId], references: [id])
+  matchId        String?      @db.ObjectId
+  match          Match?       @relation(fields: [matchId], references: [id])
+  reason         ReportReason
+  details        String?
+  status         ReportStatus @default(OPEN)
+  createdAt      DateTime     @default(now())
+
+  @@index([status])
+  @@map("reports")
 }
