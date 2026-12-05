@@ -5,14 +5,13 @@ import { userService } from "@/server/services/user.service";
 
 type Params = { params: Promise<{ id: string }> };
 
-const isObjectId = (id: string) => /^[a-f\d]{24}$/i.test(id);
-
-/** Another user's public profile. Changes to your own account go through /api/me. */
+/** Another user's public profile (404 if blocked either way). Changes to your own account go through /api/me. */
 export async function GET(_req: Request, { params }: Params) {
-  if (!(await getCurrentUser())) return unauthorized();
+  const viewer = await getCurrentUser();
+  if (!viewer) return unauthorized();
 
   const { id } = await params;
-  const user = isObjectId(id) ? await userService.getById(id) : null;
-  if (!user) return fail(HTTP_STATUS.NOT_FOUND, "User not found");
+  const user = await userService.getPublicProfile(id, viewer.id);
+  if (!user) return fail(HTTP_STATUS.NOT_FOUND, "User not found", { code: "USER_NOT_FOUND" });
   return ok(user);
 }

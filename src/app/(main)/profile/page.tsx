@@ -36,7 +36,12 @@ const settingsRows = [
     description: "Manage your password, security, and blocked users",
     href: "/profile/account-safety",
   },
-  { icon: Bell, title: "Notifications", description: "Control what notifications you receive and how" },
+  {
+    icon: Bell,
+    title: "Notifications",
+    description: "Control what notifications you receive and how",
+    href: "/profile/preferences",
+  },
   {
     icon: FileText,
     title: "Legal Info",

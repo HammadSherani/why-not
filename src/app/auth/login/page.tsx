@@ -161,6 +161,7 @@ function LoginForm() {
             <div className="mt-4 flex justify-center gap-2">
               <button
                 type="button"
+                onClick={() => toast("Google sign-in coming soon")}
                 className="flex h-9 items-center gap-2 rounded-lg border border-white/40 px-3 text-sm text-white transition-colors hover:bg-white/10"
               >
                 <span className="text-base font-bold text-[#4285f4]">G</span>
@@ -168,6 +169,7 @@ function LoginForm() {
               </button>
               <button
                 type="button"
+                onClick={() => toast("Apple sign-in coming soon")}
                 className="flex h-9 items-center gap-2 rounded-lg border border-white/40 px-3 text-sm text-white transition-colors hover:bg-white/10"
               >
                 <span aria-hidden="true" className="text-base leading-none">

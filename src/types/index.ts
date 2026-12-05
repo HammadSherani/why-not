@@ -177,3 +177,40 @@ export interface BlockedUser {
   avatar: Photo | null;
   blockedAt: string;
 }
+
+/** GET /api/users/[id]: another user's profile. */
+export interface UserProfile {
+  id: string;
+  firstName: string;
+  lastName: string;
+  username: string | null;
+  gender: Gender | null;
+  age: number | null;
+  bio: string | null;
+  location: string | null;
+  interests: string[];
+  socialLinks: Me["socialLinks"];
+  avatar: Photo | null;
+  photos: Photo[];
+  verificationStatus: VerificationStatus;
+  createdAt: string;
+  plans: PlanSummary[];
+  /** The chat between you two, if you've matched. */
+  matchId: string | null;
+}
+
+export interface NotificationItem {
+  type: "REQUEST" | "MATCH";
+  /** Request id for REQUEST, match id for MATCH. */
+  id: string;
+  createdAt: string;
+  plan: { id: string; title: string };
+  user: { id: string; firstName: string; avatar: Photo | null };
+}
+
+/** GET /api/me/notifications */
+export interface NotificationSummary {
+  items: NotificationItem[];
+  unseen: number;
+  unreadMessages: number;
+}

@@ -47,7 +47,9 @@ export default function MyPlanDetailPage() {
   const [notFound, setNotFound] = useState(false);
   // When the detail was loaded; "Live" vs "Ended" is judged against it rather than during render.
   const [loadedAt, setLoadedAt] = useState(0);
+  const router = useRouter();
   const [busyRequestId, setBusyRequestId] = useState<string | null>(null);
+  const [isRequesting, setIsRequesting] = useState(false);
   const [match, setMatch] = useState<{ name: string; photo: string | null; matchId: string } | null>(null);
 
   useEffect(() => {
@@ -85,6 +87,19 @@ export default function MyPlanDetailPage() {
       photo: request.requester.avatar?.url ?? null,
       matchId: result.data.match.id,
     });
+  }
+
+  async function handleRequestToJoin() {
+    if (detail?.role !== "viewer") return;
+    setIsRequesting(true);
+    const result = await apiPost(`/api/plans/${detail.plan.id}/request`, {});
+    setIsRequesting(false);
+    if (!result.success) {
+      toast.error(errorMessage(result));
+      return;
+    }
+    setDetail({ ...detail, myRequestStatus: "PENDING" });
+    toast.success(`Request sent to ${detail.plan.organizer.firstName}`);
   }
 
   async function handleDecline(request: JoinRequest) {
@@ -135,11 +150,30 @@ export default function MyPlanDetailPage() {
 
   return (
     <div className="w-full px-6 pb-12 sm:px-10 lg:px-16 xl:px-24">
-      <Link href="/plan/my-plan" className="inline-flex items-center gap-1.5 text-sm text-black/60 hover:text-black dark:text-white/60 dark:hover:text-white">
-        <ArrowLeft size={15} /> Back to My Plan
-      </Link>
+      {detail.role === "organizer" ? (
+        <Link href="/plan/my-plan" className="inline-flex items-center gap-1.5 text-sm text-black/60 hover:text-black dark:text-white/60 dark:hover:text-white">
+          <ArrowLeft size={15} /> Back to My Plan
+        </Link>
+      ) : (
+        <button
+          type="button"
+          onClick={() => router.back()}
+          className="inline-flex items-center gap-1.5 text-sm text-black/60 hover:text-black dark:text-white/60 dark:hover:text-white"
+        >
+          <ArrowLeft size={15} /> Back
+        </button>
+      )}
 
       <h1 className="mt-3 text-3xl font-semibold">{plan.title}</h1>
+      {detail.role !== "organizer" && (
+        <p className="mt-1 text-sm text-black/60 dark:text-white/60">
+          Hosted by{" "}
+          <Link href={`/users/${plan.organizer.id}`} className="font-semibold text-[#ff5870] hover:underline">
+            {plan.organizer.firstName}
+          </Link>
+          , {plan.organizerAge}
+        </p>
+      )}
 
       <div className="mt-6 rounded-xl border border-black/10 bg-black/[0.02] p-5 dark:border-white/10 dark:bg-[#101010]">
         <div className="grid gap-6 lg:grid-cols-[280px_1fr_auto] lg:items-start">
@@ -172,6 +206,39 @@ export default function MyPlanDetailPage() {
               {plan.dressCode && <Tag icon={Shirt}>{plan.dressCode}</Tag>}
             </div>
           </div>
+
+          {detail.role === "viewer" && (
+            <div className="lg:w-64">
+              {detail.myRequestStatus === null && plan.status === "ACTIVE" && isUpcoming ? (
+                <button
+                  type="button"
+                  onClick={handleRequestToJoin}
+                  disabled={isRequesting}
+                  className="h-11 w-full rounded-md bg-gradient-to-r from-[#ff5870] to-[#ff7651] text-sm font-semibold text-white hover:opacity-90 disabled:opacity-60"
+                >
+                  Request to join
+                </button>
+              ) : (
+                <p className="rounded-lg border border-black/10 bg-white p-3 text-sm text-black/60 dark:border-white/10 dark:bg-white/[0.02] dark:text-white/60">
+                  {detail.myRequestStatus === "PENDING"
+                    ? `Request sent. Waiting for ${plan.organizer.firstName} to respond.`
+                    : detail.myRequestStatus === "REJECTED" || detail.myRequestStatus === "CANCELLED"
+                      ? "This plan didn't work out this time."
+                      : "This plan is no longer taking requests."}
+                </p>
+              )}
+              <p className="mt-2 text-xs text-black/40 dark:text-white/40">The exact venue is shared after you match.</p>
+            </div>
+          )}
+
+          {detail.role === "participant" && (
+            <Link
+              href={`/chat?match=${detail.matchId}`}
+              className="flex h-11 items-center justify-center rounded-md bg-gradient-to-r from-[#ff5870] to-[#ff7651] px-5 text-sm font-semibold text-white hover:opacity-90 lg:w-64"
+            >
+              Open chat
+            </Link>
+          )}
 
           {stats.length > 0 && (
             <div className="grid grid-cols-2 gap-3 lg:w-64">
@@ -220,8 +287,10 @@ export default function MyPlanDetailPage() {
                     />
                     <div>
                       <div className="flex flex-wrap items-center gap-1.5 text-sm font-semibold">
-                        {request.requester.firstName}
-                        {age !== null && `, ${age}`}
+                        <Link href={`/users/${request.requester.id}`} className="hover:text-[#ff5870] hover:underline">
+                          {request.requester.firstName}
+                          {age !== null && `, ${age}`}
+                        </Link>
                         {request.requester.verificationStatus === "VERIFIED" && (
                           <BadgeCheck size={14} className="text-[#ff5870]" />
                         )}

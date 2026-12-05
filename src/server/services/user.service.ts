@@ -3,6 +3,9 @@ import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { destroyImages, isOwnImage, type UploadKind } from "@/server/cloudinary";
 import { hashPassword } from "@/server/auth/password";
+import { isObjectId } from "@/server/errors";
+import { publicPlanSelect } from "@/server/services/plan.service";
+import { blockedUserIds } from "@/server/services/safety.service";
 import type { PhotoInput, UpdateUserInput } from "@/server/validations/user.schema";
 
 /** Fields other signed-in users may see: never email, phone, passwordHash or settings. */
@@ -35,6 +38,17 @@ export const meSelect = {
   selfie: true,
 } satisfies Prisma.UserSelect;
 
+function ageFrom(birthDate: Date | null) {
+  if (!birthDate) return null;
+  const now = new Date();
+  let age = now.getUTCFullYear() - birthDate.getUTCFullYear();
+  const beforeBirthday =
+    now.getUTCMonth() < birthDate.getUTCMonth() ||
+    (now.getUTCMonth() === birthDate.getUTCMonth() && now.getUTCDate() < birthDate.getUTCDate());
+  if (beforeBirthday) age--;
+  return age;
+}
+
 export class UsernameTakenError extends Error {
   constructor() {
     super("This username is already taken");
@@ -60,14 +74,6 @@ function assertOwnImages(photos: PhotoInput[], userId: string, kind: UploadKind)
 }
 
 export const userService = {
-  list() {
-    return prisma.user.findMany({
-      where: notDeleted,
-      select: publicUserSelect,
-      orderBy: { createdAt: "desc" },
-    });
-  },
-
   /** The signed-in user's own profile (includes private settings) and profile-page stats. */
   async getMe(id: string) {
     const [user, plansHosted, plansJoined, connections] = await Promise.all([
@@ -79,8 +85,38 @@ export const userService = {
     return { ...user, stats: { plansHosted, plansJoined, connections } };
   },
 
-  getById(id: string) {
-    return prisma.user.findFirst({ where: { AND: [{ id }, notDeleted] }, select: publicUserSelect });
+  /**
+   * Another user's profile as `viewerId` may see it: null if missing, deleted or blocked either way.
+   * Age instead of birth date; their upcoming plans; and the chat between the two, if any.
+   */
+  async getPublicProfile(id: string, viewerId: string) {
+    if (!isObjectId(id)) return null;
+    if (id !== viewerId && (await blockedUserIds(viewerId)).includes(id)) return null;
+
+    const user = await prisma.user.findFirst({ where: { AND: [{ id }, notDeleted] }, select: publicUserSelect });
+    if (!user) return null;
+
+    const [plans, match] = await Promise.all([
+      prisma.plan.findMany({
+        where: { organizerId: id, status: "ACTIVE", startsAt: { gte: new Date() } },
+        select: publicPlanSelect,
+        orderBy: { startsAt: "asc" },
+        take: 6,
+      }),
+      prisma.match.findFirst({
+        where: {
+          OR: [
+            { organizerId: viewerId, participantId: id },
+            { organizerId: id, participantId: viewerId },
+          ],
+        },
+        select: { id: true },
+        orderBy: { createdAt: "desc" },
+      }),
+    ]);
+
+    const { birthDate, ...profile } = user;
+    return { ...profile, age: ageFrom(birthDate), plans, matchId: match?.id ?? null };
   },
 
   /** Partial profile/settings update for the signed-in user. Replaced photos are removed from Cloudinary. */

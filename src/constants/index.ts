@@ -1,5 +1,4 @@
 export const API_ROUTES = {
-  users: "/api/users",
   health: "/api/health",
 } as const;
 

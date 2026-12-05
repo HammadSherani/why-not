@@ -25,7 +25,7 @@ const organizerSelect = {
 } satisfies Prisma.UserSelect;
 
 /** What anyone browsing may see. Venue fields are private until a match. */
-const publicPlanSelect = {
+export const publicPlanSelect = {
   id: true,
   category: true,
   title: true,

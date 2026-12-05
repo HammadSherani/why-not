@@ -24,7 +24,7 @@ Next.js 16 + TypeScript + Prisma + MongoDB starter, production-grade folder stru
    ```bash
    npm run dev
    ```
-5. Visit `http://localhost:3000`, `/api/health`, `/api/users`.
+5. Visit `http://localhost:3000`, `/api/health`.
 
 ## Scripts
 

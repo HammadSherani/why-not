@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import toast from "react-hot-toast";
 import {
@@ -35,6 +35,7 @@ import type { ChatMessage, ChatUser, Conversation, PlanPrivate, ReportReason } f
 const MESSAGES_POLL_MS = 4_000;
 const CONVERSATIONS_POLL_MS = 10_000;
 const FALLBACK_PLAN_IMAGE = "/assets/sign-up.jpeg";
+const QUICK_EMOJIS = ["😊", "😂", "😍", "🥰", "😎", "🤔", "👍", "🙏", "🎉", "❤️", "🔥", "✨", "☕", "🍕", "🌄", "📍"];
 
 const reportReasons: { value: ReportReason; label: string }[] = [
   { value: "HARASSMENT", label: "Harassment or bullying" },
@@ -128,6 +129,7 @@ export default function ChatPage() {
 
 function Chat() {
   const searchParams = useSearchParams();
+  const router = useRouter();
   const { me } = useMe();
   const [conversations, setConversations] = useState<Conversation[] | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(searchParams.get("match"));
@@ -138,6 +140,7 @@ function Chat() {
   const [isSending, setIsSending] = useState(false);
   const [shareablePlans, setShareablePlans] = useState<PlanPrivate[] | null>(null);
   const [isShareOpen, setIsShareOpen] = useState(false);
+  const [isEmojiOpen, setIsEmojiOpen] = useState(false);
   const [openPlanMenuId, setOpenPlanMenuId] = useState<string | null>(null);
   const [isHeaderMenuOpen, setIsHeaderMenuOpen] = useState(false);
   const [isReportModalOpen, setIsReportModalOpen] = useState(false);
@@ -146,6 +149,7 @@ function Chat() {
   const [isReporting, setIsReporting] = useState(false);
 
   const shareMenuRef = useRef<HTMLDivElement>(null);
+  const emojiMenuRef = useRef<HTMLDivElement>(null);
   const planMenuRef = useRef<HTMLDivElement>(null);
   const headerMenuRef = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -161,6 +165,9 @@ function Chat() {
     function handleClickOutside(event: MouseEvent) {
       if (shareMenuRef.current && !shareMenuRef.current.contains(event.target as Node)) {
         setIsShareOpen(false);
+      }
+      if (emojiMenuRef.current && !emojiMenuRef.current.contains(event.target as Node)) {
+        setIsEmojiOpen(false);
       }
       if (planMenuRef.current && !planMenuRef.current.contains(event.target as Node)) {
         setOpenPlanMenuId(null);
@@ -374,7 +381,16 @@ function Chat() {
 
   function handleViewProfile() {
     setIsHeaderMenuOpen(false);
-    toast(`Opening ${selected ? fullName(selected.otherUser) : "user"}'s profile...`);
+    if (!selected) return;
+    if (selected.otherUser.deleted) {
+      toast("This account has been deleted");
+      return;
+    }
+    router.push(`/users/${selected.otherUser.id}`);
+  }
+
+  function comingSoon(feature: string) {
+    toast(`${feature} coming soon`);
   }
 
   if (conversations === null || !me) {
@@ -543,10 +559,10 @@ function Chat() {
                 </div>
               </div>
               <div className="flex items-center gap-4 text-black/60 dark:text-white/60">
-                <button type="button" aria-label="Call" className="hover:text-black dark:hover:text-white">
+                <button type="button" aria-label="Call" onClick={() => comingSoon("Voice calls")} className="hover:text-black dark:hover:text-white">
                   <Phone size={18} />
                 </button>
-                <button type="button" aria-label="Video call" className="hover:text-black dark:hover:text-white">
+                <button type="button" aria-label="Video call" onClick={() => comingSoon("Video calls")} className="hover:text-black dark:hover:text-white">
                   <Video size={18} />
                 </button>
                 <div ref={headerMenuRef} className="relative">
@@ -757,7 +773,7 @@ function Chat() {
               </div>
             ) : (
             <form onSubmit={handleSend} className="flex items-center gap-3 border-t border-black/10 p-4 dark:border-white/10">
-              <button type="button" aria-label="Attach file" className="text-black/50 hover:text-black dark:text-white/50 dark:hover:text-white">
+              <button type="button" aria-label="Attach file" onClick={() => comingSoon("Attachments")} className="text-black/50 hover:text-black dark:text-white/50 dark:hover:text-white">
                 <Paperclip size={19} />
               </button>
 
@@ -804,9 +820,31 @@ function Chat() {
                   maxLength={2000}
                   className="w-full bg-transparent text-sm text-black placeholder-black/40 outline-none dark:text-white dark:placeholder-white/40"
                 />
-                <button type="button" aria-label="Emoji" className="text-black/40 hover:text-black dark:text-white/40 dark:hover:text-white">
-                  <Smile size={18} />
-                </button>
+                <div ref={emojiMenuRef} className="relative flex">
+                  <button
+                    type="button"
+                    aria-label="Emoji"
+                    onClick={() => setIsEmojiOpen((open) => !open)}
+                    className="text-black/40 hover:text-black dark:text-white/40 dark:hover:text-white"
+                  >
+                    <Smile size={18} />
+                  </button>
+                  {isEmojiOpen && (
+                    <div className="absolute bottom-full right-0 z-10 mb-3 grid w-52 grid-cols-8 gap-1 rounded-lg border border-black/10 bg-white p-2 shadow-xl dark:border-white/15 dark:bg-[#1c1c1c]">
+                      {QUICK_EMOJIS.map((emoji) => (
+                        <button
+                          key={emoji}
+                          type="button"
+                          aria-label={`Insert ${emoji}`}
+                          onClick={() => setDraft((current) => `${current}${emoji}`.slice(0, 2000))}
+                          className="flex size-6 items-center justify-center rounded text-base hover:bg-black/5 dark:hover:bg-white/10"
+                        >
+                          {emoji}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
               </div>
               <button
                 type="submit"

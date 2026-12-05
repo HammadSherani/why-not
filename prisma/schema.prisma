@@ -142,10 +142,12 @@ model User {
   profileCompleted   Boolean              @default(false)
 
   /// Incremented on password change / "log out everywhere"; JWTs carry this value.
-  tokenVersion Int       @default(0)
-  deletedAt    DateTime?
-  createdAt    DateTime  @default(now())
-  updatedAt    DateTime  @updatedAt
+  tokenVersion        Int       @default(0)
+  /// When the header's notification list was last opened; newer items count as unseen.
+  notificationsSeenAt DateTime?
+  deletedAt           DateTime?
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
 
   plans               Plan[]
   planRequests        PlanRequest[]
