@@ -52,3 +52,68 @@ export interface Me {
   createdAt: string;
   stats: { plansHosted: number; plansJoined: number; connections: number };
 }
+
+export type PlanCategory =
+  | "DINNER"
+  | "COFFEE"
+  | "HIKING"
+  | "WINE"
+  | "SPORTS"
+  | "MUSIC"
+  | "PARK"
+  | "TRAVEL"
+  | "PICNIC"
+  | "NIGHTLIFE";
+export type PaymentSplit = "SPLIT_50_50" | "I_PAY" | "YOU_PAY" | "PREFER_NOT_TO_SAY";
+export type PlanStatus = "ACTIVE" | "MATCHED" | "CANCELLED" | "COMPLETED";
+export type RequestStatus = "PENDING" | "ACCEPTED" | "REJECTED" | "CANCELLED";
+
+/** A plan as anyone may see it (no venue). */
+export interface PlanSummary {
+  id: string;
+  category: PlanCategory;
+  title: string;
+  description: string;
+  startsAt: string;
+  durationMinutes: number | null;
+  city: string;
+  organizerAge: number;
+  paymentSplit: PaymentSplit;
+  dressCode: string | null;
+  photos: Photo[];
+  status: PlanStatus;
+  createdAt: string;
+  organizer: { id: string; firstName: string; avatar: Photo | null; verificationStatus: VerificationStatus };
+}
+
+/** Organizer / matched participant view. */
+export interface PlanPrivate extends PlanSummary {
+  venueName: string;
+  venueAddress: string | null;
+}
+
+export interface JoinRequest {
+  id: string;
+  message: string | null;
+  createdAt: string;
+  requester: {
+    id: string;
+    firstName: string;
+    lastName: string;
+    birthDate: string | null;
+    location: string | null;
+    avatar: Photo | null;
+    verificationStatus: VerificationStatus;
+  };
+}
+
+/** GET /api/plans/[id] */
+export type PlanDetail =
+  | {
+      role: "organizer";
+      plan: PlanPrivate;
+      stats: { views: number; likes: number; pending: number; accepted: number };
+      requests: JoinRequest[];
+    }
+  | { role: "participant"; plan: PlanPrivate; matchId: string }
+  | { role: "viewer"; plan: PlanSummary; myRequestStatus: RequestStatus | null };

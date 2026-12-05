@@ -41,3 +41,17 @@ export async function parseBody<S extends z.ZodType>(
   }
   return { data: parsed.data };
 }
+
+/** Like parseBody, for the URL query string. */
+export function parseQuery<S extends z.ZodType>(
+  req: Request,
+  schema: S
+): { data: z.infer<S>; response?: never } | { data?: never; response: NextResponse } {
+  const params = Object.fromEntries(new URL(req.url).searchParams);
+  const parsed = schema.safeParse(params);
+  if (!parsed.success) {
+    const issues = (parsed.error.flatten() as { fieldErrors: Record<string, string[] | undefined> }).fieldErrors;
+    return { response: fail(HTTP_STATUS.BAD_REQUEST, "Invalid query", { issues }) };
+  }
+  return { data: parsed.data };
+}

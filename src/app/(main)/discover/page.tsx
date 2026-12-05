@@ -13,36 +13,65 @@ import {
   Search,
   X,
 } from "lucide-react";
-import { useEffect, useRef, useState, type CSSProperties, type PointerEvent } from "react";
+import Link from "next/link";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent } from "react";
 import toast from "react-hot-toast";
 import { categories } from "@/lib/categories";
+import { useDebounce } from "@/hooks/use-debounce";
+import { apiGet, apiPost, errorMessage } from "@/lib/api-client";
+import {
+  categoryLabel,
+  categoryValue,
+  formatDuration,
+  formatPlanDateTime,
+  formatPlanWhen,
+  paymentLabel,
+  paymentOptions,
+  planImage,
+} from "@/lib/plans";
+import type { PaymentSplit, PlanSummary } from "@/types";
 
-const plans = [
-  {
-    image: "/assets/sign-up.jpeg",
-    title: "Dinner at a Nice Restaurant",
-    category: "Dinner Night",
-    name: "Sofia, 27",
-    date: "Friday, 20:30",
-    location: "Madrid Central",
-  },
-  {
-    image: "/assets/forgot-screen.jpeg",
-    title: "An Evening to Remember",
-    category: "Night Out",
-    name: "Maya, 25",
-    date: "Saturday, 19:00",
-    location: "City Center",
-  },
-  {
-    image: "/assets/WhatsApp Image 2026-08-10 at 3.26.41 PM (3).jpeg",
-    title: "Sunset Rooftop Drinks",
-    category: "Rooftop",
-    name: "Elena, 29",
-    date: "Sunday, 18:30",
-    location: "Old Town",
-  },
-];
+const timeRanges: Record<string, [number, number] | null> = {
+  "Any time": null,
+  Morning: [5, 12],
+  Afternoon: [12, 17],
+  Evening: [17, 21],
+  Night: [21, 24],
+};
+
+const dateRanges = ["Today", "Tomorrow", "This week", "Custom Date"] as const;
+type DateRange = (typeof dateRanges)[number];
+
+interface AppliedFilters {
+  timeRange: string;
+  dateRange: DateRange | null;
+  customDate: string;
+  payment: PaymentSplit | null;
+}
+
+const defaultFilters: AppliedFilters = { timeRange: "Any time", dateRange: null, customDate: "", payment: null };
+
+/** Start/end of the chosen day range in the viewer's local time. */
+function dateWindow(range: DateRange | null, customDate: string): { from?: Date; to?: Date } {
+  const startOfDay = (date: Date) => new Date(date.getFullYear(), date.getMonth(), date.getDate());
+  const addDays = (date: Date, days: number) => new Date(date.getFullYear(), date.getMonth(), date.getDate() + days);
+  const today = startOfDay(new Date());
+  switch (range) {
+    case "Today":
+      return { from: new Date(), to: addDays(today, 1) };
+    case "Tomorrow":
+      return { from: addDays(today, 1), to: addDays(today, 2) };
+    case "This week":
+      return { from: new Date(), to: addDays(today, 7) };
+    case "Custom Date": {
+      if (!customDate) return {};
+      const day = new Date(`${customDate}T00:00:00`);
+      return { from: day, to: addDays(day, 1) };
+    }
+    default:
+      return {};
+  }
+}
 
 // Animation timing - transition duration; dono cards isi duration me saath saath move karte hain
 const TRANSITION_DURATION = 300;
@@ -63,14 +92,21 @@ interface SwipeFeedback {
 }
 
 export default function DiscoverPage() {
-  const [activeCategory, setActiveCategory] = useState("Dinner");
+  const [plans, setPlans] = useState<PlanSummary[] | null>(null);
   const [planIndex, setPlanIndex] = useState(0);
   const [isFilterOpen, setIsFilterOpen] = useState(false);
   const [isDetailsOpen, setIsDetailsOpen] = useState(false);
-  const [timeRange, setTimeRange] = useState("Any time");
-  const [filterActivities, setFilterActivities] = useState<string[]>(["Dinner"]);
-  const [dateRange, setDateRange] = useState("Today");
-  const [paymentType, setPaymentType] = useState("Split 50/50");
+  const [search, setSearch] = useState("");
+  const debouncedSearch = useDebounce(search.trim(), 400);
+  const [selectedCategories, setSelectedCategories] = useState<string[]>([]);
+  const [applied, setApplied] = useState<AppliedFilters>(defaultFilters);
+
+  // Draft values inside the filter modal; they take effect on "Apply Filters".
+  const [timeRange, setTimeRange] = useState(defaultFilters.timeRange);
+  const [filterActivities, setFilterActivities] = useState<string[]>([]);
+  const [dateRange, setDateRange] = useState<DateRange | null>(defaultFilters.dateRange);
+  const [customDate, setCustomDate] = useState(defaultFilters.customDate);
+  const [paymentType, setPaymentType] = useState<PaymentSplit | null>(defaultFilters.payment);
 
   // Jab tak transition chal rahi hai, dono (outgoing + incoming) cards ek saath render hote hain
   const [transition, setTransition] = useState<Transition | null>(null);
@@ -80,18 +116,68 @@ export default function DiscoverPage() {
   const dragStartX = useRef<number | null>(null);
   const dragCurrentX = useRef(0);
   const feedbackId = useRef(0);
+  // Skip/request calls still in flight; the feed is only refetched once they've landed.
+  const pendingActions = useRef<Promise<unknown>[]>([]);
   const [isDragging, setIsDragging] = useState(false);
   const [dragOffset, setDragOffset] = useState(0);
 
-  const restingPlan = plans[planIndex % plans.length];
+  const query = useMemo(() => {
+    const params = new URLSearchParams();
+    if (selectedCategories.length) params.set("categories", selectedCategories.map(categoryValue).join(","));
+    if (debouncedSearch) params.set("q", debouncedSearch);
+    if (applied.payment) params.set("payment", applied.payment);
+    const { from, to } = dateWindow(applied.dateRange, applied.customDate);
+    if (from) params.set("from", from.toISOString());
+    if (to) params.set("to", to.toISOString());
+    const hours = timeRanges[applied.timeRange];
+    if (hours) {
+      params.set("hourFrom", String(hours[0]));
+      params.set("hourTo", String(hours[1]));
+      params.set("tz", String(new Date().getTimezoneOffset()));
+    }
+    return params.toString();
+  }, [selectedCategories, debouncedSearch, applied]);
+
+  const loadPlans = useCallback(async () => {
+    await Promise.allSettled(pendingActions.current);
+    pendingActions.current = [];
+    const result = await apiGet<PlanSummary[]>(`/api/discover?${query}`);
+    if (!result.success) {
+      toast.error(errorMessage(result));
+      setPlans([]);
+      return;
+    }
+    setPlans(result.data);
+    setPlanIndex(0);
+    setTransition(null);
+    setDragOffset(0);
+  }, [query]);
+
+  useEffect(() => {
+    // Fetch-on-change: state is only set after the request resolves.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    void loadPlans();
+  }, [loadPlans]);
+
+  // Ran out of cards: ask for more (the server leaves out everything already swiped).
+  const isExhausted = plans !== null && plans.length > 0 && planIndex >= plans.length && !transition;
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (isExhausted) void loadPlans();
+  }, [isExhausted, loadPlans]);
+
+  const restingPlan = plans?.[planIndex];
 
   function startTransition(message: string, direction: Direction) {
-    if (isAnimating) return;
-    // if (direction === "right") {
-    //   toast.success(message);
-    // } else {
-    //   toast(message, { icon: "👋" });
-    // }
+    if (isAnimating || !restingPlan) return;
+    const plan = restingPlan;
+
+    const action = apiPost(`/api/plans/${plan.id}/${direction === "right" ? "request" : "skip"}`, {}).then((result) => {
+      if (!result.success) toast.error(errorMessage(result));
+      else if (direction === "right") toast.success(`Request sent to ${plan.organizer.firstName}`);
+    });
+    pendingActions.current.push(action);
+
     setSwipeFeedback({ direction, id: feedbackId.current++ });
     setTransition({
       direction,
@@ -99,6 +185,21 @@ export default function DiscoverPage() {
       toIndex: planIndex + 1,
       stage: "start",
     });
+  }
+
+  function openFilters() {
+    setTimeRange(applied.timeRange);
+    setDateRange(applied.dateRange);
+    setCustomDate(applied.customDate);
+    setPaymentType(applied.payment);
+    setFilterActivities(selectedCategories);
+    setIsFilterOpen(true);
+  }
+
+  function resetAllFilters() {
+    setSelectedCategories([]);
+    setApplied(defaultFilters);
+    setSearch("");
   }
 
   // Step 1: outgoing card apni current jagah (ya drag position) par mount hoti hai,
@@ -207,13 +308,15 @@ export default function DiscoverPage() {
             <Search size={19} />
             <input
               type="search"
-              placeholder="Search"
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              placeholder="Search plans, places or cities"
               className="w-full bg-transparent text-base text-black placeholder-black/40 outline-none dark:text-white dark:placeholder-white/60"
             />
           </label>
           <button
             type="button"
-            onClick={() => setIsFilterOpen(true)}
+            onClick={openFilters}
             className="flex h-12 items-center justify-center gap-2 rounded-md border border-black/30 px-5 text-base text-black/70 hover:border-[#ff6670] hover:text-black dark:border-white/50 dark:text-white/80 dark:hover:text-white"
           >
             <Filter size={15} />
@@ -227,9 +330,13 @@ export default function DiscoverPage() {
             <button
               key={label}
               type="button"
-              onClick={() => setActiveCategory(label)}
+              onClick={() =>
+                setSelectedCategories((current) =>
+                  current.length === 1 && current[0] === label ? [] : [label],
+                )
+              }
               className={`flex shrink-0 items-center gap-2 rounded-md border px-4 py-2.5 text-sm transition-colors ${
-                activeCategory === label
+                selectedCategories.includes(label)
                   ? "border-[#ff5870] bg-[#ff5870] text-white"
                   : "border-black/10 bg-black/[0.03] text-black/70 hover:border-black/30 dark:border-white/20 dark:bg-white/[0.08] dark:text-white/75 dark:hover:border-white/50"
               }`}
@@ -249,10 +356,10 @@ export default function DiscoverPage() {
 
             <div className="mt-8 max-w-xl space-y-6">
               <Instruction icon={<X size={15} />} title="Swipe Left to Cancel">
-                Like or save the plans you are genuinely interested in exploring further
+                Skip plans that do not match your interests and move to the next option instantly.
               </Instruction>
               <Instruction icon={<Heart size={15} />} title="Swipe Right to Like">
-                Skip plans that do not match your interests and move to the next option instantly.
+                Send a request to join plans you are genuinely interested in.
               </Instruction>
               <Instruction icon={<Info size={15} />} title="Tap to View Details">
                 Review the date, time, location and payment arrangement.
@@ -272,45 +379,53 @@ export default function DiscoverPage() {
             }}
             className="relative mx-auto h-[460px] w-full max-w-[720px] touch-pan-y select-none overflow-hidden cursor-grab active:cursor-grabbing"
           >
-            <div
-              className={`absolute right-0 top-24 h-64 w-44 overflow-hidden rounded-xl transition-all duration-300 sm:h-80 sm:w-56 ${
-                activeDirection === "left" ? "scale-90 opacity-30" : "opacity-70"
-              }`}
-            >
-              <CrossfadeImage src={plans[(planIndex + 1) % plans.length].image} alt="Next plan" />
-            </div>
-            <div
-              className={`absolute left-2 top-32 h-60 w-40 overflow-hidden rounded-xl transition-all duration-300 sm:h-72 sm:w-48 ${
-                activeDirection === "right" ? "scale-90 opacity-30" : "opacity-50"
-              }`}
-            >
-              <CrossfadeImage src={plans[(planIndex + 2) % plans.length].image} alt="Previous plan" />
-            </div>
+            {plans?.[planIndex + 1] && (
+              <div
+                className={`absolute right-0 top-24 h-64 w-44 overflow-hidden rounded-xl transition-all duration-300 sm:h-80 sm:w-56 ${
+                  activeDirection === "left" ? "scale-90 opacity-30" : "opacity-70"
+                }`}
+              >
+                <CrossfadeImage src={planImage(plans[planIndex + 1])} alt="Next plan" />
+              </div>
+            )}
+            {plans?.[planIndex + 2] && (
+              <div
+                className={`absolute left-2 top-32 h-60 w-40 overflow-hidden rounded-xl transition-all duration-300 sm:h-72 sm:w-48 ${
+                  activeDirection === "right" ? "scale-90 opacity-30" : "opacity-50"
+                }`}
+              >
+                <CrossfadeImage src={planImage(plans[planIndex + 2])} alt="Previous plan" />
+              </div>
+            )}
 
-            {transition ? (
+            {transition && plans ? (
               <>
-                <PlanCard
-                  keyId={transition.fromIndex}
-                  plan={plans[transition.fromIndex % plans.length]}
-                  style={outgoingStyle!}
-                  onSkip={() => {}}
-                  onLike={() => {}}
-                  onInfo={() => setIsDetailsOpen(true)}
-                  actionsDisabled
-                  infoDisabled={false}
-                />
-                <PlanCard
-                  keyId={transition.toIndex}
-                  plan={plans[transition.toIndex % plans.length]}
-                  style={incomingStyle!}
-                  onSkip={() => {}}
-                  onLike={() => {}}
-                  onInfo={() => setIsDetailsOpen(true)}
-                  actionsDisabled
-                  infoDisabled={false}
-                />
+                {plans[transition.fromIndex] && (
+                  <PlanCard
+                    keyId={transition.fromIndex}
+                    plan={plans[transition.fromIndex]}
+                    style={outgoingStyle!}
+                    onSkip={() => {}}
+                    onLike={() => {}}
+                    onInfo={() => setIsDetailsOpen(true)}
+                    actionsDisabled
+                    infoDisabled={false}
+                  />
+                )}
+                {plans[transition.toIndex] && (
+                  <PlanCard
+                    keyId={transition.toIndex}
+                    plan={plans[transition.toIndex]}
+                    style={incomingStyle!}
+                    onSkip={() => {}}
+                    onLike={() => {}}
+                    onInfo={() => setIsDetailsOpen(true)}
+                    actionsDisabled
+                    infoDisabled={false}
+                  />
+                )}
               </>
-            ) : (
+            ) : restingPlan ? (
               <PlanCard
                 keyId={planIndex}
                 plan={restingPlan}
@@ -320,6 +435,12 @@ export default function DiscoverPage() {
                 onInfo={() => setIsDetailsOpen(true)}
                 actionsDisabled={isAnimating}
                 infoDisabled={false}
+              />
+            ) : (
+              <EmptyDeck
+                isLoading={plans === null || isExhausted}
+                hasFilters={selectedCategories.length > 0 || !!debouncedSearch || applied !== defaultFilters}
+                onReset={resetAllFilters}
               />
             )}
 
@@ -332,14 +453,14 @@ export default function DiscoverPage() {
                 <span
                   className={`flex size-16 items-center justify-center rounded-full shadow-2xl ${
                     swipeFeedback.direction === "left"
-                      ? "bg-[#ff6670] text-white"
-                      : "bg-white text-[#ff6670]"
+                      ? "bg-white text-[#ff6670]"
+                      : "bg-[#ff6670] text-white"
                   }`}
                 >
                   {swipeFeedback.direction === "left" ? (
-                    <Heart size={32} fill="currentColor" strokeWidth={2.5} />
-                  ) : (
                     <X size={34} strokeWidth={2.5} />
+                  ) : (
+                    <Heart size={32} fill="currentColor" strokeWidth={2.5} />
                   )}
                 </span>
               </div>
@@ -386,11 +507,11 @@ export default function DiscoverPage() {
                   onChange={(event) => setTimeRange(event.target.value)}
                   className="h-12 w-full appearance-none rounded-lg border border-black/30 bg-transparent pl-11 pr-10 text-sm text-black outline-none focus:border-[#ff6670] dark:border-white/50 dark:text-white"
                 >
-                  <option className="bg-white dark:bg-[#111]">Any time</option>
-                  <option className="bg-white dark:bg-[#111]">Morning</option>
-                  <option className="bg-white dark:bg-[#111]">Afternoon</option>
-                  <option className="bg-white dark:bg-[#111]">Evening</option>
-                  <option className="bg-white dark:bg-[#111]">Night</option>
+                  {Object.keys(timeRanges).map((range) => (
+                    <option key={range} className="bg-white dark:bg-[#111]">
+                      {range}
+                    </option>
+                  ))}
                 </select>
                 <ChevronDown className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 text-black/60 dark:text-white/70" size={16} />
               </div>
@@ -425,11 +546,11 @@ export default function DiscoverPage() {
 
             <FilterSection title="Date Range">
               <div className="flex flex-wrap gap-2">
-                {["Today", "Tomorrow", "This week", "Custom Date"].map((date) => (
+                {dateRanges.map((date) => (
                   <button
                     key={date}
                     type="button"
-                    onClick={() => setDateRange(date)}
+                    onClick={() => setDateRange((current) => (current === date ? null : date))}
                     className={`flex items-center gap-1.5 rounded-md border px-3 py-2 text-sm transition-colors ${
                       dateRange === date
                         ? "border-[#ff5870] bg-[#ff5870] text-white"
@@ -441,17 +562,26 @@ export default function DiscoverPage() {
                   </button>
                 ))}
               </div>
+              {dateRange === "Custom Date" && (
+                <input
+                  type="date"
+                  value={customDate}
+                  onChange={(event) => setCustomDate(event.target.value)}
+                  aria-label="Custom date"
+                  className="mt-3 h-11 w-full rounded-lg border border-black/30 bg-transparent px-3 text-sm outline-none focus:border-[#ff6670] [color-scheme:light] dark:border-white/50 dark:[color-scheme:dark]"
+                />
+              )}
             </FilterSection>
 
             <FilterSection title="Payment Type">
               <div className="grid grid-cols-2 gap-3 text-sm text-black/70 dark:text-white/70 sm:grid-cols-4">
-                {["Split 50/50", "I’ll Pay", "You Pay", "Prefer not to say"].map((payment) => {
-                  const selected = paymentType === payment;
+                {paymentOptions.map(({ value, label }) => {
+                  const selected = paymentType === value;
                   return (
                     <button
-                      key={payment}
+                      key={value}
                       type="button"
-                      onClick={() => setPaymentType(payment)}
+                      onClick={() => setPaymentType(selected ? null : value)}
                       className="flex items-center gap-2 text-left hover:text-black dark:hover:text-white"
                     >
                       <span
@@ -461,7 +591,7 @@ export default function DiscoverPage() {
                       >
                         {selected && <Check size={12} strokeWidth={3} />}
                       </span>
-                      {payment}
+                      {label}
                     </button>
                   );
                 })}
@@ -472,10 +602,11 @@ export default function DiscoverPage() {
               <button
                 type="button"
                 onClick={() => {
-                  setTimeRange("Any time");
-                  setFilterActivities(["Dinner"]);
-                  setDateRange("Today");
-                  setPaymentType("Split 50/50");
+                  setTimeRange(defaultFilters.timeRange);
+                  setFilterActivities([]);
+                  setDateRange(defaultFilters.dateRange);
+                  setCustomDate(defaultFilters.customDate);
+                  setPaymentType(defaultFilters.payment);
                 }}
                 className="h-12 rounded-lg border border-black/30 text-sm font-semibold text-black hover:bg-black/5 dark:border-white/60 dark:text-white dark:hover:bg-white/10"
               >
@@ -484,8 +615,12 @@ export default function DiscoverPage() {
               <button
                 type="button"
                 onClick={() => {
-                  if (filterActivities[0]) setActiveCategory(filterActivities[0]);
-                  toast.success("Filters applied");
+                  setSelectedCategories(filterActivities);
+                  const next = { timeRange, dateRange, customDate, payment: paymentType };
+                  const isDefault = (Object.keys(defaultFilters) as (keyof AppliedFilters)[]).every(
+                    (key) => next[key] === defaultFilters[key],
+                  );
+                  setApplied(isDefault ? defaultFilters : next);
                   setIsFilterOpen(false);
                 }}
                 className="h-12 rounded-lg bg-gradient-to-r from-[#ff5870] to-[#ff7651] text-sm font-semibold text-white hover:opacity-90"
@@ -497,7 +632,7 @@ export default function DiscoverPage() {
         </div>
       )}
 
-      {isDetailsOpen && (
+      {isDetailsOpen && restingPlan && (
         <PlanDetailsModal plan={restingPlan} onClose={() => setIsDetailsOpen(false)} />
       )}
     </>
@@ -513,13 +648,7 @@ function FilterSection({ title, children }: { title: string; children: React.Rea
   );
 }
 
-function PlanDetailsModal({
-  plan,
-  onClose,
-}: {
-  plan: (typeof plans)[number];
-  onClose: () => void;
-}) {
+function PlanDetailsModal({ plan, onClose }: { plan: PlanSummary; onClose: () => void }) {
   const [visible, setVisible] = useState(false);
 
   useEffect(() => {
@@ -527,12 +656,19 @@ function PlanDetailsModal({
     return () => cancelAnimationFrame(frame);
   }, []);
 
+  // Shown to the organizer as "Views".
+  useEffect(() => {
+    void apiPost(`/api/plans/${plan.id}/view`);
+  }, [plan.id]);
+
+  const duration = formatDuration(plan.durationMinutes);
   const details = [
-    ["Restaurant:", "Casa Bella Madrid"],
-    ["Location:", "Calle de Serrano, Madrid Central"],
-    ["Date & Time:", plan.date],
-    ["Budget:", "€25–€40 per person"],
-    ["Payment:", "Split 50/50"],
+    ["Area:", plan.city],
+    ["Date & Time:", formatPlanDateTime(plan.startsAt)],
+    ...(duration ? [["Duration:", duration]] : []),
+    ["Payment:", paymentLabel(plan.paymentSplit)],
+    ...(plan.dressCode ? [["Dress code:", plan.dressCode]] : []),
+    ["Exact venue:", "Shared after you match"],
   ];
 
   return (
@@ -557,10 +693,10 @@ function PlanDetailsModal({
         <div className="flex items-start justify-between border-b border-black/10 pb-4 dark:border-white/20">
           <div>
             <h2 id="plan-details-title" className="text-2xl font-semibold">
-              {plan.title === "Dinner at a Nice Restaurant" ? "Dinner at Casa Bella Madrid" : plan.title}
+              {plan.title}
             </h2>
             <p className="mt-2 text-base font-medium text-black/80 dark:text-white/90">
-              {plan.category} – {plan.date} {plan.location}
+              {categoryLabel(plan.category)} – {formatPlanWhen(plan.startsAt)} {plan.city}
             </p>
           </div>
           <button
@@ -573,11 +709,9 @@ function PlanDetailsModal({
           </button>
         </div>
 
-        <p className="mt-5 text-sm leading-6 text-black/70 dark:text-white/80">
-          Join {plan.name.replace(", 27", "")} for a relaxed and enjoyable plan in the heart of
-          Madrid. Spend the evening enjoying good food, friendly conversation, and a warm,
-          comfortable atmosphere. It is a great opportunity to meet someone new and create a
-          memorable experience together.
+        <p className="mt-5 text-sm leading-6 text-black/70 dark:text-white/80">{plan.description}</p>
+        <p className="mt-2 text-xs text-black/50 dark:text-white/50">
+          Hosted by {plan.organizer.firstName}, {plan.organizerAge}
         </p>
 
         <div className="mt-5 space-y-3 border-t border-black/10 pt-4 dark:border-white/25">
@@ -592,18 +726,49 @@ function PlanDetailsModal({
           ))}
         </div>
 
-        <div className="mt-5 grid grid-cols-3 gap-3">
-          {[
-            "/assets/sign-up.jpeg",
-            "/assets/forgot-screen.jpeg",
-            "/assets/WhatsApp Image 2026-08-10 at 3.26.41 PM (3).jpeg",
-          ].map((image, index) => (
-            <div key={image} className="relative h-24 overflow-hidden rounded-md sm:h-28">
-              <Image src={image} alt={`Plan detail photo ${index + 1}`} fill className="object-cover" />
-            </div>
-          ))}
-        </div>
+        {plan.photos.length > 0 && (
+          <div className="mt-5 grid grid-cols-3 gap-3">
+            {plan.photos.map((photo, index) => (
+              <div key={photo.publicId} className="relative h-24 overflow-hidden rounded-md sm:h-28">
+                <Image src={photo.url} alt={`Plan photo ${index + 1}`} fill sizes="180px" className="object-cover" />
+              </div>
+            ))}
+          </div>
+        )}
       </section>
+    </div>
+  );
+}
+
+function EmptyDeck({ isLoading, hasFilters, onReset }: { isLoading: boolean; hasFilters: boolean; onReset: () => void }) {
+  return (
+    <div className="absolute left-1/2 top-1/2 flex h-[410px] w-64 -translate-x-1/2 -translate-y-1/2 flex-col items-center justify-center gap-3 rounded-2xl border border-dashed border-black/20 p-6 text-center dark:border-white/25 sm:h-[430px] sm:w-72">
+      {isLoading ? (
+        <p className="text-sm text-black/50 dark:text-white/50">Finding plans...</p>
+      ) : (
+        <>
+          <p className="text-base font-semibold">No more plans right now</p>
+          <p className="text-sm text-black/60 dark:text-white/60">
+            {hasFilters ? "Try different filters, or check back later." : "Check back later, or start your own."}
+          </p>
+          {hasFilters ? (
+            <button
+              type="button"
+              onClick={onReset}
+              className="mt-2 rounded-md border border-black/20 px-4 py-2 text-sm font-semibold hover:bg-black/5 dark:border-white/25 dark:hover:bg-white/10"
+            >
+              Clear filters
+            </button>
+          ) : (
+            <Link
+              href="/plan/create-my-plan"
+              className="mt-2 rounded-md bg-gradient-to-r from-[#ff5870] to-[#ff7651] px-4 py-2 text-sm font-semibold text-white hover:opacity-90"
+            >
+              Create a plan
+            </Link>
+          )}
+        </>
+      )}
     </div>
   );
 }
@@ -648,7 +813,7 @@ function CrossfadeImage({ src, alt }: { src: string; alt: string }) {
           className="absolute inset-0 transition-opacity duration-300 ease-out"
           style={{ opacity: layer.visible ? 1 : 0 }}
         >
-          <Image src={layer.src} alt={alt} fill className="object-cover" />
+          <Image src={layer.src} alt={alt} fill sizes="224px" className="object-cover" />
         </div>
       ))}
     </div>
@@ -666,7 +831,7 @@ function PlanCard({
   infoDisabled = false,
 }: {
   keyId: number;
-  plan: (typeof plans)[number];
+  plan: PlanSummary;
   style: CSSProperties;
   onSkip: () => void;
   onLike: () => void;
@@ -682,19 +847,21 @@ function PlanCard({
       className="absolute left-1/2 top-1/2 h-[410px] w-64 overflow-hidden rounded-2xl border border-white/10 bg-[#161616] text-white shadow-2xl sm:h-[430px] sm:w-72"
     >
       <div className="relative h-full">
-        <Image src={plan.image} alt={plan.title} fill className="object-cover" />
+        <Image src={planImage(plan)} alt={plan.title} fill sizes="288px" className="object-cover" />
         <div className="absolute inset-0 bg-gradient-to-t from-black via-black/20 to-transparent" />
         <div className="absolute inset-x-4 bottom-4">
           <span className="rounded-full bg-[#ff6870] px-2.5 py-1.5 text-xs font-semibold text-white">
-            {plan.category}
+            {categoryLabel(plan.category)}
           </span>
-          <h2 className="mt-3 text-base font-semibold">{plan.name}</h2>
+          <h2 className="mt-3 text-base font-semibold">
+            {plan.organizer.firstName}, {plan.organizerAge}
+          </h2>
           <p className="mt-1 text-sm text-white/90">{plan.title}</p>
           <p className="mt-2 flex items-center gap-1 text-xs text-white/75">
-            <span>◷</span> {plan.date}
+            <span>◷</span> {formatPlanWhen(plan.startsAt)}
           </p>
           <p className="mt-1 flex items-center gap-1 text-xs text-white/75">
-            <MapPin size={13} /> {plan.location}
+            <MapPin size={13} /> {plan.city}
           </p>
           <div className="mt-3 flex justify-between">
             <button

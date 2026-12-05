@@ -2,14 +2,32 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { BadgeCheck, Bell, CalendarDays, Eye, MapPin, MoreVertical } from "lucide-react";
-import { categories } from "@/lib/categories";
-import { myPlans } from "./data";
+import { apiGet } from "@/lib/api-client";
+import { categoryIcon, categoryLabel, formatPlanWhen, planImage } from "@/lib/plans";
+import type { PlanPrivate } from "@/types";
+
+type MyPlan = PlanPrivate & { pendingRequests: number };
+type Tab = "active" | "previous";
 
 export default function MyPlanListPage() {
-  const [tab, setTab] = useState<"active" | "previous">("active");
-  const visiblePlans = myPlans.filter((plan) => plan.status === tab);
+  const [tab, setTab] = useState<Tab>("active");
+  const [plansByTab, setPlansByTab] = useState<Partial<Record<Tab, MyPlan[]>>>({});
+  const [error, setError] = useState<string | null>(null);
+  const visiblePlans = plansByTab[tab];
+
+  useEffect(() => {
+    let cancelled = false;
+    apiGet<MyPlan[]>(`/api/plans/mine?tab=${tab}`).then((result) => {
+      if (cancelled) return;
+      if (result.success) setPlansByTab((current) => ({ ...current, [tab]: result.data }));
+      else setError(result.error);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [tab]);
 
   return (
     <div className="w-full px-6 pb-12 sm:px-10 lg:px-16 xl:px-24">
@@ -44,8 +62,8 @@ export default function MyPlanListPage() {
       </div>
 
       <div className="mt-6 grid grid-cols-2 gap-5 sm:grid-cols-3 xl:grid-cols-4">
-        {visiblePlans.map((plan) => {
-          const Icon = categories.find((category) => category.label === plan.category)?.icon;
+        {visiblePlans?.map((plan) => {
+          const Icon = categoryIcon(plan.category);
           return (
             <Link
               key={plan.id}
@@ -54,7 +72,7 @@ export default function MyPlanListPage() {
             >
               <div className="relative h-40 w-full overflow-hidden">
                 <Image
-                  src={plan.image}
+                  src={planImage(plan)}
                   alt={plan.title}
                   fill
                   sizes="(max-width: 640px) 50vw, (max-width: 1280px) 33vw, 25vw"
@@ -62,19 +80,30 @@ export default function MyPlanListPage() {
                 />
                 <span className="absolute left-2.5 top-2.5 flex items-center gap-1 rounded-full bg-[#ff5870] px-2.5 py-1 text-[11px] font-semibold text-white">
                   {Icon && <Icon size={11} />}
-                  {plan.category}
+                  {categoryLabel(plan.category)}
                 </span>
+                {plan.status !== "ACTIVE" && (
+                  <span className="absolute right-2.5 top-2.5 rounded-full bg-black/70 px-2.5 py-1 text-[11px] font-semibold capitalize text-white">
+                    {plan.status.toLowerCase()}
+                  </span>
+                )}
                 <div className="absolute inset-x-0 bottom-0 flex items-center gap-2 bg-gradient-to-t from-black/85 to-transparent p-2.5 pt-6">
-                  <span className="flex size-7 shrink-0 items-center justify-center rounded-full border-2 border-white/40 bg-gradient-to-br from-[#ff9472] to-[#ff5870] text-xs font-semibold text-white">
-                    {plan.organizerName.charAt(0)}
+                  <span className="relative flex size-7 shrink-0 items-center justify-center overflow-hidden rounded-full border-2 border-white/40 bg-gradient-to-br from-[#ff9472] to-[#ff5870] text-xs font-semibold text-white">
+                    {plan.organizer.avatar ? (
+                      <Image src={plan.organizer.avatar.url} alt="" fill sizes="28px" className="object-cover" />
+                    ) : (
+                      plan.organizer.firstName.charAt(0)
+                    )}
                   </span>
                   <div className="min-w-0 leading-tight text-white">
                     <p className="truncate text-xs font-semibold">
-                      {plan.organizerName}, {plan.organizerAge}
+                      {plan.organizer.firstName}, {plan.organizerAge}
                     </p>
-                    <p className="flex items-center gap-1 truncate text-[10px] text-white/80">
-                      <BadgeCheck size={10} className="text-[#4ade80]" /> Verified Organizer
-                    </p>
+                    {plan.organizer.verificationStatus === "VERIFIED" && (
+                      <p className="flex items-center gap-1 truncate text-[10px] text-white/80">
+                        <BadgeCheck size={10} className="text-[#4ade80]" /> Verified Organizer
+                      </p>
+                    )}
                   </div>
                 </div>
               </div>
@@ -82,14 +111,19 @@ export default function MyPlanListPage() {
               <div className="p-3">
                 <h3 className="truncate text-sm font-semibold">{plan.title}</h3>
                 <p className="mt-1.5 flex items-center gap-1.5 text-xs text-black/60 dark:text-white/60">
-                  <CalendarDays size={12} /> {plan.date}
+                  <CalendarDays size={12} /> {formatPlanWhen(plan.startsAt)}
                 </p>
                 <p className="mt-1 flex items-center gap-1.5 text-xs text-black/60 dark:text-white/60">
-                  <MapPin size={12} /> {plan.location}
+                  <MapPin size={12} /> {plan.city}
                 </p>
 
                 <div className="mt-3 flex items-center justify-between border-t border-black/10 pt-2.5 text-black/50 dark:border-white/10 dark:text-white/50">
-                  <Bell size={15} />
+                  <span className="flex items-center gap-1" title="Pending requests">
+                    <Bell size={15} />
+                    {plan.pendingRequests > 0 && (
+                      <span className="text-xs font-semibold text-[#ff5870]">{plan.pendingRequests}</span>
+                    )}
+                  </span>
                   <Eye size={15} />
                   <MoreVertical size={15} />
                 </div>
@@ -98,9 +132,19 @@ export default function MyPlanListPage() {
           );
         })}
 
-        {visiblePlans.length === 0 && (
+        {(visiblePlans?.length === 0 || error) && (
           <p className="col-span-full rounded-xl border border-black/10 bg-white p-8 text-center text-sm text-black/50 dark:border-white/10 dark:bg-[#111] dark:text-white/50">
-            No plans here yet.
+            {error ??
+              (tab === "active" ? (
+                <>
+                  No active plans.{" "}
+                  <Link href="/plan/create-my-plan" className="font-semibold text-[#ff5870] hover:underline">
+                    Create one
+                  </Link>
+                </>
+              ) : (
+                "No previous plans yet."
+              ))}
           </p>
         )}
       </div>

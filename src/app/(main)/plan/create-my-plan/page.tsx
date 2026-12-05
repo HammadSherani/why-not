@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useRef, useState, type ChangeEvent, type FormEvent, type ReactNode } from "react";
 import toast from "react-hot-toast";
 import {
@@ -7,6 +8,7 @@ import {
   ChevronDown,
   Clock3,
   Eye,
+  Loader2,
   Lock,
   MapPin,
   Send,
@@ -17,8 +19,10 @@ import {
   X,
 } from "lucide-react";
 import { categories } from "@/lib/categories";
+import { apiPost, errorMessage, uploadImage } from "@/lib/api-client";
+import { categoryValue, paymentLabel, paymentOptions } from "@/lib/plans";
+import type { PaymentSplit, Photo, PlanPrivate } from "@/types";
 
-const paymentOptions = ["Split 50/50", "I'll Pay", "You Pay", "Prefer not to say"];
 const MAX_PHOTOS = 3;
 const DESCRIPTION_LIMIT = 500;
 
@@ -31,25 +35,84 @@ export default function CreateMyPlanPage() {
   const [venue, setVenue] = useState("");
   const [publicArea, setPublicArea] = useState("");
   const [age, setAge] = useState("");
-  const [paymentSplit, setPaymentSplit] = useState("Split 50/50");
-  const [photos, setPhotos] = useState<string[]>([]);
+  const [paymentSplit, setPaymentSplit] = useState<PaymentSplit>("SPLIT_50_50");
+  const [photos, setPhotos] = useState<Photo[]>([]);
+  const [uploading, setUploading] = useState(0);
+  const [isPublishing, setIsPublishing] = useState(false);
   const [isReviewOpen, setIsReviewOpen] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const router = useRouter();
 
-  function handlePhotoSelect(event: ChangeEvent<HTMLInputElement>) {
+  async function handlePhotoSelect(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
     event.target.value = "";
     if (!file) return;
-    setPhotos((current) => [...current, URL.createObjectURL(file)].slice(0, MAX_PHOTOS));
+
+    setUploading((count) => count + 1);
+    try {
+      const photo = await uploadImage(file, "plan");
+      setPhotos((current) => [...current, photo].slice(0, MAX_PHOTOS));
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Upload failed");
+    } finally {
+      setUploading((count) => count - 1);
+    }
   }
 
   function removePhoto(index: number) {
     setPhotos((current) => current.filter((_, i) => i !== index));
   }
 
+  /** Local date + time inputs -> Date in the user's timezone. */
+  function startsAt() {
+    return date && time ? new Date(`${date}T${time}`) : null;
+  }
+
   function handleSubmit(event: FormEvent) {
     event.preventDefault();
+    if (uploading > 0) return;
+    const missing = [
+      [title.trim(), "a title"],
+      [description.trim(), "a short description"],
+      [date, "a date"],
+      [time, "a time"],
+      [venue.trim(), "the venue"],
+      [publicArea.trim(), "the city"],
+      [age, "your age"],
+    ].find(([value]) => !value);
+    if (missing) {
+      toast.error(`Please add ${missing[1]}`);
+      return;
+    }
+    if ((startsAt()?.getTime() ?? 0) <= Date.now()) {
+      toast.error("Please pick a date and time in the future");
+      return;
+    }
     setIsReviewOpen(true);
+  }
+
+  async function publish() {
+    setIsPublishing(true);
+    const result = await apiPost<PlanPrivate>("/api/plans", {
+      category: categoryValue(activeCategory),
+      title,
+      description,
+      startsAt: startsAt()?.toISOString(),
+      venueName: venue,
+      city: publicArea,
+      organizerAge: Number(age),
+      paymentSplit,
+      photos,
+    });
+    setIsPublishing(false);
+
+    if (!result.success) {
+      toast.error(errorMessage(result));
+      return;
+    }
+    setIsReviewOpen(false);
+    toast.success("Plan published!");
+    router.push(`/plan/my-plan/${result.data.id}`);
   }
 
   function formatDate(value: string) {
@@ -196,18 +259,18 @@ export default function CreateMyPlanPage() {
 
         <Field label="Payment Split">
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-            {paymentOptions.map((option) => (
+            {paymentOptions.map(({ value, label }) => (
               <button
-                key={option}
+                key={value}
                 type="button"
-                onClick={() => setPaymentSplit(option)}
+                onClick={() => setPaymentSplit(value)}
                 className={`h-12 rounded-md border text-sm font-medium transition-colors ${
-                  paymentSplit === option
+                  paymentSplit === value
                     ? "border-[#ff5870] bg-[#ff5870] text-white"
                     : "border-black/20 text-black/70 hover:border-black/50 dark:border-white/30 dark:text-white/75 dark:hover:border-white/60"
                 }`}
               >
-                {option}
+                {label}
               </button>
             ))}
           </div>
@@ -217,11 +280,11 @@ export default function CreateMyPlanPage() {
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
             {photos.map((photo, index) => (
               <div
-                key={photo}
+                key={photo.publicId}
                 className="group relative aspect-square overflow-hidden rounded-lg border border-black/10 dark:border-white/10"
               >
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={photo} alt={`Plan photo ${index + 1}`} className="h-full w-full object-cover" />
+                <img src={photo.url} alt={`Plan photo ${index + 1}`} className="h-full w-full object-cover" />
                 <button
                   type="button"
                   aria-label="Remove photo"
@@ -232,7 +295,12 @@ export default function CreateMyPlanPage() {
                 </button>
               </div>
             ))}
-            {photos.length < MAX_PHOTOS && (
+            {uploading > 0 && (
+              <div className="flex aspect-square items-center justify-center rounded-lg border border-dashed border-black/25 text-black/50 dark:border-white/40 dark:text-white/60">
+                <Loader2 size={20} className="animate-spin" />
+              </div>
+            )}
+            {photos.length + uploading < MAX_PHOTOS && (
               <button
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
@@ -248,7 +316,8 @@ export default function CreateMyPlanPage() {
 
         <button
           type="submit"
-          className="flex h-12 w-full items-center justify-center gap-2 rounded-md bg-gradient-to-r from-[#ff5870] to-[#ff7651] text-sm font-semibold text-white hover:opacity-90"
+          disabled={uploading > 0}
+          className="disabled:opacity-60 flex h-12 w-full items-center justify-center gap-2 rounded-md bg-gradient-to-r from-[#ff5870] to-[#ff7651] text-sm font-semibold text-white hover:opacity-90"
         >
           <Send size={16} />
           Publish Plan
@@ -262,13 +331,11 @@ export default function CreateMyPlanPage() {
           date={formatDate(date)}
           time={formatTime(time)}
           location={publicArea || venue || "Location TBD"}
-          payment={paymentSplit}
-          image={photos[0] ?? "/assets/sign-up.jpeg"}
+          payment={paymentLabel(paymentSplit)}
+          image={photos[0]?.url ?? "/assets/sign-up.jpeg"}
+          isPublishing={isPublishing}
           onBack={() => setIsReviewOpen(false)}
-          onConfirm={() => {
-            setIsReviewOpen(false);
-            toast.success("Plan published!");
-          }}
+          onConfirm={publish}
         />
       )}
     </div>
@@ -283,6 +350,7 @@ function ReviewModal({
   location,
   payment,
   image,
+  isPublishing,
   onBack,
   onConfirm,
 }: {
@@ -293,6 +361,7 @@ function ReviewModal({
   location: string;
   payment: string;
   image: string;
+  isPublishing: boolean;
   onBack: () => void;
   onConfirm: () => void;
 }) {
@@ -383,9 +452,10 @@ function ReviewModal({
           <button
             type="button"
             onClick={onConfirm}
-            className="h-11 rounded-md bg-gradient-to-r from-[#ff5870] to-[#ff7651] text-sm font-semibold text-white hover:opacity-90"
+            disabled={isPublishing}
+            className="disabled:opacity-60 h-11 rounded-md bg-gradient-to-r from-[#ff5870] to-[#ff7651] text-sm font-semibold text-white hover:opacity-90"
           >
-            Confirm &amp; Go Live
+            {isPublishing ? "Publishing..." : "Confirm & Go Live"}
           </button>
         </div>
       </section>

@@ -3,12 +3,14 @@
 import Image from "next/image";
 import Link from "next/link";
 import { Dancing_Script } from "next/font/google";
-import { useParams } from "next/navigation";
-import { useState, type ComponentType } from "react";
+import { useParams, useRouter } from "next/navigation";
+import { useEffect, useState, type ComponentType } from "react";
+import toast from "react-hot-toast";
 import {
   ArrowLeft,
   ArrowLeftRight,
   BadgeCheck,
+  CalendarDays,
   CheckCircle2,
   Clock3,
   Eye,
@@ -17,50 +19,20 @@ import {
   Shirt,
   Sparkles,
   UserRound,
-  Utensils,
 } from "lucide-react";
-import { getMyPlan } from "../data";
+import { apiGet, apiPost, errorMessage } from "@/lib/api-client";
+import {
+  ageFrom,
+  categoryIcon,
+  categoryLabel,
+  formatDuration,
+  formatPlanDateTime,
+  paymentLabel,
+  planImage,
+} from "@/lib/plans";
+import type { JoinRequest, PlanDetail } from "@/types";
 
 const scriptFont = Dancing_Script({ subsets: ["latin"], weight: "700" });
-
-const stats = [
-  { label: "Views", value: 28, icon: Eye, iconClass: "bg-[#3d3a86]/15 text-[#5e59c9] dark:bg-[#3d3a86]/50 dark:text-[#a5a3ff]" },
-  { label: "Like", value: 55, icon: Heart, iconClass: "bg-[#ff6b81]/15 text-[#d9385a] dark:bg-[#5c1f2e]/60 dark:text-[#ff6b81]" },
-  { label: "Join Request", value: 18, icon: UserRound, iconClass: "bg-[#ffb37a]/20 text-[#b25c1a] dark:bg-[#5c3323]/60 dark:text-[#ffb37a]" },
-  { label: "Accepted", value: 3, icon: CheckCircle2, iconClass: "bg-[#4ade80]/15 text-[#1f9d5c] dark:bg-[#1f4a34]/60 dark:text-[#4ade80]" },
-];
-
-interface Response {
-  id: number;
-  name: string;
-  age: number;
-  location: string;
-  message: string;
-}
-
-const initialResponses: Response[] = [
-  {
-    id: 1,
-    name: "Lucía",
-    age: 26,
-    location: "Madrid, Spain",
-    message: "Hi Sofia! I'd love to join. I enjoy Italian food and meeting new people.",
-  },
-  {
-    id: 2,
-    name: "Lucía",
-    age: 26,
-    location: "Madrid, Spain",
-    message: "Hi Sofia! I'd love to join. I enjoy Italian food and meeting new people.",
-  },
-  {
-    id: 3,
-    name: "Lucía",
-    age: 26,
-    location: "Madrid, Spain",
-    message: "Hi Sofia! I'd love to join. I enjoy Italian food and meeting new people.",
-  },
-];
 
 const avatarGradients = [
   "from-[#ff9472] to-[#ff5870]",
@@ -71,21 +43,63 @@ const avatarGradients = [
 
 export default function MyPlanDetailPage() {
   const params = useParams<{ id: string }>();
-  const plan = getMyPlan(params.id);
+  const [detail, setDetail] = useState<PlanDetail | null>(null);
+  const [notFound, setNotFound] = useState(false);
+  // When the detail was loaded; "Live" vs "Ended" is judged against it rather than during render.
+  const [loadedAt, setLoadedAt] = useState(0);
+  const [busyRequestId, setBusyRequestId] = useState<string | null>(null);
+  const [match, setMatch] = useState<{ name: string; photo: string | null } | null>(null);
 
-  const [responses, setResponses] = useState(initialResponses);
-  const [matchedName, setMatchedName] = useState<string | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    apiGet<PlanDetail>(`/api/plans/${params.id}`).then((result) => {
+      if (cancelled) return;
+      if (result.success) {
+        setDetail(result.data);
+        setLoadedAt(Date.now());
+      } else setNotFound(true);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [params.id]);
 
-  function handleAccept(response: Response) {
-    setResponses((current) => current.filter((item) => item.id !== response.id));
-    setMatchedName(response.name);
+  async function handleAccept(request: JoinRequest) {
+    if (detail?.role !== "organizer") return;
+    setBusyRequestId(request.id);
+    const result = await apiPost(`/api/requests/${request.id}/accept`);
+    setBusyRequestId(null);
+    if (!result.success) {
+      toast.error(errorMessage(result));
+      return;
+    }
+    // Accepting matches the plan; the other pending requests are declined by the server.
+    setDetail({
+      ...detail,
+      plan: { ...detail.plan, status: "MATCHED" },
+      stats: { ...detail.stats, pending: 0, accepted: detail.stats.accepted + 1 },
+      requests: [],
+    });
+    setMatch({ name: request.requester.firstName, photo: request.requester.avatar?.url ?? null });
   }
 
-  function handleDecline(id: number) {
-    setResponses((current) => current.filter((response) => response.id !== id));
+  async function handleDecline(request: JoinRequest) {
+    if (detail?.role !== "organizer") return;
+    setBusyRequestId(request.id);
+    const result = await apiPost(`/api/requests/${request.id}/decline`);
+    setBusyRequestId(null);
+    if (!result.success) {
+      toast.error(errorMessage(result));
+      return;
+    }
+    setDetail({
+      ...detail,
+      stats: { ...detail.stats, pending: detail.stats.pending - 1 },
+      requests: detail.requests.filter((item) => item.id !== request.id),
+    });
   }
 
-  if (!plan) {
+  if (notFound) {
     return (
       <div className="w-full px-6 pb-12 sm:px-10 lg:px-16 xl:px-24">
         <Link href="/plan/my-plan" className="inline-flex items-center gap-1.5 text-sm text-black/60 hover:text-black dark:text-white/60 dark:hover:text-white">
@@ -95,6 +109,25 @@ export default function MyPlanDetailPage() {
       </div>
     );
   }
+
+  if (!detail) return <div className="w-full px-6 pb-12 sm:px-10 lg:px-16 xl:px-24" />;
+
+  const { plan } = detail;
+  const CategoryIcon = categoryIcon(plan.category) ?? Sparkles;
+  const isUpcoming = new Date(plan.startsAt).getTime() > loadedAt;
+  const statusLabel =
+    plan.status === "ACTIVE" ? (isUpcoming ? "Live" : "Ended") : plan.status === "MATCHED" ? "Matched" : plan.status === "CANCELLED" ? "Cancelled" : "Ended";
+  const venue = "venueName" in plan ? plan.venueName : null;
+  const stats =
+    detail.role === "organizer"
+      ? [
+          { label: "Views", value: detail.stats.views, icon: Eye, iconClass: "bg-[#3d3a86]/15 text-[#5e59c9] dark:bg-[#3d3a86]/50 dark:text-[#a5a3ff]" },
+          { label: "Like", value: detail.stats.likes, icon: Heart, iconClass: "bg-[#ff6b81]/15 text-[#d9385a] dark:bg-[#5c1f2e]/60 dark:text-[#ff6b81]" },
+          { label: "Join Request", value: detail.stats.pending, icon: UserRound, iconClass: "bg-[#ffb37a]/20 text-[#b25c1a] dark:bg-[#5c3323]/60 dark:text-[#ffb37a]" },
+          { label: "Accepted", value: detail.stats.accepted, icon: CheckCircle2, iconClass: "bg-[#4ade80]/15 text-[#1f9d5c] dark:bg-[#1f4a34]/60 dark:text-[#4ade80]" },
+        ]
+      : [];
+  const duration = formatDuration(plan.durationMinutes);
 
   return (
     <div className="w-full px-6 pb-12 sm:px-10 lg:px-16 xl:px-24">
@@ -106,111 +139,133 @@ export default function MyPlanDetailPage() {
 
       <div className="mt-6 rounded-xl border border-black/10 bg-black/[0.02] p-5 dark:border-white/10 dark:bg-[#101010]">
         <div className="grid gap-6 lg:grid-cols-[280px_1fr_auto] lg:items-start">
-          <div className="relative h-56 w-full overflow-hidden rounded-lg lg:h-full">
+          <div className="relative h-56 w-full overflow-hidden rounded-lg lg:h-full lg:min-h-56">
             <Image
-              src={plan.image}
+              src={planImage(plan)}
               alt={plan.title}
               fill
               sizes="(max-width: 1024px) 100vw, 280px"
               className="object-cover"
             />
             <span className="absolute left-3 top-3 rounded-md bg-[#ff5870] px-2.5 py-1 text-xs font-semibold text-white">
-              {plan.status === "active" ? "Live" : "Ended"}
+              {statusLabel}
             </span>
           </div>
 
           <div>
             <h2 className="text-lg font-semibold">{plan.title}</h2>
             <div className="mt-2 flex flex-wrap items-center gap-4 text-sm text-black/70 dark:text-white/70">
-              <Tag icon={Utensils}>{plan.category}</Tag>
-              <Tag icon={Clock3}>{plan.duration}</Tag>
-              <Tag icon={MapPin}>{plan.location}</Tag>
+              <Tag icon={CategoryIcon}>{categoryLabel(plan.category)}</Tag>
+              <Tag icon={CalendarDays}>{formatPlanDateTime(plan.startsAt)}</Tag>
+              <Tag icon={MapPin}>{venue ? `${venue}, ${plan.city}` : plan.city}</Tag>
             </div>
 
             <p className="mt-3 max-w-xl text-sm text-black/60 dark:text-white/60">{plan.description}</p>
 
             <div className="mt-3 flex flex-wrap items-center gap-4 text-sm text-black/70 dark:text-white/70">
-              <Tag icon={ArrowLeftRight}>{plan.paymentSplit}</Tag>
-              <Tag icon={Clock3}>{plan.duration}</Tag>
-              <Tag icon={Shirt}>{plan.dressCode}</Tag>
+              <Tag icon={ArrowLeftRight}>{paymentLabel(plan.paymentSplit)}</Tag>
+              {duration && <Tag icon={Clock3}>{duration}</Tag>}
+              {plan.dressCode && <Tag icon={Shirt}>{plan.dressCode}</Tag>}
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-3 lg:w-64">
-            {stats.map(({ label, value, icon: Icon, iconClass }) => (
-              <div
-                key={label}
-                className="flex items-center gap-3 rounded-lg border border-black/10 bg-white p-3 dark:border-white/10 dark:bg-white/[0.02]"
-              >
-                <span className={`flex size-9 shrink-0 items-center justify-center rounded-lg ${iconClass}`}>
-                  <Icon size={17} />
-                </span>
-                <div>
-                  <p className="text-base font-semibold leading-tight">{value}</p>
-                  <p className="text-xs text-black/50 dark:text-white/50">{label}</p>
+          {stats.length > 0 && (
+            <div className="grid grid-cols-2 gap-3 lg:w-64">
+              {stats.map(({ label, value, icon: Icon, iconClass }) => (
+                <div
+                  key={label}
+                  className="flex items-center gap-3 rounded-lg border border-black/10 bg-white p-3 dark:border-white/10 dark:bg-white/[0.02]"
+                >
+                  <span className={`flex size-9 shrink-0 items-center justify-center rounded-lg ${iconClass}`}>
+                    <Icon size={17} />
+                  </span>
+                  <div>
+                    <p className="text-base font-semibold leading-tight">{value}</p>
+                    <p className="text-xs text-black/50 dark:text-white/50">{label}</p>
+                  </div>
                 </div>
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          )}
         </div>
 
         <div className="mt-5 border-t border-black/10 pt-4 text-xs text-black/40 dark:border-white/10 dark:text-white/40">
-          {plan.publishedOn}
+          Published on:{" "}
+          {new Date(plan.createdAt).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })}
         </div>
       </div>
 
-      <h2 className="mt-8 text-lg font-semibold">Responses: {responses.length}</h2>
+      {detail.role === "organizer" && (
+        <>
+          <h2 className="mt-8 text-lg font-semibold">Responses: {detail.requests.length}</h2>
 
-      <div className="mt-4 space-y-3">
-        {responses.map((response) => (
-          <div
-            key={response.id}
-            className="flex flex-col gap-4 rounded-xl border border-black/10 bg-white p-4 dark:border-white/10 dark:bg-[#111] sm:flex-row sm:items-center sm:justify-between"
-          >
-            <div className="flex gap-3">
-              <InitialAvatar
-                name={response.name}
-                gradient={avatarGradients[response.id % avatarGradients.length]}
-                className="size-12 shrink-0 text-base"
-              />
-              <div>
-                <div className="flex flex-wrap items-center gap-1.5 text-sm font-semibold">
-                  {response.name}, {response.age}
-                  <BadgeCheck size={14} className="text-[#ff5870]" />
-                  <span className="ml-1 text-xs font-normal text-black/40 dark:text-white/40">{response.location}</span>
+          <div className="mt-4 space-y-3">
+            {detail.requests.map((request, index) => {
+              const age = ageFrom(request.requester.birthDate);
+              return (
+                <div
+                  key={request.id}
+                  className="flex flex-col gap-4 rounded-xl border border-black/10 bg-white p-4 dark:border-white/10 dark:bg-[#111] sm:flex-row sm:items-center sm:justify-between"
+                >
+                  <div className="flex gap-3">
+                    <InitialAvatar
+                      name={request.requester.firstName}
+                      photo={request.requester.avatar?.url}
+                      gradient={avatarGradients[index % avatarGradients.length]}
+                      className="size-12 shrink-0 text-base"
+                    />
+                    <div>
+                      <div className="flex flex-wrap items-center gap-1.5 text-sm font-semibold">
+                        {request.requester.firstName}
+                        {age !== null && `, ${age}`}
+                        {request.requester.verificationStatus === "VERIFIED" && (
+                          <BadgeCheck size={14} className="text-[#ff5870]" />
+                        )}
+                        {request.requester.location && (
+                          <span className="ml-1 text-xs font-normal text-black/40 dark:text-white/40">
+                            {request.requester.location}
+                          </span>
+                        )}
+                      </div>
+                      <p className="mt-1 max-w-md text-sm text-black/60 dark:text-white/60">
+                        {request.message || "Would like to join your plan."}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex gap-3 sm:shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => handleAccept(request)}
+                      disabled={busyRequestId !== null}
+                      className="rounded-md bg-gradient-to-r from-[#ff5870] to-[#ff7651] px-5 py-2 text-sm font-semibold text-white hover:opacity-90 disabled:opacity-60"
+                    >
+                      Accept
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDecline(request)}
+                      disabled={busyRequestId !== null}
+                      className="rounded-md border border-black/20 px-5 py-2 text-sm font-semibold text-black hover:bg-black/5 disabled:opacity-60 dark:border-white/25 dark:text-white dark:hover:bg-white/10"
+                    >
+                      Decline
+                    </button>
+                  </div>
                 </div>
-                <p className="mt-1 max-w-md text-sm text-black/60 dark:text-white/60">{response.message}</p>
-              </div>
-            </div>
+              );
+            })}
 
-            <div className="flex gap-3 sm:shrink-0">
-              <button
-                type="button"
-                onClick={() => handleAccept(response)}
-                className="rounded-md bg-gradient-to-r from-[#ff5870] to-[#ff7651] px-5 py-2 text-sm font-semibold text-white hover:opacity-90"
-              >
-                Accept
-              </button>
-              <button
-                type="button"
-                onClick={() => handleDecline(response.id)}
-                className="rounded-md border border-black/20 px-5 py-2 text-sm font-semibold text-black hover:bg-black/5 dark:border-white/25 dark:text-white dark:hover:bg-white/10"
-              >
-                Decline
-              </button>
-            </div>
+            {detail.requests.length === 0 && (
+              <p className="rounded-xl border border-black/10 bg-white p-6 text-center text-sm text-black/50 dark:border-white/10 dark:bg-[#111] dark:text-white/50">
+                {plan.status === "MATCHED" ? "You've matched for this plan." : "No pending responses."}
+              </p>
+            )}
           </div>
-        ))}
+        </>
+      )}
 
-        {responses.length === 0 && (
-          <p className="rounded-xl border border-black/10 bg-white p-6 text-center text-sm text-black/50 dark:border-white/10 dark:bg-[#111] dark:text-white/50">
-            No pending responses.
-          </p>
-        )}
-      </div>
-
-      {matchedName && (
-        <MatchModal name={matchedName} venue={plan.venue} onClose={() => setMatchedName(null)} />
+      {match && venue && (
+        <MatchModal name={match.name} photo={match.photo} venue={venue} onClose={() => setMatch(null)} />
       )}
     </div>
   );
@@ -225,12 +280,22 @@ function Tag({ icon: Icon, children }: { icon: ComponentType<{ size?: number }>;
   );
 }
 
-function InitialAvatar({ name, gradient, className = "" }: { name: string; gradient: string; className?: string }) {
+function InitialAvatar({
+  name,
+  photo,
+  gradient,
+  className = "",
+}: {
+  name: string;
+  photo?: string | null;
+  gradient: string;
+  className?: string;
+}) {
   return (
     <div
-      className={`flex items-center justify-center rounded-full border-2 border-black/10 bg-gradient-to-br font-semibold text-white dark:border-white/20 ${gradient} ${className}`}
+      className={`relative flex items-center justify-center overflow-hidden rounded-full border-2 border-black/10 bg-gradient-to-br font-semibold text-white dark:border-white/20 ${gradient} ${className}`}
     >
-      {name.charAt(0)}
+      {photo ? <Image src={photo} alt={name} fill sizes="112px" className="object-cover" /> : name.charAt(0)}
     </div>
   );
 }
@@ -246,7 +311,18 @@ const confetti = [
   { top: "90%", left: "48%", size: 12, rotate: 15, opacity: 0.4, icon: Heart },
 ];
 
-function MatchModal({ name, venue, onClose }: { name: string; venue: string; onClose: () => void }) {
+function MatchModal({
+  name,
+  photo,
+  venue,
+  onClose,
+}: {
+  name: string;
+  photo: string | null;
+  venue: string;
+  onClose: () => void;
+}) {
+  const router = useRouter();
   return (
     <div
       role="presentation"
@@ -277,7 +353,7 @@ function MatchModal({ name, venue, onClose }: { name: string; venue: string; onC
 
         <div className="mt-6 flex justify-center">
           <div className="relative inline-flex items-center">
-            <InitialAvatar name={name} gradient="from-[#ff9472] to-[#ff5870]" className="size-28 border-4 text-3xl" />
+            <InitialAvatar name={name} photo={photo} gradient="from-[#ff9472] to-[#ff5870]" className="size-28 border-4 text-3xl" />
             <InitialAvatar name="You" gradient="from-[#6a5cff] to-[#3d2b9e]" className="-ml-6 size-28 border-4 text-3xl" />
             <span className="absolute left-1/2 top-1/2 flex size-9 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-white text-[#ff5870] shadow-lg">
               <Heart size={16} fill="currentColor" />
@@ -295,14 +371,17 @@ function MatchModal({ name, venue, onClose }: { name: string; venue: string; onC
         <div className="mt-6 space-y-3">
           <button
             type="button"
-            onClick={onClose}
+            onClick={() => router.push("/chat")}
             className="h-12 w-full rounded-md bg-gradient-to-r from-[#ff5870] to-[#ff7651] text-sm font-semibold text-white hover:opacity-90"
           >
             Open Chat Now
           </button>
           <button
             type="button"
-            onClick={onClose}
+            onClick={() => {
+              onClose();
+              router.push("/discover");
+            }}
             className="h-12 w-full rounded-md border border-black/20 text-sm font-semibold text-black hover:bg-black/5 dark:border-white/25 dark:text-white dark:hover:bg-white/10"
           >
             Keep Browsing Plans
