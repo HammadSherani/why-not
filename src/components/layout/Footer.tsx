@@ -58,7 +58,7 @@ const bottomLinks = [
 
 export default function Footer() {
   return (
-    <footer className="bg-black px-5 py-14 text-white sm:px-8 sm:py-16 lg:px-12 xl:px-20">
+    <footer id="contact" className="scroll-mt-4 bg-black px-5 py-14 text-white sm:px-8 sm:py-16 lg:px-12 xl:px-20">
       <div className="mx-auto max-w-6xl text-center">
         <Image src="/assets/logo.png" alt="WhyNot" width={90} height={58} className="mx-auto h-auto w-16" />
 

@@ -220,7 +220,7 @@ export default function Home() {
           </div>
         </div>
 
-      <section className="bg-white px-5 py-16 text-center sm:px-8 sm:py-20 lg:px-12 xl:px-20">
+      <section id="how-it-works" className="scroll-mt-4 bg-white px-5 py-16 text-center sm:px-8 sm:py-20 lg:px-12 xl:px-20">
         <div className="mx-auto inline-flex items-center gap-1.5 rounded-full bg-pink-50 px-4 py-1.5 text-xs font-semibold uppercase tracking-wide text-[#ff5870]">
           <Workflow size={14} />
           How It Works
@@ -257,7 +257,7 @@ export default function Home() {
         </div>
       </section>
 
-      <section className="overflow-hidden bg-gradient-to-br from-[#fdf1ee] via-[#fdf4f2] to-[#eef0fb] px-5 py-16 text-center sm:px-8 sm:py-20 lg:px-12 xl:px-20">
+      <section id="features" className="scroll-mt-4 overflow-hidden bg-gradient-to-br from-[#fdf1ee] via-[#fdf4f2] to-[#eef0fb] px-5 py-16 text-center sm:px-8 sm:py-20 lg:px-12 xl:px-20">
         <div className="mx-auto inline-flex items-center gap-1.5 rounded-full bg-white px-4 py-1.5 text-xs font-semibold uppercase tracking-wide text-[#ff5870] shadow-sm">
           <Sparkles size={14} />
           Why Choose WhyNot?
@@ -353,7 +353,7 @@ export default function Home() {
         <FeaturedPlansCarousel />
       </section>
 
-      <section className="bg-[#fdf1ee] px-5 py-16 text-center sm:px-8 sm:py-20 lg:px-12 xl:px-20">
+      <section id="community" className="scroll-mt-4 bg-[#fdf1ee] px-5 py-16 text-center sm:px-8 sm:py-20 lg:px-12 xl:px-20">
         <div className="mx-auto inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-[#ff5870]">
           <User size={14} />
           Our Community
