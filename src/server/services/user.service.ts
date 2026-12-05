@@ -1,11 +1,13 @@
+import { randomUUID } from "crypto";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
-import type { UpdateUserInput } from "@/server/validations/user.schema";
+import { destroyImages, isOwnImage, type UploadKind } from "@/server/cloudinary";
+import { hashPassword } from "@/server/auth/password";
+import type { PhotoInput, UpdateUserInput } from "@/server/validations/user.schema";
 
-/** Fields safe to send to clients: never passwordHash or tokenVersion. */
+/** Fields other signed-in users may see: never email, phone, passwordHash or settings. */
 export const publicUserSelect = {
   id: true,
-  email: true,
   firstName: true,
   lastName: true,
   username: true,
@@ -25,6 +27,7 @@ export const publicUserSelect = {
 /** The signed-in user's own view: public fields plus private account settings. */
 export const meSelect = {
   ...publicUserSelect,
+  email: true,
   phone: true,
   emailVerified: true,
   twoFactorEnabled: true,
@@ -38,6 +41,12 @@ export class UsernameTakenError extends Error {
   }
 }
 
+export class InvalidPhotoError extends Error {
+  constructor() {
+    super("Photos must be uploaded through Why Not?");
+  }
+}
+
 /**
  * Users that are not soft-deleted. On MongoDB, `deletedAt: null` only matches an explicit null,
  * and Prisma leaves unset optional fields out of the document, so "missing" must be matched too.
@@ -45,6 +54,10 @@ export class UsernameTakenError extends Error {
 export const notDeleted = {
   OR: [{ deletedAt: null }, { deletedAt: { isSet: false } }],
 } satisfies Prisma.UserWhereInput;
+
+function assertOwnImages(photos: PhotoInput[], userId: string, kind: UploadKind) {
+  if (!photos.every((photo) => isOwnImage(photo, userId, kind))) throw new InvalidPhotoError();
+}
 
 export const userService = {
   list() {
@@ -55,33 +68,105 @@ export const userService = {
     });
   },
 
-  /** The signed-in user's own profile (includes private settings). */
-  getMe(id: string) {
-    return prisma.user.findUniqueOrThrow({ where: { id }, select: meSelect });
+  /** The signed-in user's own profile (includes private settings) and profile-page stats. */
+  async getMe(id: string) {
+    const [user, plansHosted, plansJoined, connections] = await Promise.all([
+      prisma.user.findUniqueOrThrow({ where: { id }, select: meSelect }),
+      prisma.plan.count({ where: { organizerId: id } }),
+      prisma.match.count({ where: { participantId: id } }),
+      prisma.match.count({ where: { OR: [{ organizerId: id }, { participantId: id }] } }),
+    ]);
+    return { ...user, stats: { plansHosted, plansJoined, connections } };
   },
 
   getById(id: string) {
     return prisma.user.findFirst({ where: { AND: [{ id }, notDeleted] }, select: publicUserSelect });
   },
 
-  async update(id: string, data: UpdateUserInput) {
+  /** Partial profile/settings update for the signed-in user. Replaced photos are removed from Cloudinary. */
+  async update(id: string, input: UpdateUserInput) {
+    const { notifications, avatar, photos, ...rest } = input;
+
     // Uniqueness is enforced here (not by a DB index), see the note on User.username in the schema.
-    if (data.username) {
+    if (rest.username) {
       const taken = await prisma.user.findFirst({
-        where: { id: { not: id }, username: { equals: data.username, mode: "insensitive" } },
+        where: { id: { not: id }, username: { equals: rest.username, mode: "insensitive" } },
         select: { id: true },
       });
       if (taken) throw new UsernameTakenError();
     }
-    return prisma.user.update({ where: { id }, data, select: publicUserSelect });
+
+    const newPhotos = [...(avatar ? [avatar] : []), ...(photos ?? [])];
+    assertOwnImages(newPhotos, id, "profile");
+
+    const before = await prisma.user.findUniqueOrThrow({ where: { id }, select: { avatar: true, photos: true } });
+
+    const data: Prisma.UserUpdateInput = { ...rest };
+    if (avatar !== undefined) data.avatar = avatar ? { set: avatar } : { unset: true };
+    if (photos !== undefined) data.photos = { set: photos };
+    if (notifications && Object.keys(notifications).length > 0) data.notifications = { update: notifications };
+
+    const updated = await prisma.user.update({ where: { id }, data, select: meSelect });
+
+    // Delete images that are no longer referenced anywhere on the profile.
+    const kept = new Set([updated.avatar, ...updated.photos].filter(Boolean).map((photo) => photo!.publicId));
+    const removed = [before.avatar, ...before.photos]
+      .filter((photo): photo is PhotoInput => !!photo && !kept.has(photo.publicId))
+      .map((photo) => photo.publicId);
+    await destroyImages(removed);
+
+    return updated;
   },
 
-  /** Soft delete: keeps the record (reports, chat history) but hides the account. */
-  remove(id: string) {
-    return prisma.user.update({
+  /** Stores the verification selfie and marks the profile as waiting for review. */
+  async submitVerification(id: string, selfie: PhotoInput) {
+    assertOwnImages([selfie], id, "selfie");
+    const before = await prisma.user.findUniqueOrThrow({ where: { id }, select: { selfie: true } });
+
+    const updated = await prisma.user.update({
       where: { id },
-      data: { deletedAt: new Date() },
-      select: { id: true },
+      data: { selfie: { set: selfie }, verificationStatus: "PENDING" },
+      select: meSelect,
     });
+
+    if (before.selfie && before.selfie.publicId !== selfie.publicId) {
+      await destroyImages([before.selfie.publicId], "selfie");
+    }
+    return updated;
+  },
+
+  /**
+   * "Delete account": wipes personal data and photos, frees the email for a new signup,
+   * and signs out everywhere. The record itself stays so reports and chat history keep a valid reference.
+   */
+  async deleteAccount(id: string) {
+    const user = await prisma.user.findUniqueOrThrow({ where: { id } });
+
+    await prisma.user.update({
+      where: { id },
+      data: {
+        deletedAt: new Date(),
+        email: `deleted+${id}@deleted.invalid`,
+        passwordHash: await hashPassword(randomUUID()),
+        firstName: "Deleted",
+        lastName: "User",
+        username: null,
+        phone: null,
+        bio: null,
+        location: null,
+        birthDate: null,
+        interests: { set: [] },
+        socialLinks: { unset: true },
+        avatar: { unset: true },
+        photos: { set: [] },
+        selfie: { unset: true },
+        tokenVersion: { increment: 1 },
+      },
+    });
+    await prisma.plan.updateMany({ where: { organizerId: id, status: "ACTIVE" }, data: { status: "CANCELLED" } });
+    await prisma.otpCode.deleteMany({ where: { email: user.email } });
+
+    await destroyImages([user.avatar, ...user.photos].filter((p): p is PhotoInput => !!p).map((p) => p.publicId));
+    if (user.selfie) await destroyImages([user.selfie.publicId], "selfie");
   },
 };

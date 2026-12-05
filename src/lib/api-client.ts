@@ -1,16 +1,62 @@
-import type { ApiResponse } from "@/types";
+import type { ApiResponse, Photo } from "@/types";
 
-/** POSTs JSON and returns the API envelope. Network failures become an ApiError too. */
-export async function apiPost<T>(url: string, body?: unknown): Promise<ApiResponse<T>> {
+/** Sends JSON and returns the API envelope. Network failures become an ApiError too. */
+export async function apiRequest<T>(method: string, url: string, body?: unknown): Promise<ApiResponse<T>> {
   try {
     const res = await fetch(url, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
+      method,
+      headers: body === undefined ? undefined : { "Content-Type": "application/json" },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
     return (await res.json()) as ApiResponse<T>;
   } catch {
     return { success: false, error: "Network error. Check your connection and try again." };
+  }
+}
+
+export const apiGet = <T>(url: string) => apiRequest<T>("GET", url);
+export const apiPost = <T>(url: string, body?: unknown) => apiRequest<T>("POST", url, body);
+export const apiPatch = <T>(url: string, body: unknown) => apiRequest<T>("PATCH", url, body);
+export const apiDelete = <T>(url: string) => apiRequest<T>("DELETE", url);
+
+// ─── Image uploads (browser -> Cloudinary, signed by our API) ─────────────────
+
+export const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+
+export type UploadKind = "profile" | "selfie" | "plan";
+
+interface UploadSignature {
+  uploadUrl: string;
+  apiKey: string;
+  folder: string;
+  timestamp: number;
+  type: string;
+  signature: string;
+}
+
+/** Uploads an image and returns the Photo to save, or throws an Error with a user-facing message. */
+export async function uploadImage(file: File, kind: UploadKind): Promise<Photo> {
+  if (!file.type.startsWith("image/")) throw new Error("Please choose an image file");
+  if (file.size > MAX_IMAGE_BYTES) throw new Error("Images must be 5MB or smaller");
+
+  const signed = await apiPost<UploadSignature>("/api/uploads/sign", { kind });
+  if (!signed.success) throw new Error(signed.error);
+
+  const form = new FormData();
+  form.append("file", file);
+  form.append("api_key", signed.data.apiKey);
+  form.append("folder", signed.data.folder);
+  form.append("timestamp", String(signed.data.timestamp));
+  form.append("type", signed.data.type);
+  form.append("signature", signed.data.signature);
+
+  try {
+    const res = await fetch(signed.data.uploadUrl, { method: "POST", body: form });
+    const json = (await res.json()) as { secure_url?: string; public_id?: string; error?: { message: string } };
+    if (!res.ok || !json.secure_url || !json.public_id) throw new Error(json.error?.message ?? "Upload failed");
+    return { url: json.secure_url, publicId: json.public_id };
+  } catch (error) {
+    throw new Error(error instanceof Error ? error.message : "Upload failed");
   }
 }
 

@@ -4,7 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { hashPassword, verifyPassword } from "@/server/auth/password";
 import { signToken, verifyToken } from "@/server/auth/jwt";
 import { createSession } from "@/server/auth/session";
-import { issueOtp, verifyOtp } from "@/server/auth/otp";
+import { issueOtp, OtpCooldownError, verifyOtp } from "@/server/auth/otp";
 import type { LoginInput, SignupInput } from "@/server/validations/auth.schema";
 import { notDeleted } from "@/server/services/user.service";
 
@@ -54,7 +54,10 @@ export const authService = {
       await prisma.user.create({ data: { ...data, email: input.email, notifications: {} } });
     }
 
-    await issueOtp(input.email, "SIGNUP");
+    // Submitting signup twice within the cooldown is fine: the code from the first attempt is still valid.
+    await issueOtp(input.email, "SIGNUP").catch((error) => {
+      if (!(error instanceof OtpCooldownError)) throw error;
+    });
     return { email: input.email };
   },
 

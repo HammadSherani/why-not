@@ -8,7 +8,9 @@ import { Suspense, useState, type FormEvent } from "react";
 import toast from "react-hot-toast";
 import { apiPost, errorMessage, safeNext, saveAuthFlow } from "@/lib/api-client";
 
-type LoginResult = { twoFactorRequired: true; email: string } | { twoFactorRequired: false };
+type LoginResult =
+  | { twoFactorRequired: true; email: string }
+  | { twoFactorRequired: false; user: { profileCompleted: boolean } };
 
 export default function LoginPage() {
   return (
@@ -56,7 +58,8 @@ function LoginForm() {
       return;
     }
 
-    router.replace(next);
+    // Users who stopped half-way through profile setup continue where they left off.
+    router.replace(result.data.user.profileCompleted ? next : "/auth/profile-setup");
     router.refresh();
   }
 

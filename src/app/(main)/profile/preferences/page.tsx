@@ -1,20 +1,54 @@
 "use client";
 
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 import toast from "react-hot-toast";
 import { Bell, Mail, Megaphone, MessageCircle, Trash2, TriangleAlert } from "lucide-react";
 import SettingToggleRow from "@/components/ui/SettingToggleRow";
+import { useMe } from "@/hooks/use-me";
+import { apiDelete, apiPatch, errorMessage } from "@/lib/api-client";
+import type { NotificationSettings } from "@/types";
+
+const defaultNotifications: NotificationSettings = {
+  newMatches: true,
+  chatMessages: true,
+  marketing: false,
+  push: true,
+};
 
 export default function PreferencesPage() {
-  const [newMatches, setNewMatches] = useState(true);
-  const [chatMessages, setChatMessages] = useState(true);
-  const [marketing, setMarketing] = useState(false);
-  const [pushEnabled, setPushEnabled] = useState(true);
+  const router = useRouter();
+  const { me, setMe } = useMe();
   const [isDeleteOpen, setIsDeleteOpen] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
+  const notifications = me?.notifications ?? defaultNotifications;
 
-  function handleDeleteAccount() {
+  /** Saves one toggle immediately; reverts it if the request fails. */
+  async function setNotification(key: keyof NotificationSettings, value: boolean) {
+    if (!me) return;
+    const previous = me;
+    setMe({ ...me, notifications: { ...me.notifications, [key]: value } });
+
+    const result = await apiPatch("/api/me", { notifications: { [key]: value } });
+    if (!result.success) {
+      setMe(previous);
+      toast.error(errorMessage(result));
+    }
+  }
+
+  async function handleDeleteAccount() {
+    setIsDeleting(true);
+    const result = await apiDelete("/api/me");
+    setIsDeleting(false);
+
+    if (!result.success) {
+      toast.error(errorMessage(result));
+      return;
+    }
     setIsDeleteOpen(false);
-    toast.success("Account deletion requested");
+    toast.success("Your account has been deleted");
+    router.replace("/");
+    router.refresh();
   }
 
   return (
@@ -30,22 +64,22 @@ export default function PreferencesPage() {
           icon={Mail}
           title="New Matches"
           description="Get notified when someone matches with your plan."
-          checked={newMatches}
-          onChange={setNewMatches}
+          checked={notifications.newMatches}
+          onChange={(value) => setNotification("newMatches", value)}
         />
         <SettingToggleRow
           icon={MessageCircle}
           title="Chat Messages"
           description="Receive updates when new messages arrive."
-          checked={chatMessages}
-          onChange={setChatMessages}
+          checked={notifications.chatMessages}
+          onChange={(value) => setNotification("chatMessages", value)}
         />
         <SettingToggleRow
           icon={Megaphone}
           title="Marketing"
           description="Occasional product news, tips, and offers."
-          checked={marketing}
-          onChange={setMarketing}
+          checked={notifications.marketing}
+          onChange={(value) => setNotification("marketing", value)}
         />
       </div>
 
@@ -57,8 +91,8 @@ export default function PreferencesPage() {
           icon={Bell}
           title="Enable Push Notifications"
           description="Receive instant updates in your browser, even when you're not on WhyNot."
-          checked={pushEnabled}
-          onChange={setPushEnabled}
+          checked={notifications.push}
+          onChange={(value) => setNotification("push", value)}
         />
       </div>
 
@@ -121,7 +155,8 @@ export default function PreferencesPage() {
               <button
                 type="button"
                 onClick={handleDeleteAccount}
-                className="h-11 rounded-md bg-[#ff5870] text-sm font-semibold text-white hover:opacity-90"
+                disabled={isDeleting}
+                className="disabled:opacity-60 h-11 rounded-md bg-[#ff5870] text-sm font-semibold text-white hover:opacity-90"
               >
                 Delete Account
               </button>

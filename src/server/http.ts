@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import type { z } from "zod";
 import { HTTP_STATUS } from "@/constants";
+import { SESSION_COOKIE } from "@/server/auth/session-cookie";
 import type { ApiResponse } from "@/types";
 
 export function ok<T>(data: T, status: number = HTTP_STATUS.OK) {
@@ -11,7 +12,12 @@ export function fail(status: number, error: string, extra?: { code?: string; iss
   return NextResponse.json<ApiResponse<never>>({ success: false, error, ...extra }, { status });
 }
 
-export const unauthorized = () => fail(HTTP_STATUS.UNAUTHORIZED, "Not signed in", { code: "UNAUTHORIZED" });
+/** 401, and clears any session cookie: if one was sent it is expired or revoked. */
+export function unauthorized() {
+  const response = fail(HTTP_STATUS.UNAUTHORIZED, "Not signed in", { code: "UNAUTHORIZED" });
+  response.cookies.delete(SESSION_COOKIE);
+  return response;
+}
 
 /**
  * Parses a JSON body against a Zod schema.

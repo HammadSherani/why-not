@@ -4,9 +4,12 @@ import { SESSION_COOKIE } from "@/server/auth/session-cookie";
 
 // Optimistic checks only (cookie signature + expiry, no DB). Route handlers and pages
 // still call getCurrentUser() for the real check.
+//
+// Login/sign-up are deliberately NOT redirected away for signed-in users: a cookie can be
+// cryptographically valid but revoked (password changed elsewhere, account deleted), and
+// redirecting on it would lock the user out of the login page.
 
 const protectedPrefixes = ["/discover", "/chat", "/plan", "/profile", "/auth/profile-setup"];
-const guestOnlyPaths = ["/auth/login", "/auth/sign-up"];
 
 const matches = (path: string, prefix: string) => path === prefix || path.startsWith(`${prefix}/`);
 
@@ -20,13 +23,9 @@ export async function proxy(req: NextRequest) {
     return NextResponse.redirect(url);
   }
 
-  if (session && guestOnlyPaths.some((prefix) => matches(path, prefix))) {
-    return NextResponse.redirect(new URL("/discover", req.nextUrl));
-  }
-
   return NextResponse.next();
 }
 
 export const config = {
-  matcher: ["/discover/:path*", "/chat/:path*", "/plan/:path*", "/profile/:path*", "/auth/:path*"],
+  matcher: ["/discover/:path*", "/chat/:path*", "/plan/:path*", "/profile/:path*", "/auth/profile-setup/:path*"],
 };

@@ -11,6 +11,11 @@ const envSchema = z.object({
   // Email (Resend). Without a key, OTP codes are printed to the server console in development.
   RESEND_API_KEY: z.string().optional(),
   MAIL_FROM: z.string().default("Why Not? <onboarding@resend.dev>"),
+
+  // Cloudinary (image uploads). Upload endpoints return 503 until these are set.
+  CLOUDINARY_CLOUD_NAME: z.string().optional(),
+  CLOUDINARY_API_KEY: z.string().optional(),
+  CLOUDINARY_API_SECRET: z.string().optional(),
 });
 
 const parsed = envSchema.safeParse(process.env);

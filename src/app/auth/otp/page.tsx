@@ -60,7 +60,7 @@ export default function OtpPage() {
     if (!otp.every(Boolean)) return;
 
     setIsSubmitting(true);
-    const result = await apiPost<{ resetToken?: string }>("/api/auth/otp/verify", {
+    const result = await apiPost<{ resetToken?: string; user?: { profileCompleted: boolean } }>("/api/auth/otp/verify", {
       email: flow.email,
       purpose: flow.purpose,
       code: otp.join(""),
@@ -82,7 +82,8 @@ export default function OtpPage() {
     }
 
     clearAuthFlow();
-    router.replace(flow.purpose === "SIGNUP" ? "/auth/profile-setup" : safeNext(flow.next));
+    const setupDone = result.data.user?.profileCompleted ?? false;
+    router.replace(flow.purpose === "SIGNUP" || !setupDone ? "/auth/profile-setup" : safeNext(flow.next));
     router.refresh();
   }
 

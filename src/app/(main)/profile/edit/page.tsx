@@ -2,21 +2,14 @@
 
 import { useRef, useState, type ChangeEvent, type DragEvent } from "react";
 import toast from "react-hot-toast";
-import { Clapperboard, Dumbbell, Gamepad2, Music2, Plane, Plus, Send, X } from "lucide-react";
+import { Clapperboard, Dumbbell, Gamepad2, Loader2, Music2, Plane, Plus, Send, X } from "lucide-react";
+import { useMe } from "@/hooks/use-me";
+import { apiPatch, errorMessage, uploadImage } from "@/lib/api-client";
+import type { Me, Photo } from "@/types";
 
 const BIO_LIMIT = 500;
+// Main photo + 5 gallery photos.
 const MAX_PHOTOS = 6;
-
-const defaultBio =
-  "Love meeting new people, exploring hidden gems around the city, and creating unforgettable memories. Coffee lover, travel enthusiast, foodie at heart, and always up for live music and new adventures.";
-
-const startingPhotos = [
-  "/assets/sign-up.jpeg",
-  "/assets/forgot-screen.jpeg",
-  "/assets/WhatsApp Image 2026-08-10 at 3.26.41 PM (3).jpeg",
-  "/assets/sign-up.jpeg",
-  "/assets/forgot-screen.jpeg",
-];
 
 const interestOptions = [
   { label: "Gym", icon: Dumbbell },
@@ -27,26 +20,43 @@ const interestOptions = [
 ];
 
 export default function EditProfilePage() {
-  const [bio, setBio] = useState(defaultBio);
-  const [photos, setPhotos] = useState(startingPhotos.map((src, index) => ({ id: index, src })));
-  const [interests, setInterests] = useState<string[]>(["Travel", "Music"]);
+  const { me, setMe } = useMe();
+  if (!me) return <div className="w-full px-6 pb-12 sm:px-10 lg:px-16 xl:px-24" />;
+  return <EditProfileForm me={me} onSaved={setMe} />;
+}
+
+function EditProfileForm({ me, onSaved }: { me: Me; onSaved: (me: Me) => void }) {
+  const [bio, setBio] = useState(me.bio ?? "");
+  // The first photo is the main (avatar) photo; the rest are the gallery.
+  const [photos, setPhotos] = useState<Photo[]>(me.avatar ? [me.avatar, ...me.photos] : me.photos);
+  const [interests, setInterests] = useState<string[]>(me.interests);
+  const [uploading, setUploading] = useState(0);
+  const [isSaving, setIsSaving] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const nextPhotoId = useRef(startingPhotos.length);
   const dragIndex = useRef<number | null>(null);
 
   function toggleInterest(label: string) {
     setInterests((current) => (current.includes(label) ? current.filter((item) => item !== label) : [...current, label]));
   }
 
-  function removePhoto(id: number) {
-    setPhotos((current) => current.filter((photo) => photo.id !== id));
+  function removePhoto(publicId: string) {
+    setPhotos((current) => current.filter((photo) => photo.publicId !== publicId));
   }
 
-  function handleAddPhoto(event: ChangeEvent<HTMLInputElement>) {
+  async function handleAddPhoto(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
     event.target.value = "";
     if (!file) return;
-    setPhotos((current) => [...current, { id: nextPhotoId.current++, src: URL.createObjectURL(file) }]);
+
+    setUploading((count) => count + 1);
+    try {
+      const photo = await uploadImage(file, "profile");
+      setPhotos((current) => (current.length < MAX_PHOTOS ? [...current, photo] : current));
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Upload failed");
+    } finally {
+      setUploading((count) => count - 1);
+    }
   }
 
   function handleDragStart(index: number) {
@@ -69,7 +79,22 @@ export default function EditProfilePage() {
     });
   }
 
-  function handleSave() {
+  async function handleSave() {
+    if (uploading > 0) return;
+    setIsSaving(true);
+    const result = await apiPatch<Me>("/api/me", {
+      bio,
+      interests,
+      avatar: photos[0] ?? null,
+      photos: photos.slice(1),
+    });
+    setIsSaving(false);
+
+    if (!result.success) {
+      toast.error(errorMessage(result));
+      return;
+    }
+    onSaved({ ...me, ...result.data });
     toast.success("Profile updated!");
   }
 
@@ -108,7 +133,7 @@ export default function EditProfilePage() {
         <div className="mt-4 grid grid-cols-3 gap-3 sm:grid-cols-4 lg:grid-cols-6">
           {photos.map((photo, index) => (
             <div
-              key={photo.id}
+              key={photo.publicId}
               draggable
               onDragStart={() => handleDragStart(index)}
               onDragOver={handleDragOver}
@@ -116,11 +141,11 @@ export default function EditProfilePage() {
               className="group relative aspect-square cursor-grab overflow-hidden rounded-lg border border-black/10 active:cursor-grabbing dark:border-white/10"
             >
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={photo.src} alt={`Profile photo ${index + 1}`} className="h-full w-full object-cover" draggable={false} />
+              <img src={photo.url} alt={`Profile photo ${index + 1}`} className="h-full w-full object-cover" draggable={false} />
               <button
                 type="button"
                 aria-label="Remove photo"
-                onClick={() => removePhoto(photo.id)}
+                onClick={() => removePhoto(photo.publicId)}
                 className="absolute right-1.5 top-1.5 flex size-6 items-center justify-center rounded-full bg-black/70 text-white opacity-0 transition-opacity group-hover:opacity-100"
               >
                 <X size={13} />
@@ -128,7 +153,13 @@ export default function EditProfilePage() {
             </div>
           ))}
 
-          {photos.length < MAX_PHOTOS && (
+          {uploading > 0 && (
+            <div className="flex aspect-square items-center justify-center rounded-lg border border-dashed border-black/25 text-black/50 dark:border-white/40 dark:text-white/60">
+              <Loader2 size={20} className="animate-spin" />
+            </div>
+          )}
+
+          {photos.length + uploading < MAX_PHOTOS && (
             <button
               type="button"
               onClick={() => fileInputRef.current?.click()}
@@ -171,7 +202,8 @@ export default function EditProfilePage() {
       <button
         type="button"
         onClick={handleSave}
-        className="mt-8 flex h-12 w-full items-center justify-center gap-2 rounded-md bg-gradient-to-r from-[#ff5870] to-[#ff7651] text-sm font-semibold text-white hover:opacity-90"
+        disabled={isSaving || uploading > 0}
+        className="disabled:opacity-60 mt-8 flex h-12 w-full items-center justify-center gap-2 rounded-md bg-gradient-to-r from-[#ff5870] to-[#ff7651] text-sm font-semibold text-white hover:opacity-90"
       >
         <Send size={16} />
         Save Changes

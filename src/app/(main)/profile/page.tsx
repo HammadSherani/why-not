@@ -1,7 +1,9 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import toast from "react-hot-toast";
+import { useMe } from "@/hooks/use-me";
 import {
   Bell,
   CalendarDays,
@@ -14,12 +16,6 @@ import {
   Star,
   UserRound,
 } from "lucide-react";
-
-const stats = [
-  { label: "Connection", value: 64 },
-  { label: "Plan Joined", value: 18 },
-  { label: "Plan Hosted", value: 12 },
-];
 
 const settingsRows = [
   {
@@ -49,7 +45,24 @@ const settingsRows = [
   },
 ];
 
+const verificationBadge = {
+  VERIFIED: "Verified",
+  PENDING: "Verification pending",
+  REJECTED: "Verification declined",
+  NONE: "Active Explorer",
+} as const;
+
 export default function ProfilePage() {
+  const { me } = useMe();
+  const stats = [
+    { label: "Connection", value: me?.stats.connections ?? 0 },
+    { label: "Plan Joined", value: me?.stats.plansJoined ?? 0 },
+    { label: "Plan Hosted", value: me?.stats.plansHosted ?? 0 },
+  ];
+  const joined = me
+    ? new Date(me.createdAt).toLocaleDateString("en-US", { month: "long", year: "numeric" })
+    : "";
+
   return (
     <div className="w-full px-6 pb-12 sm:px-10 lg:px-16 xl:px-24">
       <h1 className="text-3xl font-semibold">Profile Settings</h1>
@@ -59,34 +72,41 @@ export default function ProfilePage() {
         <div className="flex flex-col gap-6 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-center gap-4">
             <div className="relative shrink-0">
-              <div className="flex size-20 items-center justify-center rounded-full border-2 border-black/10 bg-gradient-to-br from-[#ff9472] to-[#ff5870] text-2xl font-semibold text-white dark:border-white/20">
-                S
+              <div className="relative flex size-20 items-center justify-center overflow-hidden rounded-full border-2 border-black/10 bg-gradient-to-br from-[#ff9472] to-[#ff5870] text-2xl font-semibold text-white dark:border-white/20">
+                {me?.avatar ? (
+                  <Image src={me.avatar.url} alt="Profile photo" fill sizes="80px" className="object-cover" />
+                ) : (
+                  me?.firstName.charAt(0)
+                )}
               </div>
-              <button
-                type="button"
+              <Link
+                href="/profile/edit"
                 aria-label="Change photo"
-                onClick={() => toast("Photo upload coming soon")}
                 className="absolute -bottom-1 -right-1 flex size-7 items-center justify-center rounded-full bg-[#ff5870] text-white shadow-md hover:opacity-90"
               >
                 <Pencil size={13} />
-              </button>
+              </Link>
             </div>
             <div>
-              <h2 className="text-lg font-semibold">Sofia Johnson</h2>
-              <p className="mt-1 max-w-sm text-sm text-black/60 dark:text-white/60">
-                Love meeting new people and exploring amazing places around the city.
-              </p>
+              <h2 className="text-lg font-semibold">{me ? `${me.firstName} ${me.lastName}` : " "}</h2>
+              {me?.bio && <p className="mt-1 max-w-sm text-sm text-black/60 dark:text-white/60">{me.bio}</p>}
               <div className="mt-2 flex flex-wrap items-center gap-4 text-xs text-black/50 dark:text-white/50">
-                <span className="flex items-center gap-1">
-                  <MapPin size={12} /> New York, USA
-                </span>
-                <span className="flex items-center gap-1">
-                  <CalendarDays size={12} /> Joined May 2024
-                </span>
+                {me?.location && (
+                  <span className="flex items-center gap-1">
+                    <MapPin size={12} /> {me.location}
+                  </span>
+                )}
+                {joined && (
+                  <span className="flex items-center gap-1">
+                    <CalendarDays size={12} /> Joined {joined}
+                  </span>
+                )}
               </div>
-              <span className="mt-2 inline-flex items-center gap-1 rounded-full bg-[#ff5870]/10 px-2.5 py-1 text-xs font-semibold text-[#ff5870]">
-                <Star size={12} fill="currentColor" /> Active Explorer
-              </span>
+              {me && (
+                <span className="mt-2 inline-flex items-center gap-1 rounded-full bg-[#ff5870]/10 px-2.5 py-1 text-xs font-semibold text-[#ff5870]">
+                  <Star size={12} fill="currentColor" /> {verificationBadge[me.verificationStatus]}
+                </span>
+              )}
             </div>
           </div>
 

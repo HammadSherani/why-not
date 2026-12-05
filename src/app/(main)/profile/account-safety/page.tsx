@@ -4,6 +4,7 @@ import { useState, type FormEvent } from "react";
 import toast from "react-hot-toast";
 import { KeyRound, ShieldCheck, UserX } from "lucide-react";
 import SettingToggleRow from "@/components/ui/SettingToggleRow";
+import { apiPost, errorMessage } from "@/lib/api-client";
 
 interface BlockedUser {
   id: number;
@@ -19,8 +20,9 @@ export default function AccountSafetyPage() {
   const [confirmPassword, setConfirmPassword] = useState("");
   const [twoFactorEnabled, setTwoFactorEnabled] = useState(false);
   const [blockedUsers, setBlockedUsers] = useState(initialBlockedUsers);
+  const [isUpdatingPassword, setIsUpdatingPassword] = useState(false);
 
-  function handleUpdatePassword(event: FormEvent) {
+  async function handleUpdatePassword(event: FormEvent) {
     event.preventDefault();
     if (!currentPassword || !newPassword || !confirmPassword) {
       toast.error("Please fill in all password fields");
@@ -30,10 +32,19 @@ export default function AccountSafetyPage() {
       toast.error("New passwords do not match");
       return;
     }
+
+    setIsUpdatingPassword(true);
+    const result = await apiPost("/api/auth/change-password", { currentPassword, newPassword });
+    setIsUpdatingPassword(false);
+    if (!result.success) {
+      toast.error(errorMessage(result));
+      return;
+    }
+
     setCurrentPassword("");
     setNewPassword("");
     setConfirmPassword("");
-    toast.success("Password updated");
+    toast.success("Password updated. Other devices have been signed out.");
   }
 
   function handleUnblock(user: BlockedUser) {
@@ -58,6 +69,7 @@ export default function AccountSafetyPage() {
             <span className="mb-2 block text-sm font-medium">Current Password</span>
             <input
               type="password"
+              autoComplete="current-password"
               value={currentPassword}
               onChange={(event) => setCurrentPassword(event.target.value)}
               className="h-11 w-full rounded-md border border-black/15 bg-white px-4 text-sm outline-none focus:border-[#ff6670] dark:border-white/15 dark:bg-white/[0.03]"
@@ -67,6 +79,7 @@ export default function AccountSafetyPage() {
             <span className="mb-2 block text-sm font-medium">New Password</span>
             <input
               type="password"
+              autoComplete="new-password"
               value={newPassword}
               onChange={(event) => setNewPassword(event.target.value)}
               className="h-11 w-full rounded-md border border-black/15 bg-white px-4 text-sm outline-none focus:border-[#ff6670] dark:border-white/15 dark:bg-white/[0.03]"
@@ -76,6 +89,7 @@ export default function AccountSafetyPage() {
             <span className="mb-2 block text-sm font-medium">Confirm New Password</span>
             <input
               type="password"
+              autoComplete="new-password"
               value={confirmPassword}
               onChange={(event) => setConfirmPassword(event.target.value)}
               className="h-11 w-full rounded-md border border-black/15 bg-white px-4 text-sm outline-none focus:border-[#ff6670] dark:border-white/15 dark:bg-white/[0.03]"
@@ -83,7 +97,8 @@ export default function AccountSafetyPage() {
           </label>
           <button
             type="submit"
-            className="h-11 rounded-md bg-gradient-to-r from-[#ff5870] to-[#ff7651] text-sm font-semibold text-white hover:opacity-90 sm:col-span-2 sm:w-fit sm:px-6"
+            disabled={isUpdatingPassword}
+            className="disabled:opacity-60 h-11 rounded-md bg-gradient-to-r from-[#ff5870] to-[#ff7651] text-sm font-semibold text-white hover:opacity-90 sm:col-span-2 sm:w-fit sm:px-6"
           >
             Update Password
           </button>

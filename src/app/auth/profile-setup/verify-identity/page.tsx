@@ -9,30 +9,69 @@ import {
   Upload,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useState, type ChangeEvent, type FormEvent } from "react";
+import { useEffect, useState, type ChangeEvent, type FormEvent } from "react";
+import toast from "react-hot-toast";
+import { apiPatch, apiPost, errorMessage, uploadImage } from "@/lib/api-client";
+import type { Photo } from "@/types";
 
 export default function VerifyIdentityPage() {
+  // Local preview only: the uploaded selfie is private on Cloudinary and not publicly viewable.
   const [selfie, setSelfie] = useState("");
+  const [uploadedSelfie, setUploadedSelfie] = useState<Photo | null>(null);
+  const [isUploading, setIsUploading] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const [status, setStatus] = useState("");
   const router = useRouter();
 
-  function handleSelfieUpload(event: ChangeEvent<HTMLInputElement>) {
-    const file = event.target.files?.[0];
+  useEffect(() => () => {
+    if (selfie) URL.revokeObjectURL(selfie);
+  }, [selfie]);
 
-    if (file) {
-      setSelfie(URL.createObjectURL(file));
-      setStatus("");
+  async function handleSelfieUpload(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+
+    setSelfie(URL.createObjectURL(file));
+    setUploadedSelfie(null);
+    setStatus("");
+    setIsUploading(true);
+    try {
+      setUploadedSelfie(await uploadImage(file, "selfie"));
+    } catch (error) {
+      setSelfie("");
+      toast.error(error instanceof Error ? error.message : "Upload failed");
+    } finally {
+      setIsUploading(false);
     }
   }
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  async function finishSetup() {
+    const result = await apiPatch("/api/me", { profileCompleted: true });
+    if (!result.success) {
+      toast.error(errorMessage(result));
+      return;
+    }
+    router.push("/auth/profile-setup/complete");
+  }
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (selfie) {
-      router.push("/auth/profile-setup/complete");
+    if (isUploading) return;
+    if (!uploadedSelfie) {
+      setStatus("Please upload a selfie first.");
       return;
     }
 
-    setStatus("Please upload a selfie first.");
+    setIsSubmitting(true);
+    const result = await apiPost("/api/me/verification", { selfie: uploadedSelfie });
+    if (!result.success) {
+      setIsSubmitting(false);
+      toast.error(errorMessage(result));
+      return;
+    }
+    await finishSetup();
+    setIsSubmitting(false);
   }
 
   return (
@@ -41,6 +80,7 @@ export default function VerifyIdentityPage() {
         <button
           type="button"
           aria-label="Go back"
+          onClick={() => router.push("/auth/profile-setup/photos")}
           className="mb-3 flex size-7 items-center justify-center rounded-full bg-[#ff5870] text-white transition-opacity hover:opacity-90"
         >
           <ArrowLeft size={15} />
@@ -152,15 +192,16 @@ export default function VerifyIdentityPage() {
 
           <button
             type="submit"
-            className="mt-4 flex h-11 w-full items-center justify-center gap-2 rounded-md bg-gradient-to-r from-[#ff5870] to-[#ff7651] text-xs font-semibold text-white transition-opacity hover:opacity-90"
+            disabled={isUploading || isSubmitting}
+            className="disabled:opacity-60 mt-4 flex h-11 w-full items-center justify-center gap-2 rounded-md bg-gradient-to-r from-[#ff5870] to-[#ff7651] text-xs font-semibold text-white transition-opacity hover:opacity-90"
           >
-            Submit For Verification
+            {isUploading ? "Uploading selfie..." : "Submit For Verification"}
             <ArrowRight size={14} />
           </button>
 
           <button
             type="button"
-            onClick={() => router.push("/auth/profile-setup/complete")}
+            onClick={finishSetup}
             className="mt-3 h-10 w-full rounded-md border border-[#cfcfcf] text-xs font-medium text-[#444] transition-colors hover:border-[#ff6670] hover:text-[#ff5870]"
           >
             Skip

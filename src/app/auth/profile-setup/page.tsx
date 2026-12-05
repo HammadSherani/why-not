@@ -3,15 +3,55 @@
 import { ArrowRight, Link2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
+import toast from "react-hot-toast";
+import { useMe } from "@/hooks/use-me";
+import { apiPatch, errorMessage } from "@/lib/api-client";
+import type { Me } from "@/types";
 
 const socialLinks = ["My Links", "Instagram", "TikTok", "Spotify", "Discord"];
 
+const genderOptions = [
+  { value: "MALE", label: "Male" },
+  { value: "FEMALE", label: "Female" },
+  { value: "OTHER", label: "Other" },
+  { value: "PREFER_NOT_TO_SAY", label: "Prefer not to say" },
+];
+
+const interestOptions = ["Technology", "Music", "Travel", "Sports", "Art & Design"];
+
 export default function ProfileSetupPage() {
-  const [bio, setBio] = useState("");
+  const { me } = useMe();
+  // The form's defaultValues come from the saved profile, so render it once that has loaded.
+  return me ? <ProfileSetupForm me={me} /> : <main className="min-h-screen bg-[#d0d0d0]" />;
+}
+
+function ProfileSetupForm({ me }: { me: Me }) {
+  const [bio, setBio] = useState(me.bio ?? "");
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const router = useRouter();
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    const interest = String(form.get("interest") ?? "");
+
+    setIsSubmitting(true);
+    const result = await apiPatch<Me>("/api/me", {
+      firstName: String(form.get("firstName") ?? ""),
+      lastName: String(form.get("lastName") ?? ""),
+      gender: String(form.get("gender") ?? ""),
+      username: String(form.get("username") ?? ""),
+      bio,
+      location: String(form.get("location") ?? ""),
+      // Keep any other interests already chosen (e.g. on Edit Profile), with this one first.
+      interests: [interest, ...me.interests.filter((item) => item !== interest)],
+    });
+    setIsSubmitting(false);
+
+    if (!result.success) {
+      toast.error(errorMessage(result));
+      return;
+    }
     router.push("/auth/profile-setup/photos");
   }
 
@@ -40,6 +80,7 @@ export default function ProfileSetupPage() {
             <Field label="First name">
               <input
                 name="firstName"
+                defaultValue={me.firstName}
                 placeholder="Enter your first name"
                 required
                 className="profile-input"
@@ -48,25 +89,32 @@ export default function ProfileSetupPage() {
             <Field label="Last Name">
               <input
                 name="lastName"
+                defaultValue={me.lastName}
                 placeholder="Enter your last name"
                 required
                 className="profile-input"
               />
             </Field>
             <Field label="Gender">
-              <select name="gender" defaultValue="" required className="profile-input">
+              <select name="gender" defaultValue={me.gender ?? ""} required className="profile-input">
                 <option value="" disabled>
                   Select your gender
                 </option>
-                <option>Male</option>
-                <option>Female</option>
-                <option>Other</option>
-                <option>Prefer not to say</option>
+                {genderOptions.map(({ value, label }) => (
+                  <option key={value} value={value}>
+                    {label}
+                  </option>
+                ))}
               </select>
             </Field>
             <Field label="User Name">
               <input
                 name="username"
+                defaultValue={me.username ?? ""}
+                minLength={3}
+                maxLength={30}
+                pattern="[A-Za-z0-9_.]+"
+                title="Letters, numbers, _ and ."
                 placeholder="Enter your username"
                 required
                 className="profile-input"
@@ -92,6 +140,7 @@ export default function ProfileSetupPage() {
           <Field label="Primary location">
             <input
               name="location"
+              defaultValue={me.location ?? ""}
               placeholder="Enter your location"
               required
               className="profile-input"
@@ -99,15 +148,18 @@ export default function ProfileSetupPage() {
           </Field>
 
           <Field label="Interest" description="Choose what you are interested in.">
-            <select name="interest" defaultValue="" required className="profile-input">
+            <select
+              name="interest"
+              defaultValue={interestOptions.find((option) => me.interests.includes(option)) ?? ""}
+              required
+              className="profile-input"
+            >
               <option value="" disabled>
                 Select an interest
               </option>
-              <option>Technology</option>
-              <option>Music</option>
-              <option>Travel</option>
-              <option>Sports</option>
-              <option>Art &amp; Design</option>
+              {interestOptions.map((option) => (
+                <option key={option}>{option}</option>
+              ))}
             </select>
           </Field>
 
@@ -126,7 +178,8 @@ export default function ProfileSetupPage() {
 
           <button
             type="submit"
-            className="flex h-10 w-full items-center justify-center gap-2 rounded-md bg-gradient-to-r from-[#ff5870] to-[#ff7651] text-xs font-semibold text-white transition-opacity hover:opacity-90"
+            disabled={isSubmitting}
+            className="disabled:opacity-60 flex h-10 w-full items-center justify-center gap-2 rounded-md bg-gradient-to-r from-[#ff5870] to-[#ff7651] text-xs font-semibold text-white transition-opacity hover:opacity-90"
           >
             Next Step
             <ArrowRight size={14} />
