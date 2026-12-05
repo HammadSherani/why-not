@@ -49,6 +49,7 @@ export interface Me {
   emailVerified: boolean;
   twoFactorEnabled: boolean;
   notifications: NotificationSettings;
+  role: "USER" | "ADMIN";
   createdAt: string;
   stats: { plansHosted: number; plansJoined: number; connections: number };
 }
@@ -213,4 +214,60 @@ export interface NotificationSummary {
   items: NotificationItem[];
   unseen: number;
   unreadMessages: number;
+}
+
+// ─── Admin ────────────────────────────────────────────────────────────────────
+
+export interface AdminStats {
+  openReports: number;
+  pendingVerifications: number;
+  users: number;
+  suspended: number;
+  activePlans: number;
+  matches: number;
+}
+
+export interface AdminUser {
+  id: string;
+  email: string;
+  firstName: string;
+  lastName: string;
+  username: string | null;
+  avatar: Photo | null;
+  role: "USER" | "ADMIN";
+  verificationStatus: VerificationStatus;
+  suspendedAt: string | null;
+  suspendedReason: string | null;
+  deletedAt: string | null;
+  createdAt: string;
+}
+
+export type ReportStatus = "OPEN" | "REVIEWED" | "ACTIONED" | "DISMISSED";
+
+export interface AdminReport {
+  id: string;
+  reason: ReportReason;
+  details: string | null;
+  status: ReportStatus;
+  createdAt: string;
+  reviewedAt: string | null;
+  resolutionNote: string | null;
+  matchId: string | null;
+  reporter: AdminUser;
+  reportedUser: AdminUser;
+  plan: { id: string; title: string } | null;
+  reportsAgainstUser: number;
+  messages: { id: string; senderId: string; kind: "TEXT" | "PLAN"; text: string | null; createdAt: string }[];
+}
+
+export interface AdminVerification extends AdminUser {
+  selfie: Photo | null;
+  photos: Photo[];
+  birthDate: string | null;
+  updatedAt: string;
+}
+
+export interface AdminUserRow extends AdminUser {
+  plansCount: number;
+  reportsCount: number;
 }

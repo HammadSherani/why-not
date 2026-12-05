@@ -29,7 +29,7 @@ export async function deleteSession() {
 
 /**
  * Data Access Layer entry point: the signed-in user, or null.
- * Checks the DB so revoked sessions (tokenVersion bump) and deleted accounts are rejected.
+ * Checks the DB so revoked sessions (tokenVersion bump), deleted and suspended accounts are rejected.
  */
 export const getCurrentUser = cache(async () => {
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
@@ -37,6 +37,6 @@ export const getCurrentUser = cache(async () => {
   if (!payload) return null;
 
   const user = await prisma.user.findUnique({ where: { id: payload.sub } });
-  if (!user || user.deletedAt || user.tokenVersion !== payload.tv) return null;
+  if (!user || user.deletedAt || user.suspendedAt || user.tokenVersion !== payload.tv) return null;
   return user;
 });

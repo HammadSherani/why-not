@@ -20,6 +20,11 @@ enum Gender {
   PREFER_NOT_TO_SAY
 }
 
+enum UserRole {
+  USER
+  ADMIN
+}
+
 enum VerificationStatus {
   NONE
   PENDING
@@ -140,6 +145,12 @@ model User {
   twoFactorEnabled   Boolean              @default(false)
   notifications      NotificationSettings
   profileCompleted   Boolean              @default(false)
+
+  /// ADMIN opens /admin. Granted only from the command line (npm run make-admin).
+  role            UserRole  @default(USER)
+  /// Set by an admin: the user can't sign in and their open plans are cancelled.
+  suspendedAt     DateTime?
+  suspendedReason String?
 
   /// Incremented on password change / "log out everywhere"; JWTs carry this value.
   tokenVersion        Int       @default(0)
@@ -312,6 +323,10 @@ model Report {
   details        String?
   status         ReportStatus @default(OPEN)
   createdAt      DateTime     @default(now())
+  /// Admin who closed the report, when, and why.
+  reviewedById   String?      @db.ObjectId
+  reviewedAt     DateTime?
+  resolutionNote String?
 
   @@index([status])
   @@map("reports")

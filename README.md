@@ -85,3 +85,13 @@ Images are stored on Cloudinary; the DB keeps `{ url, publicId }` (`Photo` type)
 **Layering convention:** route handlers (`app/api/**/route.ts`) stay thin — they parse
 input, call a `server/services/*` function, and shape the response. Validation schemas
 live in `server/validations/*` and are reused by both API routes and services.
+
+## Admin
+
+Admins review reports and selfie verifications and can suspend accounts at `/admin`.
+The role can only be granted from the command line, for an account that already exists:
+
+```bash
+npm run make-admin -- someone@example.com
+npm run make-admin -- someone@example.com --remove
+```

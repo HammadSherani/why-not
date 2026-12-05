@@ -251,7 +251,7 @@ export default function Header() {
 
           {isProfileMenuOpen && (
             <div className="absolute right-0 top-full z-50 mt-3 w-48 overflow-hidden rounded-lg border border-black/10 bg-white py-1 shadow-xl dark:border-white/15 dark:bg-[#121212]">
-              {profileMenuItems.map(({ label, href }) => {
+              {(me?.role === "ADMIN" ? [...profileMenuItems, { label: "Admin", href: "/admin" }] : profileMenuItems).map(({ label, href }) => {
                 const isSelected = pathname === href || pathname?.startsWith(`${href}/`);
                 return (
                   <Link

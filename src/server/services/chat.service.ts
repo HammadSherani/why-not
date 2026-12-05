@@ -14,6 +14,7 @@ const chatUserSelect = {
   avatar: true,
   verificationStatus: true,
   deletedAt: true,
+  suspendedAt: true,
 } satisfies Prisma.UserSelect;
 
 /** A plan shared in chat is the sender's own, so its venue is shown: sharing it is the point. */
@@ -40,7 +41,11 @@ const messageSelect = {
 
 type ChatUser = Prisma.UserGetPayload<{ select: typeof chatUserSelect }>;
 
-const publicChatUser = ({ deletedAt, ...user }: ChatUser) => ({ ...user, deleted: deletedAt !== null });
+/** `deleted` covers suspended accounts too: either way the chat is closed. */
+const publicChatUser = ({ deletedAt, suspendedAt, ...user }: ChatUser) => ({
+  ...user,
+  deleted: deletedAt !== null || suspendedAt !== null,
+});
 
 /** The match, if `userId` is one of its two people, plus which side they are on. */
 async function loadMatch(matchId: string, userId: string) {
@@ -145,8 +150,8 @@ export const chatService = {
     if (blocks.blockedByMe) {
       throw new ServiceError(HTTP_STATUS.FORBIDDEN, "BLOCKED", "Unblock this person to send a message");
     }
-    if (other.deletedAt) {
-      throw new ServiceError(HTTP_STATUS.CONFLICT, "USER_DELETED", "This person has deleted their account");
+    if (other.deletedAt || other.suspendedAt) {
+      throw new ServiceError(HTTP_STATUS.CONFLICT, "USER_UNAVAILABLE", "This account is no longer available");
     }
 
     let preview: string;

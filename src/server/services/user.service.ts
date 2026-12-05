@@ -36,6 +36,7 @@ export const meSelect = {
   twoFactorEnabled: true,
   notifications: true,
   selfie: true,
+  role: true,
 } satisfies Prisma.UserSelect;
 
 function ageFrom(birthDate: Date | null) {
@@ -86,15 +87,20 @@ export const userService = {
   },
 
   /**
-   * Another user's profile as `viewerId` may see it: null if missing, deleted or blocked either way.
+   * Another user's profile as `viewerId` may see it: null if missing, deleted, suspended or blocked either way.
    * Age instead of birth date; their upcoming plans; and the chat between the two, if any.
    */
   async getPublicProfile(id: string, viewerId: string) {
     if (!isObjectId(id)) return null;
     if (id !== viewerId && (await blockedUserIds(viewerId)).includes(id)) return null;
 
-    const user = await prisma.user.findFirst({ where: { AND: [{ id }, notDeleted] }, select: publicUserSelect });
-    if (!user) return null;
+    const found = await prisma.user.findFirst({
+      where: { AND: [{ id }, notDeleted] },
+      select: { ...publicUserSelect, suspendedAt: true },
+    });
+    if (!found) return null;
+    const { suspendedAt, ...user } = found;
+    if (suspendedAt) return null;
 
     const [plans, match] = await Promise.all([
       prisma.plan.findMany({

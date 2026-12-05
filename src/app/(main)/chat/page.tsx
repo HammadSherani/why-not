@@ -383,7 +383,7 @@ function Chat() {
     setIsHeaderMenuOpen(false);
     if (!selected) return;
     if (selected.otherUser.deleted) {
-      toast("This account has been deleted");
+      toast("This account is no longer available");
       return;
     }
     router.push(`/users/${selected.otherUser.id}`);
@@ -758,7 +758,7 @@ function Chat() {
 
             {selected.otherUser.deleted ? (
               <p className="border-t border-black/10 p-4 text-sm text-black/60 dark:border-white/10 dark:text-white/60">
-                This account has been deleted.
+                This account is no longer available.
               </p>
             ) : selected.blockedByMe ? (
               <div className="flex items-center justify-between gap-3 border-t border-black/10 p-4 dark:border-white/10">

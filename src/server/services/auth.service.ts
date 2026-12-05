@@ -77,6 +77,14 @@ export const authService = {
       throw new AuthError(401, "INVALID_CREDENTIALS", "Incorrect email/username or password");
     }
 
+    if (user.suspendedAt) {
+      throw new AuthError(
+        403,
+        "ACCOUNT_SUSPENDED",
+        "Your account has been suspended. Contact support if you think this is a mistake."
+      );
+    }
+
     if (!user.emailVerified) {
       await issueOtp(user.email, "SIGNUP").catch(() => {}); // cooldown is fine: a code is already on its way
       throw new AuthError(403, "EMAIL_NOT_VERIFIED", "Please verify your email. We've sent you a code.");
