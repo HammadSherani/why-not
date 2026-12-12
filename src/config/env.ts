@@ -1,5 +1,8 @@
 import { z } from "zod";
 
+/** Treats `KEY=""` in .env as not set, so defaults and fallbacks apply. */
+const blank = <T extends z.ZodTypeAny>(schema: T) => z.preprocess((value) => (value === "" ? undefined : value), schema);
+
 const envSchema = z.object({
   DATABASE_URL: z.string().min(1, "DATABASE_URL is required"),
   NODE_ENV: z.enum(["development", "production", "test"]).default("development"),
@@ -8,9 +11,14 @@ const envSchema = z.object({
   //   node -e "console.log(require('crypto').randomBytes(48).toString('base64url'))"
   JWT_SECRET: z.string().min(32, "JWT_SECRET must be at least 32 characters"),
 
-  // Email (Resend). Without a key, OTP codes are printed to the server console in development.
-  RESEND_API_KEY: z.string().optional(),
-  MAIL_FROM: z.string().default("Why Not? <onboarding@resend.dev>"),
+  // Email: SMTP (e.g. Gmail) is used when SMTP_USER/SMTP_PASS are set, otherwise Resend.
+  // With neither, OTP codes are printed to the server console in development.
+  SMTP_HOST: blank(z.string().default("smtp.gmail.com")),
+  SMTP_PORT: blank(z.coerce.number().int().default(465)),
+  SMTP_USER: blank(z.string().optional()),
+  SMTP_PASS: blank(z.string().optional()),
+  RESEND_API_KEY: blank(z.string().optional()),
+  MAIL_FROM: blank(z.string().optional()),
 
   // Cloudinary (image uploads). Upload endpoints return 503 until these are set.
   CLOUDINARY_CLOUD_NAME: z.string().optional(),

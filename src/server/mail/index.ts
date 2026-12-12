@@ -1,3 +1,4 @@
+import nodemailer, { type Transporter } from "nodemailer";
 import { env } from "@/config/env";
 
 interface MailInput {
@@ -7,10 +8,39 @@ interface MailInput {
   text: string;
 }
 
-/** Sends an email through Resend. In development without RESEND_API_KEY it logs instead. */
+let smtp: Transporter | null = null;
+
+/** One pooled SMTP connection for the whole server (Gmail: smtp.gmail.com + an App Password). */
+function smtpTransport() {
+  smtp ??= nodemailer.createTransport({
+    host: env.SMTP_HOST,
+    port: env.SMTP_PORT,
+    secure: env.SMTP_PORT === 465,
+    pool: true,
+    // Google shows App Passwords as "abcd efgh ijkl mnop"; the spaces are not part of it.
+    auth: { user: env.SMTP_USER?.trim(), pass: env.SMTP_PASS?.replace(/\s/g, "") },
+  });
+  return smtp;
+}
+
+/**
+ * Sends an email through SMTP if configured, otherwise Resend.
+ * In development with neither configured it logs instead.
+ */
 export async function sendMail({ to, subject, html, text }: MailInput) {
+  if (env.SMTP_USER && env.SMTP_PASS) {
+    await smtpTransport().sendMail({
+      from: env.MAIL_FROM ?? `Why Not? <${env.SMTP_USER}>`,
+      to,
+      subject,
+      html,
+      text,
+    });
+    return;
+  }
+
   if (!env.RESEND_API_KEY) {
-    if (env.NODE_ENV === "production") throw new Error("RESEND_API_KEY is not configured");
+    if (env.NODE_ENV === "production") throw new Error("No email provider configured (SMTP_USER/SMTP_PASS or RESEND_API_KEY)");
     console.info(`\n[mail:dev] to=${to} subject="${subject}"\n${text}\n`);
     return;
   }
@@ -18,7 +48,7 @@ export async function sendMail({ to, subject, html, text }: MailInput) {
   const res = await fetch("https://api.resend.com/emails", {
     method: "POST",
     headers: { Authorization: `Bearer ${env.RESEND_API_KEY}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ from: env.MAIL_FROM, to, subject, html, text }),
+    body: JSON.stringify({ from: env.MAIL_FROM ?? "Why Not? <onboarding@resend.dev>", to, subject, html, text }),
   });
 
   if (!res.ok) {
