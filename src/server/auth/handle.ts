@@ -8,9 +8,13 @@ import { AuthError } from "@/server/services/auth.service";
 export function handleAuthError(error: unknown) {
   if (error instanceof AuthError) return fail(error.status, error.message, { code: error.code });
   if (error instanceof OtpCooldownError) {
-    return fail(HTTP_STATUS.TOO_MANY_REQUESTS, `${error.message}. Please try again in ${formatWait(error.retryAfterSeconds)}.`, {
-      code: "OTP_COOLDOWN",
-    });
+    const response = fail(
+      HTTP_STATUS.TOO_MANY_REQUESTS,
+      `${error.message}. Please try again in ${formatWait(error.retryAfterSeconds)}.`,
+      { code: "OTP_COOLDOWN", retryAfterSeconds: error.retryAfterSeconds }
+    );
+    response.headers.set("Retry-After", String(error.retryAfterSeconds));
+    return response;
   }
   console.error(error);
   return fail(HTTP_STATUS.INTERNAL_SERVER_ERROR, "Something went wrong. Please try again.");

@@ -6,7 +6,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { Bell, ChevronDown, Menu, UserRound, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import ThemeToggle from "@/components/layout/ThemeToggle";
-import { useMe } from "@/hooks/use-me";
+import { clearMeCache, useMe } from "@/hooks/use-me";
 import { apiGet, apiPost } from "@/lib/api-client";
 import type { NotificationItem, NotificationSummary } from "@/types";
 
@@ -123,6 +123,7 @@ export default function Header() {
 
   async function logOut() {
     await apiPost("/api/auth/logout");
+    clearMeCache();
     router.replace("/auth/login");
     router.refresh();
   }

@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { OTP } from "@/constants";
+import { personName } from "@/server/validations/user.schema";
 
 const email = z.string().trim().toLowerCase().email("Invalid email address");
 const password = z
@@ -7,15 +9,27 @@ const password = z
   .max(72, "Password must be at most 72 characters") // bcrypt only uses the first 72 bytes
   .regex(/[A-Za-z]/, "Password must contain a letter")
   .regex(/[0-9]/, "Password must contain a number");
-const code = z.string().trim().regex(/^\d{6}$/, "Code must be 6 digits");
+const code = z
+  .string()
+  .trim()
+  .regex(new RegExp(`^\\d{${OTP.LENGTH}}$`), `Code must be ${OTP.LENGTH} digits`);
 
-export const signupSchema = z.object({
-  firstName: z.string().trim().min(1, "First name is required").max(50),
-  lastName: z.string().trim().min(1, "Last name is required").max(50),
-  email,
-  phone: z.string().trim().max(20).optional(),
-  password,
-});
+export const signupSchema = z
+  .object({
+    firstName: personName("First name"),
+    lastName: personName("Last name"),
+    email,
+    phone: z.string().trim().max(20).optional(),
+    password,
+    confirmPassword: z
+      .string({ error: "Please confirm your password" })
+      .min(1, "Please confirm your password"),
+  })
+  // Checked on the server too, so a direct API call can't skip the confirmation.
+  .refine((input) => input.password === input.confirmPassword, {
+    message: "Passwords do not match",
+    path: ["confirmPassword"],
+  });
 
 export const loginSchema = z.object({
   /** Email or username. */

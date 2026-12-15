@@ -1,4 +1,27 @@
 import { z } from "zod";
+import { nameError } from "@/lib/profile-validation";
+import { usernameError } from "@/lib/username";
+
+/** First/last name, with the same rules the forms check while typing (src/lib/profile-validation.ts). */
+export const personName = (label: string) =>
+  z
+    .string()
+    .trim()
+    .superRefine((value, ctx) => {
+      const message = nameError(value, label);
+      if (message) ctx.addIssue({ code: "custom", message });
+    });
+
+/** Same rules the profile forms check while typing (src/lib/username.ts). */
+export const usernameSchema = z
+  .string()
+  .trim()
+  .superRefine((value, ctx) => {
+    const message = usernameError(value);
+    if (message) ctx.addIssue({ code: "custom", message });
+  });
+
+export const usernameQuerySchema = z.object({ username: usernameSchema });
 
 export const photoSchema = z.object({
   url: z.string().url().max(500),
@@ -12,14 +35,9 @@ const optionalLink = z.string().trim().max(200).optional();
 // Account creation (with password hashing) lives in the auth signup flow, not here.
 export const updateUserSchema = z
   .object({
-    firstName: z.string().trim().min(1, "First name is required").max(50),
-    lastName: z.string().trim().min(1, "Last name is required").max(50),
-    username: z
-      .string()
-      .trim()
-      .min(3, "Username must be at least 3 characters")
-      .max(30)
-      .regex(/^[a-zA-Z0-9_.]+$/, "Username can only contain letters, numbers, _ and ."),
+    firstName: personName("First name"),
+    lastName: personName("Last name"),
+    username: usernameSchema,
     phone: z.string().trim().max(20),
     gender: z.enum(["MALE", "FEMALE", "OTHER", "PREFER_NOT_TO_SAY"]),
     birthDate: z.coerce.date(),

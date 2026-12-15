@@ -4,10 +4,12 @@ import { prisma } from "@/lib/prisma";
 import { env } from "@/config/env";
 import { sendMail } from "@/server/mail";
 import { hit, rateRules } from "@/server/rate-limit";
+import { OTP } from "@/constants";
 
-const OTP_TTL_MS = 10 * 60 * 1000;
-const RESEND_COOLDOWN_MS = 60 * 1000;
-const MAX_ATTEMPTS = 5;
+const OTP_TTL_MS = OTP.TTL_SECONDS * 1000;
+const RESEND_COOLDOWN_MS = OTP.RESEND_COOLDOWN_SECONDS * 1000;
+const MAX_ATTEMPTS = OTP.MAX_ATTEMPTS;
+const TTL_MINUTES = OTP.TTL_SECONDS / 60;
 
 const subjects: Record<OtpPurpose, string> = {
   SIGNUP: "Verify your email",
@@ -46,7 +48,7 @@ export async function issueOtp(email: string, purpose: OtpPurpose) {
   const quota = await hit(rateRules.otpEmail, email);
   if (!quota.allowed) throw new OtpCooldownError(quota.retryAfterSeconds, rateRules.otpEmail.message);
 
-  const code = randomInt(0, 1_000_000).toString().padStart(6, "0");
+  const code = randomInt(0, 10 ** OTP.LENGTH).toString().padStart(OTP.LENGTH, "0");
   const now = new Date();
 
   await prisma.$transaction([
@@ -66,8 +68,8 @@ export async function issueOtp(email: string, purpose: OtpPurpose) {
   await sendMail({
     to: email,
     subject: `${subjects[purpose]} - Why Not?`,
-    text: `Your Why Not? code is ${code}. It expires in 10 minutes. If you didn't request it, ignore this email.`,
-    html: `<p>Your <strong>Why Not?</strong> code is:</p><p style="font-size:28px;font-weight:700;letter-spacing:6px">${code}</p><p>It expires in 10 minutes. If you didn't request it, ignore this email.</p>`,
+    text: `Your Why Not? code is ${code}. It expires in ${TTL_MINUTES} minutes. If you didn't request it, ignore this email.`,
+    html: `<p>Your <strong>Why Not?</strong> code is:</p><p style="font-size:28px;font-weight:700;letter-spacing:6px">${code}</p><p>It expires in ${TTL_MINUTES} minutes. If you didn't request it, ignore this email.</p>`,
   });
 }
 

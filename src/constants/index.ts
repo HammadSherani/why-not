@@ -14,3 +14,11 @@ export const HTTP_STATUS = {
   INTERNAL_SERVER_ERROR: 500,
   SERVICE_UNAVAILABLE: 503,
 } as const;
+
+/** Email OTP timing, shared by the server (enforces it) and the OTP screen (shows countdowns). */
+export const OTP = {
+  LENGTH: 6,
+  TTL_SECONDS: 10 * 60,
+  RESEND_COOLDOWN_SECONDS: 60,
+  MAX_ATTEMPTS: 5,
+} as const;

@@ -6,7 +6,8 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Eye, EyeOff, Lock, Mail } from "lucide-react";
 import { Suspense, useState, type FormEvent } from "react";
 import toast from "react-hot-toast";
-import { apiPost, errorMessage, safeNext, saveAuthFlow } from "@/lib/api-client";
+import { clearMeCache } from "@/hooks/use-me";
+import { apiPost, errorMessage, otpSentTimers, safeNext, saveAuthFlow } from "@/lib/api-client";
 
 type LoginResult =
   | { twoFactorRequired: true; email: string }
@@ -43,7 +44,7 @@ function LoginForm() {
     if (!result.success) {
       // Unverified accounts can't have a username yet, so the identifier is their email.
       if (result.code === "EMAIL_NOT_VERIFIED") {
-        saveAuthFlow({ email: identifier.toLowerCase(), purpose: "SIGNUP", remember, next });
+        saveAuthFlow({ email: identifier.toLowerCase(), purpose: "SIGNUP", remember, next, ...otpSentTimers() });
         toast(result.error);
         router.push("/auth/otp");
         return;
@@ -53,11 +54,12 @@ function LoginForm() {
     }
 
     if (result.data.twoFactorRequired) {
-      saveAuthFlow({ email: result.data.email, purpose: "TWO_FACTOR", remember, next });
+      saveAuthFlow({ email: result.data.email, purpose: "TWO_FACTOR", remember, next, ...otpSentTimers() });
       router.push("/auth/otp");
       return;
     }
 
+    clearMeCache();
     // Users who stopped half-way through profile setup continue where they left off.
     router.replace(result.data.user.profileCompleted ? next : "/auth/profile-setup");
     router.refresh();

@@ -9,7 +9,7 @@ import {
   Upload,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useEffect, useState, type ChangeEvent, type FormEvent } from "react";
+import { useEffect, useState, type CSSProperties, type ChangeEvent, type FormEvent } from "react";
 import toast from "react-hot-toast";
 import { apiPatch, apiPost, errorMessage, uploadImage } from "@/lib/api-client";
 import type { Photo } from "@/types";
@@ -76,7 +76,7 @@ export default function VerifyIdentityPage() {
 
   return (
     <main className="min-h-screen bg-[#d0d0d0] px-3 py-6 sm:px-6 sm:py-10">
-      <div className="mx-auto w-full max-w-5xl rounded-2xl bg-white p-5 shadow-sm sm:p-9">
+      <div className="animate-fade-up mx-auto w-full max-w-5xl rounded-2xl bg-white p-5 shadow-sm sm:p-9">
         <button
           type="button"
           aria-label="Go back"
@@ -91,7 +91,10 @@ export default function VerifyIdentityPage() {
           <span>3 of 3</span>
         </div>
         <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-[#dedede]">
-          <div className="h-full w-full rounded-full bg-gradient-to-r from-[#ff5870] to-[#ff7651]" />
+          <div
+            className="animate-progress h-full w-full rounded-full bg-gradient-to-r from-[#ff5870] to-[#ff7651]"
+            style={{ "--from": "66.667%" } as CSSProperties}
+          />
         </div>
 
         <div className="mt-5">

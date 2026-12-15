@@ -1,16 +1,25 @@
+import { OTP } from "@/constants";
 import type { ApiResponse, Photo } from "@/types";
 
-/** Sends JSON and returns the API envelope. Network failures become an ApiError too. */
+/** Sends JSON and returns the API envelope. Network and server failures become an ApiError too. */
 export async function apiRequest<T>(method: string, url: string, body?: unknown): Promise<ApiResponse<T>> {
+  let res: Response;
   try {
-    const res = await fetch(url, {
+    res = await fetch(url, {
       method,
       headers: body === undefined ? undefined : { "Content-Type": "application/json" },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
+  } catch {
+    // Only a request that never got an answer is a network problem.
+    return { success: false, error: "Network error. Check your connection and try again." };
+  }
+
+  try {
     return (await res.json()) as ApiResponse<T>;
   } catch {
-    return { success: false, error: "Network error. Check your connection and try again." };
+    // The server answered, but not with our JSON envelope (e.g. an unhandled error page).
+    return { success: false, error: "Something went wrong on our side. Please try again.", code: `HTTP_${res.status}` };
   }
 }
 
@@ -77,9 +86,16 @@ export interface AuthFlow {
   remember?: boolean;
   resetToken?: string;
   next?: string;
+  /** Epoch ms when "Resend code" unlocks. Stored so a page refresh doesn't reset the countdown. */
+  resendAt?: number;
 }
 
 const FLOW_KEY = "whynot:auth-flow";
+
+/** Timer fields for a code that was just sent. The server stays the authority: it answers 429 if early. */
+export function otpSentTimers(now = Date.now()): Pick<AuthFlow, "resendAt"> {
+  return { resendAt: now + OTP.RESEND_COOLDOWN_SECONDS * 1000 };
+}
 
 export function saveAuthFlow(flow: AuthFlow) {
   sessionStorage.setItem(FLOW_KEY, JSON.stringify(flow));

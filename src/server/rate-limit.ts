@@ -31,6 +31,8 @@ export const rateRules = {
   resetPasswordIp: { name: "reset-ip", limit: 10, windowMs: 15 * MINUTE, message: "Too many password resets" },
   changePassword: { name: "change-password", limit: 5, windowMs: 15 * MINUTE, message: "Too many password attempts" },
   messages: { name: "messages", limit: 30, windowMs: MINUTE, message: "You're sending messages too fast" },
+  /** Live "is this username free?" checks while typing (debounced on the client). */
+  usernameCheck: { name: "username-check", limit: 60, windowMs: MINUTE, message: "Too many username checks" },
 } satisfies Record<string, RateRule>;
 
 export interface RateResult {
@@ -104,7 +106,7 @@ export function tooManyRequests(rule: RateRule, retryAfterSeconds: number) {
   const response = fail(
     HTTP_STATUS.TOO_MANY_REQUESTS,
     `${rule.message}. Please try again in ${formatWait(retryAfterSeconds)}.`,
-    { code: "RATE_LIMITED" }
+    { code: "RATE_LIMITED", retryAfterSeconds }
   );
   response.headers.set("Retry-After", String(retryAfterSeconds));
   return response;

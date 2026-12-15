@@ -9,6 +9,8 @@ export type ApiError = {
   /** Machine-readable reason, e.g. EMAIL_NOT_VERIFIED. */
   code?: string;
   issues?: Record<string, string[] | undefined>;
+  /** On 429: seconds until the request may be retried. */
+  retryAfterSeconds?: number;
 };
 
 export type ApiResponse<T> = ApiSuccess<T> | ApiError;

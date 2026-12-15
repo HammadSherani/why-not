@@ -148,3 +148,62 @@ select.profile-input {
 .discover-swipe-feedback {
   animation: discover-swipe-feedback 700ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
+
+/* ─── Profile setup: validation + motion ─────────────────────────────────── */
+
+.profile-input[aria-invalid="true"] {
+  border-color: #ff5870;
+}
+
+.profile-input[aria-invalid="true"]:focus {
+  box-shadow: 0 0 0 1px #ff5870;
+}
+
+@keyframes fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes chip-in {
+  from {
+    opacity: 0;
+    transform: scale(0.85);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+/* Progress bar grows from the previous step's width (set --from inline). */
+@keyframes progress-grow {
+  from {
+    width: var(--from, 0%);
+  }
+}
+
+.animate-fade-up {
+  animation: fade-up 0.35s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+.animate-chip-in {
+  animation: chip-in 0.18s ease-out both;
+}
+
+.animate-progress {
+  animation: progress-grow 0.6s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-fade-up,
+  .animate-chip-in,
+  .animate-progress {
+    animation: none;
+  }
+}

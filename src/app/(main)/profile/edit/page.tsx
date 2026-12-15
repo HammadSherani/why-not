@@ -2,7 +2,8 @@
 
 import { useRef, useState, type ChangeEvent, type DragEvent } from "react";
 import toast from "react-hot-toast";
-import { Clapperboard, Dumbbell, Gamepad2, Loader2, Music2, Plane, Plus, Send, X } from "lucide-react";
+import { Loader2, Plus, Send, X } from "lucide-react";
+import { INTEREST_OPTIONS } from "@/lib/interests";
 import { useMe } from "@/hooks/use-me";
 import { apiPatch, errorMessage, uploadImage } from "@/lib/api-client";
 import type { Me, Photo } from "@/types";
@@ -11,13 +12,7 @@ const BIO_LIMIT = 500;
 // Main photo + 5 gallery photos.
 const MAX_PHOTOS = 6;
 
-const interestOptions = [
-  { label: "Gym", icon: Dumbbell },
-  { label: "Games", icon: Gamepad2 },
-  { label: "Travel", icon: Plane },
-  { label: "Movie", icon: Clapperboard },
-  { label: "Music", icon: Music2 },
-];
+const interestOptions = INTEREST_OPTIONS;
 
 export default function EditProfilePage() {
   const { me, setMe } = useMe();

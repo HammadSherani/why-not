@@ -8,7 +8,7 @@ export function ok<T>(data: T, status: number = HTTP_STATUS.OK) {
   return NextResponse.json<ApiResponse<T>>({ success: true, data }, { status });
 }
 
-export function fail(status: number, error: string, extra?: { code?: string; issues?: Record<string, string[] | undefined> }) {
+export function fail(status: number, error: string, extra?: { code?: string; issues?: Record<string, string[] | undefined>; retryAfterSeconds?: number }) {
   return NextResponse.json<ApiResponse<never>>({ success: false, error, ...extra }, { status });
 }
 

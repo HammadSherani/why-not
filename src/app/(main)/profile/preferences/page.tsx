@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import toast from "react-hot-toast";
 import { Bell, Mail, Megaphone, MessageCircle, Trash2, TriangleAlert } from "lucide-react";
 import SettingToggleRow from "@/components/ui/SettingToggleRow";
-import { useMe } from "@/hooks/use-me";
+import { clearMeCache, useMe } from "@/hooks/use-me";
 import { apiDelete, apiPatch, errorMessage } from "@/lib/api-client";
 import type { NotificationSettings } from "@/types";
 
@@ -46,6 +46,7 @@ export default function PreferencesPage() {
       return;
     }
     setIsDeleteOpen(false);
+    clearMeCache();
     toast.success("Your account has been deleted");
     router.replace("/");
     router.refresh();

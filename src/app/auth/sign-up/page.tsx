@@ -5,23 +5,48 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import toast from "react-hot-toast";
-import { User, Mail, Phone, Lock } from "lucide-react";
+import { User, Mail, Phone, Lock, Check, Circle } from "lucide-react";
 import InputField from "@/components/ui/InputField";
-import { apiPost, errorMessage, saveAuthFlow } from "@/lib/api-client";
+import { apiPost, errorMessage, otpSentTimers, saveAuthFlow } from "@/lib/api-client";
+import { cn } from "@/lib/utils";
+
+// Mirrors the server's password rules (auth.schema.ts) so users see them before submitting.
+const PASSWORD_RULES = [
+  { label: "8+ characters", test: (value: string) => value.length >= 8 },
+  { label: "A letter", test: (value: string) => /[A-Za-z]/.test(value) },
+  { label: "A number", test: (value: string) => /[0-9]/.test(value) },
+];
 
 export default function SignupCard() {
   const router = useRouter();
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [submitted, setSubmitted] = useState(false);
+
+  const passwordValid = PASSWORD_RULES.every((rule) => rule.test(password));
+  const passwordsMatch = password === confirmPassword;
+  // Only complain once the user has started confirming (or tried to submit).
+  const confirmError =
+    confirmPassword && !passwordsMatch
+      ? "Passwords do not match"
+      : submitted && !confirmPassword
+        ? "Please confirm your password"
+        : undefined;
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    setSubmitted(true);
+    if (!passwordValid || !confirmPassword || !passwordsMatch) return;
+
     const form = new FormData(event.currentTarget);
     const body = {
       firstName: String(form.get("firstName") ?? ""),
       lastName: String(form.get("lastName") ?? ""),
       email: String(form.get("email") ?? ""),
       phone: String(form.get("phone") ?? "") || undefined,
-      password: String(form.get("password") ?? ""),
+      password,
+      confirmPassword,
     };
 
     setIsSubmitting(true);
@@ -33,7 +58,7 @@ export default function SignupCard() {
       return;
     }
 
-    saveAuthFlow({ email: result.data.email, purpose: "SIGNUP" });
+    saveAuthFlow({ email: result.data.email, purpose: "SIGNUP", ...otpSentTimers() });
     toast.success("We've sent a code to your email");
     router.push("/auth/otp");
   }
@@ -54,7 +79,7 @@ export default function SignupCard() {
 
       {/* Card wrapper - positioned right on desktop, centered on mobile */}
       <div className="relative z-10 flex min-h-screen items-center justify-center px-4 md:justify-end md:pr-24">
-        <div className="h-[550px] w-full max-w-sm rounded-2xl border border-white/20 bg-white/[0.08] p-5 backdrop-blur-xl shadow-2xl">
+        <div className="my-6 w-full max-w-sm rounded-2xl border border-white/20 bg-white/[0.08] p-5 backdrop-blur-xl shadow-2xl">
           {/* Logo */}
           <div className="mb-3 flex justify-center">
             <div className="flex items-center gap-2">
@@ -84,13 +109,54 @@ export default function SignupCard() {
             <InputField icon={<Phone size={16} />} placeholder="Mobile Number" type="tel" name="phone" autoComplete="tel" />
             <InputField
               icon={<Lock size={16} />}
-              placeholder="Password (8+ chars, letters & numbers)"
+              placeholder="Password"
+              aria-label="Password"
               type="password"
               name="password"
               autoComplete="new-password"
               minLength={8}
+              maxLength={72}
               required
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+              error={submitted && !passwordValid ? "Password doesn't meet the requirements below" : undefined}
             />
+            <InputField
+              icon={<Lock size={16} />}
+              placeholder="Confirm password"
+              aria-label="Confirm password"
+              type="password"
+              name="confirmPassword"
+              autoComplete="new-password"
+              maxLength={72}
+              required
+              value={confirmPassword}
+              onChange={(event) => setConfirmPassword(event.target.value)}
+              error={confirmError}
+            />
+
+            {/* Live password requirements */}
+            <ul className="flex flex-wrap gap-x-3 gap-y-1 px-1 text-[11px]" aria-label="Password requirements">
+              {PASSWORD_RULES.map((rule) => {
+                const met = rule.test(password);
+                return (
+                  <li
+                    key={rule.label}
+                    className={cn("flex items-center gap-1 transition-colors", met ? "text-emerald-300" : "text-white/55")}
+                  >
+                    {met ? <Check size={12} aria-hidden /> : <Circle size={8} aria-hidden />}
+                    {rule.label}
+                    <span className="sr-only">{met ? "(met)" : "(not met)"}</span>
+                  </li>
+                );
+              })}
+              {confirmPassword && passwordsMatch && (
+                <li className="flex items-center gap-1 text-emerald-300">
+                  <Check size={12} aria-hidden />
+                  Passwords match
+                </li>
+              )}
+            </ul>
 
             <button
               type="submit"

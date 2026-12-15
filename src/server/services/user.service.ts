@@ -65,6 +65,15 @@ function assertOwnImages(photos: PhotoInput[], userId: string, kind: UploadKind)
 }
 
 export const userService = {
+  /** True if nobody else has this username (case-insensitive); the user's own counts as free. */
+  async isUsernameAvailable(userId: string, username: string) {
+    const taken = await prisma.user.findFirst({
+      where: { id: { not: userId }, username: { equals: username, mode: "insensitive" } },
+      select: { id: true },
+    });
+    return !taken;
+  },
+
   /** The signed-in user's own profile (includes private settings) and profile-page stats. */
   async getMe(id: string) {
     const [user, plansHosted, plansJoined, connections] = await Promise.all([
@@ -120,12 +129,8 @@ export const userService = {
     const { notifications, avatar, photos, ...rest } = input;
 
     // Uniqueness is enforced here (not by a DB index), see the note on User.username in the schema.
-    if (rest.username) {
-      const taken = await prisma.user.findFirst({
-        where: { id: { not: id }, username: { equals: rest.username, mode: "insensitive" } },
-        select: { id: true },
-      });
-      if (taken) throw new UsernameTakenError();
+    if (rest.username && !(await userService.isUsernameAvailable(id, rest.username))) {
+      throw new UsernameTakenError();
     }
 
     const newPhotos = [...(avatar ? [avatar] : []), ...(photos ?? [])];

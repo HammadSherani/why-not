@@ -5,7 +5,7 @@ import { Mail } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { FormEvent, useState } from "react";
 import toast from "react-hot-toast";
-import { apiPost, errorMessage, saveAuthFlow } from "@/lib/api-client";
+import { apiPost, errorMessage, otpSentTimers, saveAuthFlow } from "@/lib/api-client";
 
 export default function ForgotPasswordPage() {
   const [contact, setContact] = useState("");
@@ -26,7 +26,7 @@ export default function ForgotPasswordPage() {
       return;
     }
 
-    saveAuthFlow({ email, purpose: "RESET_PASSWORD" });
+    saveAuthFlow({ email, purpose: "RESET_PASSWORD", ...otpSentTimers() });
     toast.success("If this email has an account, we've sent a code");
     router.push("/auth/otp");
   }
