@@ -10,7 +10,7 @@ import { useMe } from "@/hooks/use-me";
 import { useUsernameCheck } from "@/hooks/use-username-check";
 import { apiPatch, errorMessage } from "@/lib/api-client";
 import { INTEREST_OPTIONS } from "@/lib/interests";
-import { BIO_MAX, LOCATION_MAX, NAME_MAX, nameError } from "@/lib/profile-validation";
+import { BIO_MAX, LOCATION_MAX, NAME_MAX, nameError, sanitizeName } from "@/lib/profile-validation";
 import { USERNAME_MAX, USERNAME_MIN } from "@/lib/username";
 import { cn } from "@/lib/utils";
 import type { Me } from "@/types";
@@ -165,7 +165,7 @@ function ProfileSetupForm({ me, onSaved }: { me: Me; onSaved: (me: Me) => void }
             <Field label="First name" error={shown("firstName")}>
               <input
                 value={values.firstName}
-                onChange={(event) => set("firstName", event.target.value)}
+                onChange={(event) => set("firstName", sanitizeName(event.target.value))}
                 onBlur={() => touch("firstName")}
                 autoComplete="given-name"
                 maxLength={NAME_MAX}
@@ -177,7 +177,7 @@ function ProfileSetupForm({ me, onSaved }: { me: Me; onSaved: (me: Me) => void }
             <Field label="Last Name" error={shown("lastName")}>
               <input
                 value={values.lastName}
-                onChange={(event) => set("lastName", event.target.value)}
+                onChange={(event) => set("lastName", sanitizeName(event.target.value))}
                 onBlur={() => touch("lastName")}
                 autoComplete="family-name"
                 maxLength={NAME_MAX}

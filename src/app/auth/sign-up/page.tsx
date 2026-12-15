@@ -8,6 +8,7 @@ import toast from "react-hot-toast";
 import { User, Mail, Phone, Lock, Check, Circle } from "lucide-react";
 import InputField from "@/components/ui/InputField";
 import { apiPost, errorMessage, otpSentTimers, saveAuthFlow } from "@/lib/api-client";
+import { NAME_MAX, nameError, sanitizeName } from "@/lib/profile-validation";
 import { cn } from "@/lib/utils";
 
 // Mirrors the server's password rules (auth.schema.ts) so users see them before submitting.
@@ -23,6 +24,13 @@ export default function SignupCard() {
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [submitted, setSubmitted] = useState(false);
+  const [firstName, setFirstName] = useState("");
+  const [lastName, setLastName] = useState("");
+  const [namesTouched, setNamesTouched] = useState({ first: false, last: false });
+
+  // Shown once the field was left (or on submit), so nobody is told off mid-typing.
+  const firstNameError = submitted || namesTouched.first ? nameError(firstName, "First name") ?? undefined : undefined;
+  const lastNameError = submitted || namesTouched.last ? nameError(lastName, "Last name") ?? undefined : undefined;
 
   const passwordValid = PASSWORD_RULES.every((rule) => rule.test(password));
   const passwordsMatch = password === confirmPassword;
@@ -37,12 +45,13 @@ export default function SignupCard() {
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setSubmitted(true);
+    if (nameError(firstName, "First name") || nameError(lastName, "Last name")) return;
     if (!passwordValid || !confirmPassword || !passwordsMatch) return;
 
     const form = new FormData(event.currentTarget);
     const body = {
-      firstName: String(form.get("firstName") ?? ""),
-      lastName: String(form.get("lastName") ?? ""),
+      firstName: firstName.trim(),
+      lastName: lastName.trim(),
       email: String(form.get("email") ?? ""),
       phone: String(form.get("phone") ?? "") || undefined,
       password,
@@ -103,8 +112,32 @@ export default function SignupCard() {
 
           {/* Form */}
           <form onSubmit={handleSubmit} className="mt-4 space-y-2">
-            <InputField icon={<User size={16} />} placeholder="First name" name="firstName" autoComplete="given-name" required />
-            <InputField icon={<User size={16} />} placeholder="Last name" name="lastName" autoComplete="family-name" required />
+            <InputField
+              icon={<User size={16} />}
+              placeholder="First name"
+              aria-label="First name"
+              name="firstName"
+              autoComplete="given-name"
+              maxLength={NAME_MAX}
+              required
+              value={firstName}
+              onChange={(event) => setFirstName(sanitizeName(event.target.value))}
+              onBlur={() => setNamesTouched((current) => ({ ...current, first: true }))}
+              error={firstNameError}
+            />
+            <InputField
+              icon={<User size={16} />}
+              placeholder="Last name"
+              aria-label="Last name"
+              name="lastName"
+              autoComplete="family-name"
+              maxLength={NAME_MAX}
+              required
+              value={lastName}
+              onChange={(event) => setLastName(sanitizeName(event.target.value))}
+              onBlur={() => setNamesTouched((current) => ({ ...current, last: true }))}
+              error={lastNameError}
+            />
             <InputField icon={<Mail size={16} />} placeholder="Email" type="email" name="email" autoComplete="email" required />
             <InputField icon={<Phone size={16} />} placeholder="Mobile Number" type="tel" name="phone" autoComplete="tel" />
             <InputField
