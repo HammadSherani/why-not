@@ -1,5 +1,10 @@
 import Image from "next/image";
 import Link from "next/link";
+import { comingSoonHref } from "@/lib/coming-soon";
+
+// Landing-page sections use "/#id" so the links also work from other pages.
+// Activity links open Discover with that category already filtered.
+const discoverCategory = (...categories: string[]) => `/discover?category=${categories.join(",")}`;
 
 const footerColumns = [
   {
@@ -7,53 +12,53 @@ const footerColumns = [
     links: [
       { label: "Discover Plans", href: "/discover" },
       { label: "Create a Plan", href: "/plan/create-my-plan" },
-      { label: "How It Works", href: "#how-it-works" },
-      { label: "Featured Activities", href: "#" },
-      { label: "Popular Meetups", href: "#" },
-      { label: "Community Stories", href: "#" },
+      { label: "How It Works", href: "/#how-it-works" },
+      { label: "Featured Activities", href: "/#features" },
+      { label: "Popular Meetups", href: "/discover" },
+      { label: "Community Stories", href: "/#community" },
     ],
   },
   {
     title: "Support",
     links: [
-      { label: "Help Center", href: "#" },
-      { label: "Contact Support", href: "#" },
-      { label: "Safety Center", href: "#" },
-      { label: "Community Guidelines", href: "#" },
-      { label: "Report a User", href: "#" },
+      { label: "Help Center", href: comingSoonHref("help-center") },
+      { label: "Contact Support", href: comingSoonHref("contact-support") },
+      { label: "Safety Center", href: comingSoonHref("safety-center") },
+      { label: "Community Guidelines", href: comingSoonHref("community-guidelines") },
+      { label: "Report a User", href: comingSoonHref("report-a-user") },
       { label: "Manage Account", href: "/profile" },
     ],
   },
   {
     title: "Activities",
     links: [
-      { label: "Dinner Meetups", href: "/discover" },
-      { label: "Coffee Plans", href: "/discover" },
-      { label: "Hiking", href: "/discover" },
-      { label: "Sports", href: "/discover" },
-      { label: "Travel", href: "/discover" },
-      { label: "Live Events", href: "/discover" },
+      { label: "Dinner Meetups", href: discoverCategory("Dinner") },
+      { label: "Coffee Plans", href: discoverCategory("Coffee") },
+      { label: "Hiking", href: discoverCategory("Hiking") },
+      { label: "Sports", href: discoverCategory("Sports") },
+      { label: "Travel", href: discoverCategory("Travel") },
+      { label: "Live Events", href: discoverCategory("Music", "Nightlife") },
     ],
   },
   {
     title: "About",
     links: [
-      { label: "About WhyNot", href: "#" },
-      { label: "Our Community", href: "#" },
-      { label: "Careers", href: "#" },
-      { label: "Partners", href: "#" },
-      { label: "Contact Us", href: "#" },
-      { label: "FAQs", href: "#" },
+      { label: "About WhyNot", href: comingSoonHref("about") },
+      { label: "Our Community", href: "/#community" },
+      { label: "Careers", href: comingSoonHref("careers") },
+      { label: "Partners", href: comingSoonHref("partners") },
+      { label: "Contact Us", href: comingSoonHref("contact-us") },
+      { label: "FAQs", href: comingSoonHref("faqs") },
     ],
   },
 ];
 
 const bottomLinks = [
   { label: "Privacy Policy", href: "/profile/privacy" },
-  { label: "Terms", href: "/profile/legal" },
   { label: "Terms of Service", href: "/profile/legal" },
-  { label: "Cookie Policy", href: "#" },
-  { label: "Support", href: "#" },
+  // The privacy policy has the cookies section.
+  { label: "Cookie Policy", href: "/profile/privacy" },
+  { label: "Support", href: comingSoonHref("help-center") },
 ];
 
 export default function Footer() {

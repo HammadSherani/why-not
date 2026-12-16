@@ -75,7 +75,8 @@ export default function ProfilePage() {
 
       <div className="mt-6 rounded-xl border border-black/10 bg-black/[0.02] p-5 dark:border-white/10 dark:bg-[#101010]">
         <div className="flex flex-col gap-6 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-center gap-4">
+          {/* min-w-0: lets long names/bios shrink and wrap instead of pushing the stats out. */}
+          <div className="flex min-w-0 flex-1 items-center gap-4">
             <div className="relative shrink-0">
               <div className="relative flex size-20 items-center justify-center overflow-hidden rounded-full border-2 border-black/10 bg-gradient-to-br from-[#ff9472] to-[#ff5870] text-2xl font-semibold text-white dark:border-white/20">
                 {me?.avatar ? (
@@ -92,13 +93,22 @@ export default function ProfilePage() {
                 <Pencil size={13} />
               </Link>
             </div>
-            <div>
-              <h2 className="text-lg font-semibold">{me ? `${me.firstName} ${me.lastName}` : " "}</h2>
-              {me?.bio && <p className="mt-1 max-w-sm text-sm text-black/60 dark:text-white/60">{me.bio}</p>}
+            <div className="min-w-0">
+              <h2 className="text-lg font-semibold [overflow-wrap:anywhere]">{me ? `${me.firstName} ${me.lastName}` : " "}</h2>
+              {me?.bio && (
+                // anywhere: breaks even a long run with no spaces; line-clamp keeps the card tidy.
+                <p
+                  title={me.bio}
+                  className="mt-1 line-clamp-2 max-w-md text-sm text-black/60 [overflow-wrap:anywhere] dark:text-white/60"
+                >
+                  {me.bio}
+                </p>
+              )}
               <div className="mt-2 flex flex-wrap items-center gap-4 text-xs text-black/50 dark:text-white/50">
                 {me?.location && (
-                  <span className="flex items-center gap-1">
-                    <MapPin size={12} /> {me.location}
+                  <span className="flex min-w-0 items-center gap-1">
+                    <MapPin size={12} className="shrink-0" />
+                    <span className="truncate">{me.location}</span>
                   </span>
                 )}
                 {joined && (
@@ -115,7 +125,7 @@ export default function ProfilePage() {
             </div>
           </div>
 
-          <div className="grid grid-cols-3 gap-3 sm:w-auto">
+          <div className="grid shrink-0 grid-cols-3 gap-3 sm:w-auto">
             {stats.map(({ label, value }) => (
               <div
                 key={label}

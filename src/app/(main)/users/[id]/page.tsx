@@ -102,14 +102,14 @@ export default function UserProfilePage() {
                 profile.firstName.charAt(0)
               )}
             </div>
-            <div>
-              <h1 className="flex items-center gap-1.5 text-xl font-semibold">
+            <div className="min-w-0">
+              <h1 className="flex flex-wrap items-center gap-1.5 text-xl font-semibold [overflow-wrap:anywhere]">
                 {name}
                 {profile.age !== null && <span className="font-normal text-black/60 dark:text-white/60">, {profile.age}</span>}
                 {profile.verificationStatus === "VERIFIED" && <BadgeCheck size={17} className="text-[#ff5870]" />}
               </h1>
               {profile.username && <p className="text-xs text-black/50 dark:text-white/50">@{profile.username}</p>}
-              {profile.bio && <p className="mt-1 max-w-md text-sm text-black/60 dark:text-white/60">{profile.bio}</p>}
+              {profile.bio && <p className="mt-1 max-w-md text-sm text-black/60 [overflow-wrap:anywhere] dark:text-white/60">{profile.bio}</p>}
               <div className="mt-2 flex flex-wrap items-center gap-4 text-xs text-black/50 dark:text-white/50">
                 {profile.location && (
                   <span className="flex items-center gap-1">

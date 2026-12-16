@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { nameError } from "@/lib/profile-validation";
+import { BIO_MAX, LOCATION_MAX, nameError } from "@/lib/profile-validation";
 import { usernameError } from "@/lib/username";
 
 /** First/last name, with the same rules the forms check while typing (src/lib/profile-validation.ts). */
@@ -41,9 +41,13 @@ export const updateUserSchema = z
     phone: z.string().trim().max(20),
     gender: z.enum(["MALE", "FEMALE", "OTHER", "PREFER_NOT_TO_SAY"]),
     birthDate: z.coerce.date(),
-    bio: z.string().trim().max(500),
-    location: z.string().trim().max(100),
-    interests: z.array(z.string().trim().min(1).max(40)).max(20),
+    bio: z.string().trim().max(BIO_MAX, `Bio must be at most ${BIO_MAX} characters`),
+    location: z.string().trim().max(LOCATION_MAX, `Location must be at most ${LOCATION_MAX} characters`),
+    interests: z
+      .array(z.string().trim().min(1).max(40))
+      .min(1, "Pick at least one interest")
+      .max(20)
+      .transform((list) => [...new Set(list)]),
     socialLinks: z.object({
       instagram: optionalLink,
       tiktok: optionalLink,
@@ -51,8 +55,8 @@ export const updateUserSchema = z
       discord: optionalLink,
       website: optionalLink,
     }),
-    /** Main profile photo; null removes it. */
-    avatar: photoSchema.nullable(),
+    /** Main profile photo. It can be replaced, not removed: every profile keeps one. */
+    avatar: photoSchema.nullable().refine((photo) => photo !== null, "Please keep a main profile photo"),
     /** Gallery photos, in display order (avatar not included). */
     photos: z.array(photoSchema).max(MAX_GALLERY_PHOTOS, `Up to ${MAX_GALLERY_PHOTOS} gallery photos`),
     notifications: z

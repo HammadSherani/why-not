@@ -138,10 +138,28 @@ export default function DiscoverPage() {
     return params.toString();
   }, [selectedCategories, debouncedSearch, applied]);
 
+  // Links like the footer's "Hiking" open /discover?category=Hiking (comma-separated for several).
+  // Read once on mount (the URL isn't known while prerendering), before the first fetch.
+  const [urlChecked, setUrlChecked] = useState(false);
+  useEffect(() => {
+    const fromUrl = (new URLSearchParams(window.location.search).get("category") ?? "")
+      .split(",")
+      .map((name) => categories.find((category) => category.label.toLowerCase() === name.trim().toLowerCase())?.label)
+      .filter((label): label is string => !!label);
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (fromUrl.length) setSelectedCategories([...new Set(fromUrl)]);
+    setUrlChecked(true);
+  }, []);
+
+  // Only the newest request may update the feed, so a slow older one can't overwrite fresh results.
+  const latestRequest = useRef(0);
+
   const loadPlans = useCallback(async () => {
+    const requestId = ++latestRequest.current;
     await Promise.allSettled(pendingActions.current);
     pendingActions.current = [];
     const result = await apiGet<PlanSummary[]>(`/api/discover?${query}`);
+    if (requestId !== latestRequest.current) return;
     if (!result.success) {
       toast.error(errorMessage(result));
       setPlans([]);
@@ -156,8 +174,8 @@ export default function DiscoverPage() {
   useEffect(() => {
     // Fetch-on-change: state is only set after the request resolves.
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    void loadPlans();
-  }, [loadPlans]);
+    if (urlChecked) void loadPlans();
+  }, [loadPlans, urlChecked]);
 
   // Ran out of cards: ask for more (the server leaves out everything already swiped).
   const isExhausted = plans !== null && plans.length > 0 && planIndex >= plans.length && !transition;
@@ -233,6 +251,8 @@ export default function DiscoverPage() {
 
   function handlePointerDown(event: PointerEvent<HTMLElement>) {
     if (isAnimating) return;
+    // Pointer capture would swallow clicks on links/buttons (e.g. "Create a plan" in the empty deck).
+    if ((event.target as HTMLElement).closest("a, button")) return;
     dragStartX.current = event.clientX;
     dragCurrentX.current = 0;
     setIsDragging(true);

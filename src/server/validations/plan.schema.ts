@@ -1,4 +1,13 @@
 import { z } from "zod";
+import {
+  PLAN_LIMITS,
+  ageError,
+  cityError,
+  descriptionError,
+  photosError,
+  titleError,
+  venueError,
+} from "@/lib/plan-validation";
 import { photoSchema } from "@/server/validations/user.schema";
 
 export const PLAN_CATEGORIES = [
@@ -16,22 +25,42 @@ export const PLAN_CATEGORIES = [
 
 export const PAYMENT_SPLITS = ["SPLIT_50_50", "I_PAY", "YOU_PAY", "PREFER_NOT_TO_SAY"] as const;
 
-export const MAX_PLAN_PHOTOS = 3;
+export const MAX_PLAN_PHOTOS = PLAN_LIMITS.PHOTOS_MAX;
+
+/** Trimmed string checked by one of the shared create-plan rules (src/lib/plan-validation.ts). */
+const ruled = (check: (value: string) => string | undefined) =>
+  z
+    .string()
+    .trim()
+    .superRefine((value, ctx) => {
+      const message = check(value);
+      if (message) ctx.addIssue({ code: "custom", message });
+    });
 
 export const createPlanSchema = z.object({
   category: z.enum(PLAN_CATEGORIES),
-  title: z.string().trim().min(3, "Title must be at least 3 characters").max(100),
-  description: z.string().trim().min(1, "Description is required").max(500),
+  title: ruled(titleError),
+  description: ruled(descriptionError),
   /** ISO date-time; the client converts its local date + time. */
-  startsAt: z.coerce.date().refine((date) => date.getTime() > Date.now(), "The plan must be in the future"),
+  startsAt: z.coerce
+    .date()
+    .refine((date) => date.getTime() > Date.now(), "The plan must be in the future")
+    // Same limit as the create-plan form: up to a year ahead (+1 day of slack for time zones).
+    .refine((date) => date.getTime() < Date.now() + 366 * 24 * 60 * 60 * 1000, "Plans can be at most a year ahead"),
   durationMinutes: z.number().int().min(15).max(24 * 60).optional(),
-  venueName: z.string().trim().min(1, "Venue is required").max(120),
+  venueName: ruled(venueError),
   venueAddress: z.string().trim().max(200).optional(),
-  city: z.string().trim().min(1, "City is required").max(80),
-  organizerAge: z.number().int().min(18, "You must be 18 or older").max(100),
+  city: ruled(cityError),
+  organizerAge: z.number().superRefine((value, ctx) => {
+    const message = ageError(value);
+    if (message) ctx.addIssue({ code: "custom", message });
+  }),
   paymentSplit: z.enum(PAYMENT_SPLITS),
   dressCode: z.string().trim().max(60).optional(),
-  photos: z.array(photoSchema).max(MAX_PLAN_PHOTOS, `Up to ${MAX_PLAN_PHOTOS} photos`).default([]),
+  photos: z.array(photoSchema, { error: "Please add at least one photo" }).superRefine((photos, ctx) => {
+    const message = photosError(photos.length);
+    if (message) ctx.addIssue({ code: "custom", message });
+  }),
 });
 
 /** "DINNER,COFFEE" -> ["DINNER", "COFFEE"] */

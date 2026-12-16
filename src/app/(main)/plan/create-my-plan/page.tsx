@@ -1,30 +1,56 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useRef, useState, type ChangeEvent, type FormEvent, type ReactNode } from "react";
+import { useRef, useState, type ChangeEvent, type DragEvent, type FormEvent, type ReactNode } from "react";
 import toast from "react-hot-toast";
 import {
   CalendarDays,
-  ChevronDown,
   Clock3,
   Eye,
+  ImagePlus,
   Loader2,
   Lock,
   MapPin,
   Send,
   ShieldCheck,
-  Upload,
   UserRound,
   Wallet,
   X,
 } from "lucide-react";
+import { DateInput, TimeInput, toIsoDate } from "@/components/ui/DateTimeInputs";
 import { categories } from "@/lib/categories";
 import { apiPost, errorMessage, uploadImage } from "@/lib/api-client";
 import { categoryValue, paymentLabel, paymentOptions } from "@/lib/plans";
+import {
+  PLAN_LIMITS,
+  ageError,
+  cityError,
+  descriptionError,
+  photosError,
+  titleError,
+  venueError,
+} from "@/lib/plan-validation";
 import type { PaymentSplit, Photo, PlanPrivate } from "@/types";
 
-const MAX_PHOTOS = 3;
-const DESCRIPTION_LIMIT = 500;
+const ERROR_COLOR = "#e0435a";
+
+type FieldName = "title" | "description" | "date" | "time" | "venue" | "city" | "age" | "photos";
+
+/** Form order: the first invalid one gets focus on submit. */
+const FIELD_ORDER: FieldName[] = ["title", "description", "date", "time", "venue", "city", "age", "photos"];
+
+/** API issue keys -> form fields. */
+const SERVER_FIELDS: Record<string, FieldName> = {
+  title: "title",
+  description: "description",
+  startsAt: "date",
+  venueName: "venue",
+  city: "city",
+  organizerAge: "age",
+  photos: "photos",
+};
+
+const fieldId = (name: FieldName) => `plan-${name}`;
 
 export default function CreateMyPlanPage() {
   const [activeCategory, setActiveCategory] = useState("Dinner");
@@ -38,25 +64,74 @@ export default function CreateMyPlanPage() {
   const [paymentSplit, setPaymentSplit] = useState<PaymentSplit>("SPLIT_50_50");
   const [photos, setPhotos] = useState<Photo[]>([]);
   const [uploading, setUploading] = useState(0);
+  const [isDragging, setIsDragging] = useState(false);
   const [isPublishing, setIsPublishing] = useState(false);
   const [isReviewOpen, setIsReviewOpen] = useState(false);
+  const [submitted, setSubmitted] = useState(false);
+  const [touched, setTouched] = useState<Partial<Record<FieldName, boolean>>>({});
+  const [serverErrors, setServerErrors] = useState<Partial<Record<FieldName, string>>>({});
   const fileInputRef = useRef<HTMLInputElement>(null);
   const router = useRouter();
 
-  async function handlePhotoSelect(event: ChangeEvent<HTMLInputElement>) {
-    const file = event.target.files?.[0];
-    event.target.value = "";
-    if (!file) return;
+  const slotsLeft = PLAN_LIMITS.PHOTOS_MAX - photos.length - uploading;
 
-    setUploading((count) => count + 1);
-    try {
-      const photo = await uploadImage(file, "plan");
-      setPhotos((current) => [...current, photo].slice(0, MAX_PHOTOS));
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Upload failed");
-    } finally {
-      setUploading((count) => count - 1);
+  function clearServerError(name: FieldName) {
+    if (!serverErrors[name]) return;
+    setServerErrors((current) => {
+      const next = { ...current };
+      delete next[name];
+      return next;
+    });
+  }
+
+  /** Wraps a setter so editing a field clears the server's error for it. */
+  function edit<T>(name: FieldName, setter: (value: T) => void) {
+    return (value: T) => {
+      setter(value);
+      clearServerError(name);
+    };
+  }
+
+  const touch = (name: FieldName) => () => setTouched((current) => ({ ...current, [name]: true }));
+
+  async function addFiles(files: File[]) {
+    if (files.length === 0) return;
+    if (slotsLeft <= 0) {
+      toast.error(`You can add up to ${PLAN_LIMITS.PHOTOS_MAX} photos`);
+      return;
     }
+    const accepted = files.slice(0, slotsLeft);
+    if (files.length > accepted.length) {
+      toast.error(`Only ${slotsLeft} more photo${slotsLeft === 1 ? "" : "s"} can be added`);
+    }
+    clearServerError("photos");
+    setTouched((current) => ({ ...current, photos: true }));
+    setUploading((count) => count + accepted.length);
+
+    await Promise.all(
+      accepted.map(async (file) => {
+        try {
+          const photo = await uploadImage(file, "plan");
+          setPhotos((current) => [...current, photo].slice(0, PLAN_LIMITS.PHOTOS_MAX));
+        } catch (error) {
+          toast.error(`${file.name}: ${error instanceof Error ? error.message : "Upload failed"}`);
+        } finally {
+          setUploading((count) => count - 1);
+        }
+      }),
+    );
+  }
+
+  function handlePhotoSelect(event: ChangeEvent<HTMLInputElement>) {
+    const files = Array.from(event.target.files ?? []);
+    event.target.value = "";
+    void addFiles(files);
+  }
+
+  function handleDrop(event: DragEvent<HTMLDivElement>) {
+    event.preventDefault();
+    setIsDragging(false);
+    void addFiles(Array.from(event.dataTransfer.files));
   }
 
   function removePhoto(index: number) {
@@ -68,24 +143,51 @@ export default function CreateMyPlanPage() {
     return date && time ? new Date(`${date}T${time}`) : null;
   }
 
+  // Plans can be made from today up to a year ahead.
+  const now = new Date();
+  const today = toIsoDate(now);
+  const latestDate = toIsoDate(new Date(now.getFullYear() + 1, now.getMonth(), now.getDate()));
+
+  const errors: Partial<Record<FieldName, string>> = {
+    title: titleError(title.trim()),
+    description: descriptionError(description.trim()),
+    date: date ? undefined : "Please add a date",
+    time: !time
+      ? "Please add a time"
+      : date && (startsAt()?.getTime() ?? 0) <= now.getTime()
+        ? "This time has already passed"
+        : undefined,
+    venue: venueError(venue.trim()),
+    city: cityError(publicArea.trim()),
+    age: ageError(age ? Number(age) : null),
+    photos: photosError(photos.length),
+  };
+
+  /** Error to show: the server's, or ours once the field was left or the form submitted. */
+  function shownError(name: FieldName) {
+    if (serverErrors[name]) return serverErrors[name];
+    // A time already passed is shown at once; it's not something the user is still typing.
+    if (name === "time" && time && errors.time) return errors.time;
+    return submitted || touched[name] ? errors[name] : undefined;
+  }
+
+  function focusField(name: FieldName) {
+    const element = document.getElementById(fieldId(name));
+    element?.scrollIntoView({ behavior: "smooth", block: "center" });
+    element?.focus({ preventScroll: true });
+  }
+
   function handleSubmit(event: FormEvent) {
     event.preventDefault();
-    if (uploading > 0) return;
-    const missing = [
-      [title.trim(), "a title"],
-      [description.trim(), "a short description"],
-      [date, "a date"],
-      [time, "a time"],
-      [venue.trim(), "the venue"],
-      [publicArea.trim(), "the city"],
-      [age, "your age"],
-    ].find(([value]) => !value);
-    if (missing) {
-      toast.error(`Please add ${missing[1]}`);
+    setSubmitted(true);
+    if (uploading > 0) {
+      toast.error("Please wait for the photos to finish uploading");
       return;
     }
-    if ((startsAt()?.getTime() ?? 0) <= Date.now()) {
-      toast.error("Please pick a date and time in the future");
+    const firstInvalid = FIELD_ORDER.find((name) => errors[name] || serverErrors[name]);
+    if (firstInvalid) {
+      toast.error("Please fix the highlighted fields");
+      focusField(firstInvalid);
       return;
     }
     setIsReviewOpen(true);
@@ -95,11 +197,11 @@ export default function CreateMyPlanPage() {
     setIsPublishing(true);
     const result = await apiPost<PlanPrivate>("/api/plans", {
       category: categoryValue(activeCategory),
-      title,
-      description,
+      title: title.trim(),
+      description: description.trim(),
       startsAt: startsAt()?.toISOString(),
-      venueName: venue,
-      city: publicArea,
+      venueName: venue.trim(),
+      city: publicArea.trim(),
       organizerAge: Number(age),
       paymentSplit,
       photos,
@@ -107,6 +209,18 @@ export default function CreateMyPlanPage() {
     setIsPublishing(false);
 
     if (!result.success) {
+      // Field problems go back onto the form; anything else stays a toast.
+      const fieldErrors: Partial<Record<FieldName, string>> = {};
+      for (const [key, messages] of Object.entries(result.issues ?? {})) {
+        const name = SERVER_FIELDS[key];
+        if (name && messages?.[0]) fieldErrors[name] ??= messages[0];
+      }
+      const firstInvalid = FIELD_ORDER.find((name) => fieldErrors[name]);
+      if (firstInvalid) {
+        setServerErrors(fieldErrors);
+        setIsReviewOpen(false);
+        focusField(firstInvalid);
+      }
       toast.error(errorMessage(result));
       return;
     }
@@ -133,18 +247,29 @@ export default function CreateMyPlanPage() {
     return reference.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", hour12: true });
   }
 
+  /** Props wiring a text field to its error message for screen readers. */
+  function describedBy(name: FieldName) {
+    const error = shownError(name);
+    return { "aria-invalid": !!error, "aria-describedby": error ? `${fieldId(name)}-error` : undefined };
+  }
+
+  const photoError = shownError("photos");
+
   return (
     <div className="w-full px-6 pb-12 sm:px-10 lg:px-16 xl:px-24">
       <h1 className="text-3xl font-semibold">Create a plan</h1>
-      <p className="mt-2 text-sm text-black/60 dark:text-white/60">Share your idea and invite someone to join.</p>
+      <p className="mt-2 text-sm text-black/60 dark:text-white/60">
+        Share your idea and invite someone to join. All fields are required.
+      </p>
 
-      <form onSubmit={handleSubmit} className="mt-8 max-w-4xl space-y-6">
+      <form onSubmit={handleSubmit} noValidate className="mt-8 max-w-4xl space-y-6">
         <Field label="Activity Category">
           <div className="flex flex-wrap gap-3">
             {categories.map(({ label, icon: Icon }) => (
               <button
                 key={label}
                 type="button"
+                aria-pressed={activeCategory === label}
                 onClick={() => setActiveCategory(label)}
                 className={`flex items-center gap-2 rounded-md border px-4 py-2.5 text-sm transition-colors ${
                   activeCategory === label
@@ -160,101 +285,114 @@ export default function CreateMyPlanPage() {
         </Field>
 
         <div className="grid gap-6 sm:grid-cols-2">
-          <Field label="Plan title">
+          <Field
+            label="Plan title"
+            htmlFor={fieldId("title")}
+            error={shownError("title")}
+            counter={`${title.length} / ${PLAN_LIMITS.TITLE_MAX}`}
+          >
             <input
+              id={fieldId("title")}
               value={title}
-              onChange={(event) => setTitle(event.target.value)}
+              maxLength={PLAN_LIMITS.TITLE_MAX}
+              onChange={(event) => edit("title", setTitle)(event.target.value)}
+              onBlur={touch("title")}
               placeholder="Dinner at Casa Bella Madrid"
-              className="h-12 w-full rounded-md border border-black/30 bg-transparent px-4 text-sm text-black placeholder-black/40 outline-none focus:border-[#ff6670] dark:border-white/50 dark:text-white dark:placeholder-white/50"
+              {...describedBy("title")}
+              className={`h-12 w-full rounded-md border bg-transparent px-4 text-sm text-black placeholder-black/40 outline-none dark:text-white dark:placeholder-white/50 ${borderClass(!!shownError("title"))}`}
             />
           </Field>
-          <Field label="Short Description">
-            <div className="relative">
-              <textarea
-                value={description}
-                onChange={(event) => setDescription(event.target.value.slice(0, DESCRIPTION_LIMIT))}
-                placeholder="Looking for company to enjoy authentic Italian cuisine together in a cozy and romantic setting."
-                rows={2}
-                className="w-full resize-none rounded-md border border-black/30 bg-transparent px-4 py-3 text-sm text-black placeholder-black/40 outline-none focus:border-[#ff6670] dark:border-white/50 dark:text-white dark:placeholder-white/50"
-              />
-              <span className="pointer-events-none absolute bottom-2 right-3 text-[11px] text-black/40 dark:text-white/40">
-                {description.length} / {DESCRIPTION_LIMIT}
-              </span>
-            </div>
+          <Field
+            label="Short Description"
+            htmlFor={fieldId("description")}
+            error={shownError("description")}
+            counter={`${description.length} / ${PLAN_LIMITS.DESCRIPTION_MAX}`}
+          >
+            <textarea
+              id={fieldId("description")}
+              value={description}
+              maxLength={PLAN_LIMITS.DESCRIPTION_MAX}
+              onChange={(event) => edit("description", setDescription)(event.target.value)}
+              onBlur={touch("description")}
+              placeholder="Looking for company to enjoy authentic Italian cuisine together in a cozy and romantic setting."
+              rows={2}
+              {...describedBy("description")}
+              className={`w-full resize-none rounded-md border bg-transparent px-4 py-3 text-sm text-black placeholder-black/40 outline-none dark:text-white dark:placeholder-white/50 ${borderClass(!!shownError("description"))}`}
+            />
           </Field>
         </div>
 
         <div className="grid gap-6 sm:grid-cols-2">
-          <Field label="Date">
-            <IconField icon={<CalendarDays size={17} />}>
-              <input
-                type="date"
-                value={date}
-                onChange={(event) => setDate(event.target.value)}
-                className="w-full bg-transparent text-sm text-black outline-none [color-scheme:light] dark:text-white dark:[color-scheme:dark]"
-              />
-            </IconField>
+          <Field label="Date" htmlFor={fieldId("date")}>
+            <DateInput
+              id={fieldId("date")}
+              value={date}
+              onChange={edit("date", setDate)}
+              min={today}
+              max={latestDate}
+              error={shownError("date")}
+            />
           </Field>
-          <Field label="Time">
-            <IconField icon={<Clock3 size={17} />}>
-              <input
-                type="time"
-                value={time}
-                onChange={(event) => setTime(event.target.value)}
-                className="w-full bg-transparent text-sm text-black outline-none [color-scheme:light] dark:text-white dark:[color-scheme:dark]"
-              />
-            </IconField>
+          <Field label="Time" htmlFor={fieldId("time")}>
+            <TimeInput id={fieldId("time")} value={time} onChange={edit("time", setTime)} error={shownError("time")} />
           </Field>
         </div>
 
         <div className="grid gap-6 sm:grid-cols-2">
-          <Field label="Venue Name / Private Location">
-            <IconField icon={<MapPin size={17} />}>
+          <Field label="Venue Name / Private Location" htmlFor={fieldId("venue")} error={shownError("venue")}>
+            <IconField icon={<MapPin size={17} />} invalid={!!shownError("venue")}>
               <input
+                id={fieldId("venue")}
                 value={venue}
-                onChange={(event) => setVenue(event.target.value)}
+                maxLength={PLAN_LIMITS.VENUE_MAX}
+                onChange={(event) => edit("venue", setVenue)(event.target.value)}
+                onBlur={touch("venue")}
                 placeholder="Casa Bella Madrid"
+                {...describedBy("venue")}
                 className="w-full bg-transparent text-sm text-black placeholder-black/40 outline-none dark:text-white dark:placeholder-white/50"
               />
             </IconField>
           </Field>
-          <Field label="Public Area (City)">
-            <IconField icon={<MapPin size={17} />}>
+          <Field label="Public Area (City)" htmlFor={fieldId("city")} error={shownError("city")}>
+            <IconField icon={<MapPin size={17} />} invalid={!!shownError("city")}>
               <input
+                id={fieldId("city")}
                 value={publicArea}
-                onChange={(event) => setPublicArea(event.target.value)}
+                maxLength={PLAN_LIMITS.CITY_MAX}
+                autoComplete="address-level2"
+                // Letters, spaces, - . ' only; no leading or double spaces.
+                onChange={(event) =>
+                  edit("city", setPublicArea)(
+                    event.target.value.replace(/[^\p{L}\p{M} .'-]/gu, "").replace(/^\s+/, "").replace(/\s{2,}/g, " "),
+                  )
+                }
+                onBlur={touch("city")}
                 placeholder="Madrid"
+                {...describedBy("city")}
                 className="w-full bg-transparent text-sm text-black placeholder-black/40 outline-none dark:text-white dark:placeholder-white/50"
               />
             </IconField>
           </Field>
         </div>
 
-        <Field label="Your Age">
-          <div className="relative">
-            <UserRound
-              className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-black/40 dark:text-white/50"
-              size={17}
-            />
-            <select
+        <Field label="Your Age" htmlFor={fieldId("age")} error={shownError("age")}>
+          <IconField icon={<UserRound size={17} />} invalid={!!shownError("age")}>
+            <input
+              id={fieldId("age")}
+              type="text"
+              inputMode="numeric"
+              autoComplete="off"
+              maxLength={3}
               value={age}
-              onChange={(event) => setAge(event.target.value)}
-              className="h-12 w-full appearance-none rounded-md border border-black/30 bg-transparent pl-11 pr-10 text-sm text-black outline-none focus:border-[#ff6670] dark:border-white/50 dark:text-white"
-            >
-              <option value="" disabled hidden className="bg-white dark:bg-[#111]">
-                Your Age
-              </option>
-              {Array.from({ length: 63 }, (_, index) => index + 18).map((value) => (
-                <option key={value} value={value} className="bg-white dark:bg-[#111]">
-                  {value}
-                </option>
-              ))}
-            </select>
-            <ChevronDown
-              className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 text-black/40 dark:text-white/50"
-              size={15}
+              onChange={(event) =>
+                edit("age", setAge)(event.target.value.replace(/\D/g, "").replace(/^0+/, "").slice(0, 3))
+              }
+              onBlur={touch("age")}
+              placeholder="Your Age"
+              {...describedBy("age")}
+              className="w-full bg-transparent text-sm text-black placeholder-black/40 outline-none dark:text-white dark:placeholder-white/50"
             />
-          </div>
+          </IconField>
         </Field>
 
         <Field label="Payment Split">
@@ -263,6 +401,7 @@ export default function CreateMyPlanPage() {
               <button
                 key={value}
                 type="button"
+                aria-pressed={paymentSplit === value}
                 onClick={() => setPaymentSplit(value)}
                 className={`h-12 rounded-md border text-sm font-medium transition-colors ${
                   paymentSplit === value
@@ -276,7 +415,15 @@ export default function CreateMyPlanPage() {
           </div>
         </Field>
 
-        <Field label={`Plan Photos (up to ${MAX_PHOTOS})`}>
+        <Field
+          label={`Plan Photos (${PLAN_LIMITS.PHOTOS_MIN}–${PLAN_LIMITS.PHOTOS_MAX})`}
+          htmlFor={fieldId("photos")}
+          error={photoError}
+          counter={`${photos.length} / ${PLAN_LIMITS.PHOTOS_MAX}`}
+        >
+          <p className="-mt-1 mb-3 text-xs text-black/50 dark:text-white/50">
+            The first photo is the cover people see while swiping. JPG, PNG or WebP, up to 5MB each.
+          </p>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
             {photos.map((photo, index) => (
               <div
@@ -285,33 +432,68 @@ export default function CreateMyPlanPage() {
               >
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img src={photo.url} alt={`Plan photo ${index + 1}`} className="h-full w-full object-cover" />
+                {index === 0 && (
+                  <span className="absolute bottom-1.5 left-1.5 rounded bg-black/70 px-1.5 py-0.5 text-[10px] font-semibold text-white">
+                    Cover
+                  </span>
+                )}
                 <button
                   type="button"
-                  aria-label="Remove photo"
+                  aria-label={`Remove photo ${index + 1}`}
                   onClick={() => removePhoto(index)}
-                  className="absolute right-1.5 top-1.5 flex size-6 items-center justify-center rounded-full bg-black/70 text-white opacity-0 transition-opacity group-hover:opacity-100"
+                  className="absolute right-1.5 top-1.5 flex size-7 items-center justify-center rounded-full bg-black/70 text-white transition-opacity focus-visible:opacity-100 sm:opacity-0 sm:group-hover:opacity-100"
                 >
-                  <X size={13} />
+                  <X size={14} />
                 </button>
               </div>
             ))}
-            {uploading > 0 && (
-              <div className="flex aspect-square items-center justify-center rounded-lg border border-dashed border-black/25 text-black/50 dark:border-white/40 dark:text-white/60">
+            {Array.from({ length: uploading }, (_, index) => (
+              <div
+                key={`uploading-${index}`}
+                className="flex aspect-square items-center justify-center rounded-lg border border-dashed border-black/25 text-black/50 dark:border-white/40 dark:text-white/60"
+              >
                 <Loader2 size={20} className="animate-spin" />
               </div>
-            )}
-            {photos.length + uploading < MAX_PHOTOS && (
-              <button
-                type="button"
-                onClick={() => fileInputRef.current?.click()}
-                className="flex aspect-square flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-black/25 text-black/50 hover:border-black/50 hover:text-black dark:border-white/40 dark:text-white/60 dark:hover:border-white/70 dark:hover:text-white"
+            ))}
+            {slotsLeft > 0 && (
+              <div
+                onDragOver={(event) => {
+                  event.preventDefault();
+                  setIsDragging(true);
+                }}
+                onDragLeave={() => setIsDragging(false)}
+                onDrop={handleDrop}
+                className="aspect-square"
               >
-                <Upload size={20} />
-                <span className="text-xs">Upload a photo</span>
-              </button>
+                <button
+                  id={fieldId("photos")}
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  {...describedBy("photos")}
+                  style={photoError && !isDragging ? { borderColor: ERROR_COLOR } : undefined}
+                  className={`flex h-full w-full flex-col items-center justify-center gap-2 rounded-lg border border-dashed px-2 text-center transition-colors ${
+                    isDragging
+                      ? "border-[#ff5870] bg-[#ff5870]/10 text-[#ff5870]"
+                      : "border-black/25 text-black/50 hover:border-black/50 hover:text-black dark:border-white/40 dark:text-white/60 dark:hover:border-white/70 dark:hover:text-white"
+                  }`}
+                >
+                  <ImagePlus size={20} />
+                  <span className="text-xs">
+                    {photos.length === 0 ? "Add photos" : "Add more"}
+                    <span className="block text-[10px] opacity-70">or drop them here</span>
+                  </span>
+                </button>
+              </div>
             )}
           </div>
-          <input ref={fileInputRef} type="file" accept="image/*" onChange={handlePhotoSelect} className="hidden" />
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="image/jpeg,image/png,image/webp"
+            multiple
+            onChange={handlePhotoSelect}
+            className="hidden"
+          />
         </Field>
 
         <button
@@ -319,8 +501,8 @@ export default function CreateMyPlanPage() {
           disabled={uploading > 0}
           className="disabled:opacity-60 flex h-12 w-full items-center justify-center gap-2 rounded-md bg-gradient-to-r from-[#ff5870] to-[#ff7651] text-sm font-semibold text-white hover:opacity-90"
         >
-          <Send size={16} />
-          Publish Plan
+          {uploading > 0 ? <Loader2 size={16} className="animate-spin" /> : <Send size={16} />}
+          {uploading > 0 ? "Uploading photos..." : "Publish Plan"}
         </button>
       </form>
 
@@ -463,18 +645,51 @@ function ReviewModal({
   );
 }
 
-function Field({ label, children }: { label: string; children: ReactNode }) {
+function Field({
+  label,
+  htmlFor,
+  error,
+  counter,
+  children,
+}: {
+  label: string;
+  htmlFor?: string;
+  error?: string;
+  counter?: string;
+  children: ReactNode;
+}) {
   return (
     <div>
-      <label className="mb-2 block text-sm font-medium text-black dark:text-white">{label}</label>
+      <div className="mb-2 flex items-baseline justify-between gap-3">
+        <label htmlFor={htmlFor} className="block text-sm font-medium text-black dark:text-white">
+          {label}
+        </label>
+        {counter && <span className="text-[11px] text-black/40 dark:text-white/40">{counter}</span>}
+      </div>
       {children}
+      {error && htmlFor && (
+        <p id={`${htmlFor}-error`} role="alert" className="animate-fade-up mt-1.5 text-xs" style={{ color: ERROR_COLOR }}>
+          {error}
+        </p>
+      )}
     </div>
   );
 }
 
-function IconField({ icon, children }: { icon: ReactNode; children: ReactNode }) {
+/** Tailwind border for a plain input; red when invalid. */
+function borderClass(invalid: boolean) {
+  return invalid
+    ? "border-[#e0435a] focus:border-[#e0435a]"
+    : "border-black/30 focus:border-[#ff6670] dark:border-white/50";
+}
+
+function IconField({ icon, invalid, children }: { icon: ReactNode; invalid?: boolean; children: ReactNode }) {
   return (
-    <div className="flex h-12 items-center gap-3 rounded-md border border-black/30 px-4 focus-within:border-[#ff6670] dark:border-white/50">
+    <div
+      className={`flex h-12 items-center gap-3 rounded-md border px-4 ${
+        invalid ? "border-[#e0435a]" : "border-black/30 focus-within:border-[#ff6670] dark:border-white/50"
+      }`}
+    >
       <span className="text-black/40 dark:text-white/50">{icon}</span>
       {children}
     </div>
