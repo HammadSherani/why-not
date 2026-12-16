@@ -4,6 +4,8 @@ import { Icon as IconifyIcon } from "@iconify/react";
 import ActivitiesCarousel from "@/components/home/ActivitiesCarousel";
 import FeaturedPlansCarousel from "@/components/home/FeaturedPlansCarousel";
 import Footer from "@/components/layout/Footer";
+import LandingAccountActions from "@/components/layout/LandingAccountActions";
+import { getCurrentUser } from "@/server/auth/session";
 import {
   ArrowUpRight,
   CalendarHeart,
@@ -112,7 +114,12 @@ const highlights = [
   },
 ];
 
-export default function Home() {
+export default async function Home() {
+  // Signed-in visitors get the app header's controls instead of Login / Sign Up.
+  const user = await getCurrentUser();
+  // A signed-in user who hasn't finished setup is sent back to it.
+  const appHref = user ? (user.profileCompleted ? "/discover" : "/auth/profile-setup") : "/auth/sign-up";
+
   return (
     <>
       <div className="relative isolate flex min-h-screen flex-col overflow-hidden bg-[#0b0620] text-white">
@@ -143,20 +150,24 @@ export default function Home() {
                 ))}
               </nav>
 
-              <div className="flex items-center gap-2.5">
-                <Link
-                  href="/auth/login"
-                  className="rounded-full border border-white/40 px-4 py-2 text-xs font-medium text-white hover:bg-white/10"
-                >
-                  Login
-                </Link>
-                <Link
-                  href="/auth/sign-up"
-                  className="rounded-full bg-gradient-to-r from-[#ff5870] to-[#ff7651] px-4 py-2 text-xs font-semibold text-white"
-                >
-                  Sign Up
-                </Link>
-              </div>
+              {user ? (
+                <LandingAccountActions />
+              ) : (
+                <div className="flex items-center gap-2.5">
+                  <Link
+                    href="/auth/login"
+                    className="rounded-full border border-white/40 px-4 py-2 text-xs font-medium text-white hover:bg-white/10"
+                  >
+                    Login
+                  </Link>
+                  <Link
+                    href="/auth/sign-up"
+                    className="rounded-full bg-gradient-to-r from-[#ff5870] to-[#ff7651] px-4 py-2 text-xs font-semibold text-white"
+                  >
+                    Sign Up
+                  </Link>
+                </div>
+              )}
             </header>
 
             <main className="flex flex-1 flex-col justify-center px-5  mt-8 sm:px-8 lg:px-12 xl:px-20">
@@ -178,10 +189,10 @@ export default function Home() {
 
               <div className="mt-6 flex flex-wrap items-center gap-3">
                 <Link
-                  href="/auth/sign-up"
+                  href={user?.profileCompleted ? "/plan/create-my-plan" : appHref}
                   className="inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-[#ff5870] to-[#ff7651] px-5 py-2.5 text-xs font-semibold text-white"
                 >
-                  Join for Free
+                  {user ? (user.profileCompleted ? "Create a plan" : "Finish your profile") : "Join for Free"}
                   <ArrowUpRight size={14} />
                 </Link>
                 <Link
