@@ -16,6 +16,7 @@ import {
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent } from "react";
 import toast from "react-hot-toast";
+import { DateInput, toIsoDate } from "@/components/ui/DateTimeInputs";
 import { categories } from "@/lib/categories";
 import { useDebounce } from "@/hooks/use-debounce";
 import { apiDelete, apiGet, apiPost, errorMessage } from "@/lib/api-client";
@@ -107,6 +108,16 @@ export default function DiscoverPage() {
   const [dateRange, setDateRange] = useState<DateRange | null>(defaultFilters.dateRange);
   const [customDate, setCustomDate] = useState(defaultFilters.customDate);
   const [paymentType, setPaymentType] = useState<PaymentSplit | null>(defaultFilters.payment);
+  const [filterTried, setFilterTried] = useState(false);
+  const draftFilterCount =
+    filterActivities.length + (timeRange !== defaultFilters.timeRange ? 1 : 0) + (dateRange ? 1 : 0) + (paymentType ? 1 : 0);
+
+  useEffect(() => {
+    if (!isFilterOpen) return;
+    const onKey = (event: KeyboardEvent) => event.key === "Escape" && setIsFilterOpen(false);
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [isFilterOpen]);
 
   // Jab tak transition chal rahi hai, dono (outgoing + incoming) cards ek saath render hote hain
   const [transition, setTransition] = useState<Transition | null>(null);
@@ -241,6 +252,7 @@ export default function DiscoverPage() {
     setCustomDate(applied.customDate);
     setPaymentType(applied.payment);
     setFilterActivities(selectedCategories);
+    setFilterTried(false);
     setIsFilterOpen(true);
   }
 
@@ -525,130 +537,107 @@ export default function DiscoverPage() {
           onMouseDown={(event) => {
             if (event.target === event.currentTarget) setIsFilterOpen(false);
           }}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
+          className="fixed inset-0 z-50 flex items-end justify-center bg-black/75 backdrop-blur-sm sm:items-center sm:p-4"
         >
           <section
             role="dialog"
             aria-modal="true"
             aria-labelledby="filter-title"
             onMouseDown={(event) => event.stopPropagation()}
-            className="max-h-[calc(100vh-2rem)] w-full max-w-[570px] overflow-y-auto rounded-xl border border-[#ff5870]/80 bg-white p-5 text-black shadow-2xl dark:bg-[#070707] dark:text-white sm:p-6"
+            className="animate-fade-up flex max-h-[92vh] w-full max-w-[560px] flex-col overflow-hidden rounded-t-2xl border border-black/10 bg-white text-black shadow-2xl dark:border-white/15 dark:bg-[#0b0b0b] dark:text-white sm:max-h-[calc(100vh-2rem)] sm:rounded-2xl"
           >
-            <div className="flex items-start justify-between border-b border-black/10 pb-4 dark:border-white/25">
+            {/* Header stays put; only the options scroll. */}
+            <div className="flex items-start justify-between gap-4 border-b border-black/10 px-5 py-4 dark:border-white/10 sm:px-6">
               <div>
-                <h2 id="filter-title" className="text-2xl font-semibold">Find the perfect plan</h2>
-                <p className="mt-1 text-sm text-black/60 dark:text-white/60">Filter and join dates that match your vibe</p>
+                <h2 id="filter-title" className="text-xl font-semibold">Find the perfect plan</h2>
+                <p className="mt-0.5 text-sm text-black/55 dark:text-white/55">Filter plans that match your vibe</p>
               </div>
               <button
                 type="button"
-                aria-label="Close filter modal"
+                aria-label="Close filters"
                 onClick={() => setIsFilterOpen(false)}
-                className="text-2xl leading-none text-black/70 hover:text-black dark:text-white/80 dark:hover:text-white"
+                className="flex size-8 shrink-0 items-center justify-center rounded-full text-black/60 hover:bg-black/5 hover:text-black dark:text-white/70 dark:hover:bg-white/10 dark:hover:text-white"
               >
-                ×
+                <X size={18} />
               </button>
             </div>
 
-            <FilterSection title="Time Range">
-              <div className="relative">
-                <Clock3 className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-black/60 dark:text-white/70" size={18} />
-                <select
-                  value={timeRange}
-                  onChange={(event) => setTimeRange(event.target.value)}
-                  className="h-12 w-full appearance-none rounded-lg border border-black/30 bg-transparent pl-11 pr-10 text-sm text-black outline-none focus:border-[#ff6670] dark:border-white/50 dark:text-white"
-                >
+            <div className="thin-scrollbar flex-1 space-y-6 overflow-y-auto px-5 py-5 sm:px-6">
+              <FilterSection title="Time of day">
+                <div className="flex flex-wrap gap-2">
                   {Object.keys(timeRanges).map((range) => (
-                    <option key={range} className="bg-white dark:bg-[#111]">
+                    <FilterChip key={range} selected={timeRange === range} onClick={() => setTimeRange(range)}>
+                      <Clock3 size={14} />
                       {range}
-                    </option>
+                    </FilterChip>
                   ))}
-                </select>
-                <ChevronDown className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 text-black/60 dark:text-white/70" size={16} />
-              </div>
-            </FilterSection>
+                </div>
+              </FilterSection>
 
-            <FilterSection title="Choose Activity">
-              <div className="flex flex-wrap gap-2">
-                {categories.map(({ label, icon: Icon }) => {
-                  const selected = filterActivities.includes(label);
-                  return (
-                    <button
-                      key={label}
-                      type="button"
-                      onClick={() => {
-                        setFilterActivities((current) =>
-                          selected ? current.filter((item) => item !== label) : [...current, label],
-                        );
-                      }}
-                      className={`flex items-center gap-1.5 rounded-md border px-3 py-2 text-sm transition-colors ${
-                        selected
-                          ? "border-[#ff5870] bg-[#ff5870] text-white"
-                          : "border-black/30 bg-transparent text-black/70 hover:border-black dark:border-white/50 dark:text-white/75 dark:hover:border-white"
-                      }`}
-                    >
-                      <Icon size={15} />
-                      {label}
-                    </button>
-                  );
-                })}
-              </div>
-            </FilterSection>
-
-            <FilterSection title="Date Range">
-              <div className="flex flex-wrap gap-2">
-                {dateRanges.map((date) => (
-                  <button
-                    key={date}
-                    type="button"
-                    onClick={() => setDateRange((current) => (current === date ? null : date))}
-                    className={`flex items-center gap-1.5 rounded-md border px-3 py-2 text-sm transition-colors ${
-                      dateRange === date
-                        ? "border-[#ff5870] bg-[#ff5870] text-white"
-                        : "border-black/30 text-black/70 hover:border-black dark:border-white/50 dark:text-white/75 dark:hover:border-white"
-                    }`}
-                  >
-                    <CalendarDays size={14} />
-                    {date}
-                  </button>
-                ))}
-              </div>
-              {dateRange === "Custom Date" && (
-                <input
-                  type="date"
-                  value={customDate}
-                  onChange={(event) => setCustomDate(event.target.value)}
-                  aria-label="Custom date"
-                  className="mt-3 h-11 w-full rounded-lg border border-black/30 bg-transparent px-3 text-sm outline-none focus:border-[#ff6670] [color-scheme:light] dark:border-white/50 dark:[color-scheme:dark]"
-                />
-              )}
-            </FilterSection>
-
-            <FilterSection title="Payment Type">
-              <div className="grid grid-cols-2 gap-3 text-sm text-black/70 dark:text-white/70 sm:grid-cols-4">
-                {paymentOptions.map(({ value, label }) => {
-                  const selected = paymentType === value;
-                  return (
-                    <button
-                      key={value}
-                      type="button"
-                      onClick={() => setPaymentType(selected ? null : value)}
-                      className="flex items-center gap-2 text-left hover:text-black dark:hover:text-white"
-                    >
-                      <span
-                        className={`flex size-4 items-center justify-center rounded-sm border ${
-                          selected ? "border-[#56b957] bg-[#56b957] text-black" : "border-black/30 dark:border-white/40"
-                        }`}
+              <FilterSection title="Activity" hint={filterActivities.length ? `${filterActivities.length} selected` : "Any"}>
+                <div className="flex flex-wrap gap-2">
+                  {categories.map(({ label, icon: Icon }) => {
+                    const selected = filterActivities.includes(label);
+                    return (
+                      <FilterChip
+                        key={label}
+                        selected={selected}
+                        onClick={() =>
+                          setFilterActivities((current) =>
+                            selected ? current.filter((item) => item !== label) : [...current, label],
+                          )
+                        }
                       >
-                        {selected && <Check size={12} strokeWidth={3} />}
-                      </span>
-                      {label}
-                    </button>
-                  );
-                })}
-              </div>
-            </FilterSection>
+                        <Icon size={14} />
+                        {label}
+                      </FilterChip>
+                    );
+                  })}
+                </div>
+              </FilterSection>
 
-            <div className="mt-6 grid gap-3 sm:grid-cols-2">
+              <FilterSection title="Date">
+                <div className="flex flex-wrap gap-2">
+                  <FilterChip selected={dateRange === null} onClick={() => setDateRange(null)}>
+                    <CalendarDays size={14} />
+                    Any date
+                  </FilterChip>
+                  {dateRanges.map((date) => (
+                    <FilterChip key={date} selected={dateRange === date} onClick={() => setDateRange(date)}>
+                      <CalendarDays size={14} />
+                      {date === "Custom Date" ? "Pick a date" : date}
+                    </FilterChip>
+                  ))}
+                </div>
+                {dateRange === "Custom Date" && (
+                  <div className="mt-3">
+                    <DateInput
+                      id="filter-date"
+                      value={customDate}
+                      onChange={setCustomDate}
+                      min={toIsoDate(new Date())}
+                      error={filterTried && !customDate ? "Pick a date, or choose another option" : undefined}
+                    />
+                  </div>
+                )}
+              </FilterSection>
+
+              <FilterSection title="Payment">
+                <div className="flex flex-wrap gap-2">
+                  <FilterChip selected={paymentType === null} onClick={() => setPaymentType(null)}>
+                    Any
+                  </FilterChip>
+                  {paymentOptions.map(({ value, label }) => (
+                    <FilterChip key={value} selected={paymentType === value} onClick={() => setPaymentType(value)}>
+                      {label}
+                    </FilterChip>
+                  ))}
+                </div>
+              </FilterSection>
+            </div>
+
+            {/* Buttons stay visible however far the options are scrolled. */}
+            <div className="flex gap-3 border-t border-black/10 px-5 py-4 dark:border-white/10 sm:px-6">
               <button
                 type="button"
                 onClick={() => {
@@ -657,25 +646,31 @@ export default function DiscoverPage() {
                   setDateRange(defaultFilters.dateRange);
                   setCustomDate(defaultFilters.customDate);
                   setPaymentType(defaultFilters.payment);
+                  setFilterTried(false);
                 }}
-                className="h-12 rounded-lg border border-black/30 text-sm font-semibold text-black hover:bg-black/5 dark:border-white/60 dark:text-white dark:hover:bg-white/10"
+                disabled={draftFilterCount === 0}
+                className="h-12 rounded-lg border border-black/20 px-5 text-sm font-semibold hover:bg-black/5 disabled:cursor-not-allowed disabled:opacity-40 dark:border-white/25 dark:hover:bg-white/10"
               >
                 Reset all
               </button>
               <button
                 type="button"
                 onClick={() => {
+                  if (dateRange === "Custom Date" && !customDate) {
+                    setFilterTried(true);
+                    return;
+                  }
                   setSelectedCategories(filterActivities);
-                  const next = { timeRange, dateRange, customDate, payment: paymentType };
+                  const next = { timeRange, dateRange, customDate: dateRange === "Custom Date" ? customDate : "", payment: paymentType };
                   const isDefault = (Object.keys(defaultFilters) as (keyof AppliedFilters)[]).every(
                     (key) => next[key] === defaultFilters[key],
                   );
                   setApplied(isDefault ? defaultFilters : next);
                   setIsFilterOpen(false);
                 }}
-                className="h-12 rounded-lg bg-gradient-to-r from-[#ff5870] to-[#ff7651] text-sm font-semibold text-white hover:opacity-90"
+                className="h-12 flex-1 rounded-lg bg-gradient-to-r from-[#ff5870] to-[#ff7651] text-sm font-semibold text-white hover:opacity-90"
               >
-                Apply Filters
+                {draftFilterCount > 0 ? `Show plans (${draftFilterCount} filter${draftFilterCount === 1 ? "" : "s"})` : "Show all plans"}
               </button>
             </div>
           </section>
@@ -689,12 +684,33 @@ export default function DiscoverPage() {
   );
 }
 
-function FilterSection({ title, children }: { title: string; children: React.ReactNode }) {
+function FilterSection({ title, hint, children }: { title: string; hint?: string; children: React.ReactNode }) {
   return (
-    <section className="mt-4">
-      <h3 className="mb-2 text-base font-medium text-black dark:text-white">{title}</h3>
+    <section>
+      <div className="mb-2.5 flex items-baseline justify-between gap-3">
+        <h3 className="text-sm font-semibold text-black dark:text-white">{title}</h3>
+        {hint && <span className="text-xs text-black/45 dark:text-white/45">{hint}</span>}
+      </div>
       {children}
     </section>
+  );
+}
+
+/** One pill for every filter option, so all sections look and behave the same. */
+function FilterChip({ selected, onClick, children }: { selected: boolean; onClick: () => void; children: React.ReactNode }) {
+  return (
+    <button
+      type="button"
+      aria-pressed={selected}
+      onClick={onClick}
+      className={`flex items-center gap-1.5 rounded-full border px-3.5 py-2 text-sm transition-colors ${
+        selected
+          ? "border-[#ff5870] bg-[#ff5870] text-white"
+          : "border-black/15 text-black/75 hover:border-black/40 dark:border-white/20 dark:text-white/80 dark:hover:border-white/50"
+      }`}
+    >
+      {children}
+    </button>
   );
 }
 

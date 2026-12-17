@@ -1,8 +1,10 @@
 "use client";
 
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useRef, useState, type ChangeEvent, type DragEvent } from "react";
 import toast from "react-hot-toast";
-import { Loader2, Plus, Send, X } from "lucide-react";
+import { ArrowLeft, Loader2, Plus, Send, X } from "lucide-react";
 import { INTEREST_OPTIONS } from "@/lib/interests";
 import { useMe } from "@/hooks/use-me";
 import { apiPatch, errorMessage, uploadImage } from "@/lib/api-client";
@@ -43,7 +45,19 @@ function EditProfileForm({ me, onSaved }: { me: Me; onSaved: (me: Me) => void })
   const [uploading, setUploading] = useState(0);
   const [isSaving, setIsSaving] = useState(false);
   const [submitted, setSubmitted] = useState(false);
+  const router = useRouter();
   const errors = validate(bio, photos, interests);
+
+  // What was loaded, so Save can tell whether anything actually changed.
+  const [initial] = useState(() => ({
+    bio: (me.bio ?? "").trim(),
+    photos: (me.avatar ? [me.avatar, ...me.photos] : me.photos).map((photo) => photo.publicId).join(","),
+    interests: [...interests].sort().join(","),
+  }));
+  const isDirty =
+    bio.trim() !== initial.bio ||
+    photos.map((photo) => photo.publicId).join(",") !== initial.photos ||
+    [...interests].sort().join(",") !== initial.interests;
   // Bio is checked while typing; photos and interests once a save was tried (or the user emptied them).
   const shown: Errors = {
     bio: errors.bio,
@@ -111,7 +125,7 @@ function EditProfileForm({ me, onSaved }: { me: Me; onSaved: (me: Me) => void })
   }
 
   async function handleSave() {
-    if (uploading > 0) return;
+    if (uploading > 0 || !isDirty) return;
     setSubmitted(true);
     const problem = errors.bio ?? errors.photos ?? errors.interests;
     if (problem) {
@@ -133,11 +147,18 @@ function EditProfileForm({ me, onSaved }: { me: Me; onSaved: (me: Me) => void })
     }
     onSaved({ ...me, ...result.data });
     toast.success("Profile updated!");
+    router.push("/profile");
   }
 
   return (
     <div className="w-full px-6 pb-12 sm:px-10 lg:px-16 xl:px-24">
-      <h1 className="text-3xl font-semibold">Edit Profile</h1>
+      <Link
+        href="/profile"
+        className="inline-flex items-center gap-1.5 text-sm text-black/60 hover:text-black dark:text-white/60 dark:hover:text-white"
+      >
+        <ArrowLeft size={15} /> Back to Profile
+      </Link>
+      <h1 className="mt-3 text-3xl font-semibold">Edit Profile</h1>
       <p className="mt-2 text-sm text-black/60 dark:text-white/60">
         Update your personal information and showcase your best self.
       </p>
@@ -245,15 +266,24 @@ function EditProfileForm({ me, onSaved }: { me: Me; onSaved: (me: Me) => void })
         <FieldError id="interests-error" message={shown.interests} />
       </section>
 
-      <button
-        type="button"
-        onClick={handleSave}
-        disabled={isSaving || uploading > 0}
-        className="disabled:opacity-60 mt-8 flex h-12 w-full items-center justify-center gap-2 rounded-md bg-gradient-to-r from-[#ff5870] to-[#ff7651] text-sm font-semibold text-white hover:opacity-90"
-      >
-        {isSaving ? <Loader2 size={16} className="animate-spin" /> : <Send size={16} />}
-        {uploading > 0 ? "Uploading photos..." : isSaving ? "Saving..." : "Save Changes"}
-      </button>
+      <div className="mt-8 flex flex-col-reverse gap-3 sm:flex-row">
+        <Link
+          href="/profile"
+          className="flex h-12 items-center justify-center rounded-md border border-black/20 px-6 text-sm font-semibold hover:bg-black/5 dark:border-white/25 dark:hover:bg-white/10 sm:w-40"
+        >
+          Cancel
+        </Link>
+        <button
+          type="button"
+          onClick={handleSave}
+          disabled={isSaving || uploading > 0 || !isDirty}
+          title={!isDirty ? "Nothing to save yet" : undefined}
+          className="flex h-12 flex-1 items-center justify-center gap-2 rounded-md bg-gradient-to-r from-[#ff5870] to-[#ff7651] text-sm font-semibold text-white hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          {isSaving || uploading > 0 ? <Loader2 size={16} className="animate-spin" /> : <Send size={16} />}
+          {uploading > 0 ? "Uploading photos..." : isSaving ? "Saving..." : isDirty ? "Save Changes" : "No changes to save"}
+        </button>
+      </div>
     </div>
   );
 }

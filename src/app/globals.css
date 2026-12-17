@@ -207,3 +207,19 @@ select.profile-input {
     animation: none;
   }
 }
+
+/* Slim, quiet scrollbar for scrolling areas inside dialogs. */
+.thin-scrollbar {
+  scrollbar-width: thin;
+  scrollbar-color: rgb(127 127 127 / 0.35) transparent;
+}
+.thin-scrollbar::-webkit-scrollbar {
+  width: 6px;
+}
+.thin-scrollbar::-webkit-scrollbar-thumb {
+  border-radius: 9999px;
+  background: rgb(127 127 127 / 0.35);
+}
+.thin-scrollbar::-webkit-scrollbar-track {
+  background: transparent;
+}
