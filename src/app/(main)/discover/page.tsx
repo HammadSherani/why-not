@@ -186,20 +186,6 @@ export default function DiscoverPage() {
 
   const restingPlan = plans?.[planIndex];
 
-  // Empty feed: check whether skipped plans could be shown again.
-  const [skippedCount, setSkippedCount] = useState(0);
-  const deckEmpty = plans !== null && !restingPlan && !isExhausted && !transition;
-  useEffect(() => {
-    if (!deckEmpty) return;
-    let cancelled = false;
-    void apiGet<{ count: number }>("/api/discover/skips").then((result) => {
-      if (!cancelled && result.success) setSkippedCount(result.data.count);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [deckEmpty, plans]);
-
   function startTransition(message: string, direction: Direction) {
     if (isAnimating || !restingPlan) return;
     const plan = restingPlan;
@@ -247,16 +233,6 @@ export default function DiscoverPage() {
       ),
       { duration: 5000 },
     );
-  }
-
-  async function restoreSkipped() {
-    const result = await apiDelete<{ restored: number }>("/api/discover/skips");
-    if (!result.success) {
-      toast.error(errorMessage(result));
-      return;
-    }
-    setSkippedCount(0);
-    void loadPlans();
   }
 
   function openFilters() {
@@ -515,8 +491,6 @@ export default function DiscoverPage() {
                 isLoading={plans === null || isExhausted}
                 hasFilters={selectedCategories.length > 0 || !!debouncedSearch || applied !== defaultFilters}
                 onReset={resetAllFilters}
-                skippedCount={skippedCount}
-                onRestoreSkipped={restoreSkipped}
               />
             )}
 
@@ -820,14 +794,10 @@ function EmptyDeck({
   isLoading,
   hasFilters,
   onReset,
-  skippedCount,
-  onRestoreSkipped,
 }: {
   isLoading: boolean;
   hasFilters: boolean;
   onReset: () => void;
-  skippedCount: number;
-  onRestoreSkipped: () => void;
 }) {
   return (
     <div className="absolute left-1/2 top-1/2 flex h-[410px] w-64 -translate-x-1/2 -translate-y-1/2 flex-col items-center justify-center gap-3 rounded-2xl border border-dashed border-black/20 p-6 text-center dark:border-white/25 sm:h-[430px] sm:w-72">
@@ -854,15 +824,6 @@ function EmptyDeck({
             >
               Create a plan
             </Link>
-          )}
-          {skippedCount > 0 && (
-            <button
-              type="button"
-              onClick={onRestoreSkipped}
-              className="text-xs font-medium text-black/60 underline underline-offset-4 hover:text-black dark:text-white/60 dark:hover:text-white"
-            >
-              Show {skippedCount} skipped plan{skippedCount === 1 ? "" : "s"} again
-            </button>
           )}
           <p className="mt-1 text-[11px] leading-4 text-black/40 dark:text-white/40">
             Your own plans and plans you&apos;ve asked to join don&apos;t appear here.{" "}

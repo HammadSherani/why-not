@@ -161,52 +161,65 @@ export const planService = {
     return { role: "viewer" as const, plan: publicPlan, myRequestStatus: myRequest?.status ?? null };
   },
 
-  /** Swipe feed: upcoming active plans by others, minus ones already skipped/requested and blocked users. */
+  /**
+   * Swipe feed: upcoming active plans by others, minus blocked users and plans already requested.
+   * Skipped plans are left out while there is anything new; once everything has been swiped,
+   * the skipped ones come round again, so the feed loops instead of running dry.
+   */
   async discover(viewerId: string, query: DiscoverQuery) {
     const [blocked, skipped, requested] = await Promise.all([
       blockedUserIds(viewerId),
       prisma.planSkip.findMany({ where: { userId: viewerId }, select: { planId: true } }),
       prisma.planRequest.findMany({ where: { requesterId: viewerId }, select: { planId: true } }),
     ]);
-    const seen = [...skipped, ...requested].map((row) => row.planId);
+    const requestedIds = requested.map((row) => row.planId);
+    const skippedIds = skipped.map((row) => row.planId);
 
     const now = new Date();
     const from = query.from && query.from > now ? query.from : now;
-    const where: Prisma.PlanWhereInput = {
-      status: "ACTIVE",
-      organizerId: { notIn: [viewerId, ...blocked] },
-      ...(seen.length > 0 && { id: { notIn: seen } }),
-      startsAt: { gte: from, ...(query.to && { lte: query.to }) },
-      ...(query.categories.length > 0 && { category: { in: query.categories } }),
-      ...(query.payment && { paymentSplit: query.payment }),
-      ...(query.q && {
-        OR: [
-          { title: { contains: query.q, mode: "insensitive" as const } },
-          { description: { contains: query.q, mode: "insensitive" as const } },
-          { city: { contains: query.q, mode: "insensitive" as const } },
-        ],
-      }),
+    const hourFilter = query.hourFrom !== undefined && query.hourTo !== undefined;
+
+    const find = async (excludeIds: string[]) => {
+      const where: Prisma.PlanWhereInput = {
+        status: "ACTIVE",
+        organizerId: { notIn: [viewerId, ...blocked] },
+        ...(excludeIds.length > 0 && { id: { notIn: excludeIds } }),
+        startsAt: { gte: from, ...(query.to && { lte: query.to }) },
+        ...(query.categories.length > 0 && { category: { in: query.categories } }),
+        ...(query.payment && { paymentSplit: query.payment }),
+        ...(query.q && {
+          OR: [
+            { title: { contains: query.q, mode: "insensitive" as const } },
+            { description: { contains: query.q, mode: "insensitive" as const } },
+            { city: { contains: query.q, mode: "insensitive" as const } },
+          ],
+        }),
+      };
+
+      const plans = await prisma.plan.findMany({
+        where,
+        select: publicPlanSelect,
+        orderBy: { startsAt: "asc" },
+        // Time-of-day is filtered below in the viewer's timezone, so fetch extra when it's set.
+        take: hourFilter ? 200 : query.limit,
+      });
+
+      if (!hourFilter) return plans;
+      return plans
+        .filter((plan) => {
+          const hour = localHour(plan.startsAt, query.tz);
+          const from = query.hourFrom!;
+          const to = query.hourTo!;
+          // A range like 21 -> 5 ("Night") wraps past midnight.
+          return from <= to ? hour >= from && hour < to : hour >= from || hour < to;
+        })
+        .slice(0, query.limit);
     };
 
-    const hourFilter = query.hourFrom !== undefined && query.hourTo !== undefined;
-    const plans = await prisma.plan.findMany({
-      where,
-      select: publicPlanSelect,
-      orderBy: { startsAt: "asc" },
-      // Time-of-day is filtered below in the viewer's timezone, so fetch extra when it's set.
-      take: hourFilter ? 200 : query.limit,
-    });
-
-    if (!hourFilter) return plans;
-    return plans
-      .filter((plan) => {
-        const hour = localHour(plan.startsAt, query.tz);
-        const from = query.hourFrom!;
-        const to = query.hourTo!;
-        // A range like 21 -> 5 ("Night") wraps past midnight.
-        return from <= to ? hour >= from && hour < to : hour >= from || hour < to;
-      })
-      .slice(0, query.limit);
+    const fresh = await find([...requestedIds, ...skippedIds]);
+    if (fresh.length > 0 || skippedIds.length === 0) return fresh;
+    // Nothing new left: start the next round with the plans skipped before.
+    return find(requestedIds);
   },
 
   /** Right swipe / heart: ask to join. */
@@ -257,19 +270,6 @@ export const planService = {
   async unskip(planId: string, userId: string) {
     if (!isObjectId(planId)) throw notFound();
     await prisma.planSkip.deleteMany({ where: { userId, planId } });
-  },
-
-  /** Skipped plans that could still show up again (active and upcoming). */
-  async skippedCount(userId: string) {
-    return prisma.planSkip.count({
-      where: { userId, plan: { status: "ACTIVE", startsAt: { gt: new Date() } } },
-    });
-  },
-
-  /** "Show skipped plans": every left swipe is forgotten. */
-  async clearSkips(userId: string) {
-    const { count } = await prisma.planSkip.deleteMany({ where: { userId } });
-    return count;
   },
 
   /** Counts a details view by someone other than the organizer. */
