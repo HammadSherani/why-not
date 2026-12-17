@@ -30,7 +30,8 @@ export const MAX_PLAN_PHOTOS = PLAN_LIMITS.PHOTOS_MAX;
 /** Trimmed string checked by one of the shared create-plan rules (src/lib/plan-validation.ts). */
 const ruled = (check: (value: string) => string | undefined) =>
   z
-    .string()
+    // A missing field gets the rule's own "Please add ..." message.
+    .string({ error: () => check("") })
     .trim()
     .superRefine((value, ctx) => {
       const message = check(value);
@@ -38,12 +39,12 @@ const ruled = (check: (value: string) => string | undefined) =>
     });
 
 export const createPlanSchema = z.object({
-  category: z.enum(PLAN_CATEGORIES),
+  category: z.enum(PLAN_CATEGORIES, { error: "Please pick a category" }),
   title: ruled(titleError),
   description: ruled(descriptionError),
   /** ISO date-time; the client converts its local date + time. */
   startsAt: z.coerce
-    .date()
+    .date({ error: "Please pick a date and time" })
     .refine((date) => date.getTime() > Date.now(), "The plan must be in the future")
     // Same limit as the create-plan form: up to a year ahead (+1 day of slack for time zones).
     .refine((date) => date.getTime() < Date.now() + 366 * 24 * 60 * 60 * 1000, "Plans can be at most a year ahead"),
@@ -51,11 +52,11 @@ export const createPlanSchema = z.object({
   venueName: ruled(venueError),
   venueAddress: z.string().trim().max(200).optional(),
   city: ruled(cityError),
-  organizerAge: z.number().superRefine((value, ctx) => {
+  organizerAge: z.number({ error: "Please add your age" }).superRefine((value, ctx) => {
     const message = ageError(value);
     if (message) ctx.addIssue({ code: "custom", message });
   }),
-  paymentSplit: z.enum(PAYMENT_SPLITS),
+  paymentSplit: z.enum(PAYMENT_SPLITS, { error: "Please pick a payment split" }),
   dressCode: z.string().trim().max(60).optional(),
   photos: z.array(photoSchema, { error: "Please add at least one photo" }).superRefine((photos, ctx) => {
     const message = photosError(photos.length);

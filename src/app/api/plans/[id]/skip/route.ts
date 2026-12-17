@@ -18,3 +18,17 @@ export async function POST(_req: Request, { params }: Params) {
     return handlePlanError(error);
   }
 }
+
+/** Undo a skip, e.g. from the "Undo" button after swiping left. */
+export async function DELETE(_req: Request, { params }: Params) {
+  const user = await getCurrentUser();
+  if (!user) return unauthorized();
+  const { id } = await params;
+
+  try {
+    await planService.unskip(id, user.id);
+    return ok({ skipped: false });
+  } catch (error) {
+    return handlePlanError(error);
+  }
+}

@@ -108,7 +108,10 @@ export default function OtpPage() {
     submittingRef.current = true;
     setIsSubmitting(true);
     setError("");
-    const result = await apiPost<{ resetToken?: string; user?: { profileCompleted: boolean } }>("/api/auth/otp/verify", {
+    const result = await apiPost<{
+      resetToken?: string;
+      user?: { profileCompleted: boolean; role: "USER" | "ADMIN" };
+    }>("/api/auth/otp/verify", {
       email: flow.email,
       purpose: flow.purpose,
       code,
@@ -131,8 +134,14 @@ export default function OtpPage() {
 
     clearAuthFlow();
     clearMeCache();
-    const setupDone = result.data.user?.profileCompleted ?? false;
-    router.replace(flow.purpose === "SIGNUP" || !setupDone ? "/auth/profile-setup" : safeNext(flow.next));
+    const user = result.data.user;
+    const destination =
+      user?.role === "ADMIN"
+        ? "/admin"
+        : flow.purpose === "SIGNUP" || !user?.profileCompleted
+          ? "/auth/profile-setup"
+          : safeNext(flow.next);
+    router.replace(destination);
     router.refresh();
   }
 

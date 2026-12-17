@@ -18,7 +18,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, 
 import toast from "react-hot-toast";
 import { categories } from "@/lib/categories";
 import { useDebounce } from "@/hooks/use-debounce";
-import { apiGet, apiPost, errorMessage } from "@/lib/api-client";
+import { apiDelete, apiGet, apiPost, errorMessage } from "@/lib/api-client";
 import {
   categoryLabel,
   categoryValue,
@@ -186,6 +186,20 @@ export default function DiscoverPage() {
 
   const restingPlan = plans?.[planIndex];
 
+  // Empty feed: check whether skipped plans could be shown again.
+  const [skippedCount, setSkippedCount] = useState(0);
+  const deckEmpty = plans !== null && !restingPlan && !isExhausted && !transition;
+  useEffect(() => {
+    if (!deckEmpty) return;
+    let cancelled = false;
+    void apiGet<{ count: number }>("/api/discover/skips").then((result) => {
+      if (!cancelled && result.success) setSkippedCount(result.data.count);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [deckEmpty, plans]);
+
   function startTransition(message: string, direction: Direction) {
     if (isAnimating || !restingPlan) return;
     const plan = restingPlan;
@@ -193,6 +207,7 @@ export default function DiscoverPage() {
     const action = apiPost(`/api/plans/${plan.id}/${direction === "right" ? "request" : "skip"}`, {}).then((result) => {
       if (!result.success) toast.error(errorMessage(result));
       else if (direction === "right") toast.success(`Request sent to ${plan.organizer.firstName}`);
+      else showUndoSkip(plan.id, action);
     });
     pendingActions.current.push(action);
 
@@ -203,6 +218,45 @@ export default function DiscoverPage() {
       toIndex: planIndex + 1,
       stage: "start",
     });
+  }
+
+  /** A skipped plan never comes back on its own, so offer a way back right away. */
+  function showUndoSkip(planId: string, skipRequest: Promise<unknown>) {
+    toast(
+      (t) => (
+        <span className="flex items-center gap-3 text-sm">
+          Plan skipped
+          <button
+            type="button"
+            onClick={async () => {
+              toast.dismiss(t.id);
+              await skipRequest;
+              const result = await apiDelete(`/api/plans/${planId}/skip`);
+              if (!result.success) {
+                toast.error(errorMessage(result));
+                return;
+              }
+              toast.success("Plan is back in your feed");
+              void loadPlans();
+            }}
+            className="rounded-md bg-[#ff5870] px-2.5 py-1 text-xs font-semibold text-white hover:opacity-90"
+          >
+            Undo
+          </button>
+        </span>
+      ),
+      { duration: 5000 },
+    );
+  }
+
+  async function restoreSkipped() {
+    const result = await apiDelete<{ restored: number }>("/api/discover/skips");
+    if (!result.success) {
+      toast.error(errorMessage(result));
+      return;
+    }
+    setSkippedCount(0);
+    void loadPlans();
   }
 
   function openFilters() {
@@ -461,6 +515,8 @@ export default function DiscoverPage() {
                 isLoading={plans === null || isExhausted}
                 hasFilters={selectedCategories.length > 0 || !!debouncedSearch || applied !== defaultFilters}
                 onReset={resetAllFilters}
+                skippedCount={skippedCount}
+                onRestoreSkipped={restoreSkipped}
               />
             )}
 
@@ -760,7 +816,19 @@ function PlanDetailsModal({ plan, onClose }: { plan: PlanSummary; onClose: () =>
   );
 }
 
-function EmptyDeck({ isLoading, hasFilters, onReset }: { isLoading: boolean; hasFilters: boolean; onReset: () => void }) {
+function EmptyDeck({
+  isLoading,
+  hasFilters,
+  onReset,
+  skippedCount,
+  onRestoreSkipped,
+}: {
+  isLoading: boolean;
+  hasFilters: boolean;
+  onReset: () => void;
+  skippedCount: number;
+  onRestoreSkipped: () => void;
+}) {
   return (
     <div className="absolute left-1/2 top-1/2 flex h-[410px] w-64 -translate-x-1/2 -translate-y-1/2 flex-col items-center justify-center gap-3 rounded-2xl border border-dashed border-black/20 p-6 text-center dark:border-white/25 sm:h-[430px] sm:w-72">
       {isLoading ? (
@@ -787,6 +855,21 @@ function EmptyDeck({ isLoading, hasFilters, onReset }: { isLoading: boolean; has
               Create a plan
             </Link>
           )}
+          {skippedCount > 0 && (
+            <button
+              type="button"
+              onClick={onRestoreSkipped}
+              className="text-xs font-medium text-black/60 underline underline-offset-4 hover:text-black dark:text-white/60 dark:hover:text-white"
+            >
+              Show {skippedCount} skipped plan{skippedCount === 1 ? "" : "s"} again
+            </button>
+          )}
+          <p className="mt-1 text-[11px] leading-4 text-black/40 dark:text-white/40">
+            Your own plans and plans you&apos;ve asked to join don&apos;t appear here.{" "}
+            <Link href="/plan/my-plan" className="underline underline-offset-2 hover:text-black dark:hover:text-white">
+              See My Plans
+            </Link>
+          </p>
         </>
       )}
     </div>

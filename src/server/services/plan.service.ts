@@ -253,6 +253,25 @@ export const planService = {
     });
   },
 
+  /** Undo a left swipe: the plan comes back into the viewer's feed. */
+  async unskip(planId: string, userId: string) {
+    if (!isObjectId(planId)) throw notFound();
+    await prisma.planSkip.deleteMany({ where: { userId, planId } });
+  },
+
+  /** Skipped plans that could still show up again (active and upcoming). */
+  async skippedCount(userId: string) {
+    return prisma.planSkip.count({
+      where: { userId, plan: { status: "ACTIVE", startsAt: { gt: new Date() } } },
+    });
+  },
+
+  /** "Show skipped plans": every left swipe is forgotten. */
+  async clearSkips(userId: string) {
+    const { count } = await prisma.planSkip.deleteMany({ where: { userId } });
+    return count;
+  },
+
   /** Counts a details view by someone other than the organizer. */
   async recordView(planId: string, viewerId: string) {
     if (!isObjectId(planId)) return;

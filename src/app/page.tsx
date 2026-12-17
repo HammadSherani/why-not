@@ -118,7 +118,13 @@ export default async function Home() {
   // Signed-in visitors get the app header's controls instead of Login / Sign Up.
   const user = await getCurrentUser();
   // A signed-in user who hasn't finished setup is sent back to it.
-  const appHref = user ? (user.profileCompleted ? "/discover" : "/auth/profile-setup") : "/auth/sign-up";
+  const appHref = user
+    ? user.role === "ADMIN"
+      ? "/admin"
+      : user.profileCompleted
+        ? "/discover"
+        : "/auth/profile-setup"
+    : "/auth/sign-up";
 
   return (
     <>
@@ -189,10 +195,16 @@ export default async function Home() {
 
               <div className="mt-6 flex flex-wrap items-center gap-3">
                 <Link
-                  href={user?.profileCompleted ? "/plan/create-my-plan" : appHref}
+                  href={user?.role === "ADMIN" ? appHref : user?.profileCompleted ? "/plan/create-my-plan" : appHref}
                   className="inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-[#ff5870] to-[#ff7651] px-5 py-2.5 text-xs font-semibold text-white"
                 >
-                  {user ? (user.profileCompleted ? "Create a plan" : "Finish your profile") : "Join for Free"}
+                  {user
+                    ? user.role === "ADMIN"
+                      ? "Open admin"
+                      : user.profileCompleted
+                        ? "Create a plan"
+                        : "Finish your profile"
+                    : "Join for Free"}
                   <ArrowUpRight size={14} />
                 </Link>
                 <Link
