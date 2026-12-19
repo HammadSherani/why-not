@@ -6,11 +6,20 @@ import { usePathname, useRouter } from "next/navigation";
 import { Bell, BellRing, ChevronDown, FileText, LayoutDashboard, LogOut, Moon, Shield, ShieldCheck, Sun, UserRound } from "lucide-react";
 import NotificationIcon from "@/components/notifications/NotificationIcon";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import toast from "react-hot-toast";
 import { useTheme } from "@/components/theme/ThemeProvider";
 import { clearMeCache, useMe } from "@/hooks/use-me";
-import { apiGet, apiPost } from "@/lib/api-client";
+import { apiGet, apiPatch, apiPost } from "@/lib/api-client";
 import { VERIFICATION_PATH, pathForStep } from "@/lib/kyc";
-import { detachPush, enablePush, onPushMessage, pushStatus, syncPush, type PushStatus } from "@/lib/push-client";
+import {
+  PUSH_STATUS_EVENT,
+  detachPush,
+  enablePush,
+  onPushMessage,
+  pushStatus,
+  syncPush,
+  type PushStatus,
+} from "@/lib/push-client";
 import type { NotificationSummary } from "@/types";
 
 const NOTIFICATIONS_POLL_MS = 30_000;
@@ -64,8 +73,13 @@ export function useNotifications() {
     };
     const timer = setInterval(refreshIfVisible, NOTIFICATIONS_POLL_MS);
     document.addEventListener("visibilitychange", refreshIfVisible);
-    // A push that arrives while the tab is open refreshes the bell at once.
-    const stopPush = onPushMessage(() => void load());
+    // A push that arrives while the tab is open refreshes the bell at once and alerts the user.
+    const stopPush = onPushMessage((payload) => {
+      void load();
+      if (payload?.title) {
+        toast(payload.body ? `${payload.title}: ${payload.body}` : payload.title);
+      }
+    });
     void syncPush();
     return () => {
       clearInterval(timer);
@@ -112,17 +126,23 @@ export function useLogOut() {
 
 /** Browser push status for the bell, and a click handler that asks for permission. */
 function usePushStatus() {
+  const { me, setMe } = useMe();
   const [status, setStatus] = useState<PushStatus | null>(null);
   const [isBusy, setIsBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
-    void pushStatus().then((value) => {
-      if (active) setStatus(value);
-    });
+    const refresh = () => {
+      void pushStatus().then((value) => {
+        if (active) setStatus(value);
+      });
+    };
+    refresh();
+    window.addEventListener(PUSH_STATUS_EVENT, refresh);
     return () => {
       active = false;
+      window.removeEventListener(PUSH_STATUS_EVENT, refresh);
     };
   }, []);
 
@@ -130,13 +150,19 @@ function usePushStatus() {
     setIsBusy(true);
     setError(null);
     try {
-      setStatus(await enablePush());
-    } catch {
-      setError("Couldn't turn on notifications. Please try again.");
+      const next = await enablePush();
+      setStatus(next);
+      if (next === "on" && me && !me.notifications.push) {
+        const res = await apiPatch("/api/me", { notifications: { push: true } });
+        if (res.success) setMe({ ...me, notifications: { ...me.notifications, push: true } });
+      }
+    } catch (err) {
+      console.error("Could not enable push notifications", err);
+      setError(err instanceof Error && err.message ? err.message : "Couldn't turn on notifications. Please try again.");
     } finally {
       setIsBusy(false);
     }
-  }, []);
+  }, [me, setMe]);
 
   return { status, isBusy, error, enable };
 }

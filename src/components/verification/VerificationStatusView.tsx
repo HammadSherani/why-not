@@ -9,6 +9,7 @@ import KycCapture from "@/components/verification/KycCapture";
 import { useLogOut } from "@/components/layout/HeaderActions";
 import { apiGet } from "@/lib/api-client";
 import { kycReasonLabel } from "@/lib/kyc";
+import { onPushMessage } from "@/lib/push-client";
 import type { VerificationState } from "@/types";
 
 /** While waiting, check for the admin's decision this often (only while the tab is visible). */
@@ -45,9 +46,11 @@ function StatusView({ firstName, initial }: { firstName: string; initial: Verifi
     };
     const timer = setInterval(tick, POLL_MS);
     document.addEventListener("visibilitychange", tick);
+    const stopPush = onPushMessage(() => void refresh());
     return () => {
       clearInterval(timer);
       document.removeEventListener("visibilitychange", tick);
+      stopPush();
     };
   }, [state.status, refresh]);
 

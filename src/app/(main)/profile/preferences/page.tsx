@@ -1,12 +1,13 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import toast from "react-hot-toast";
 import { Bell, Mail, Megaphone, MessageCircle, Trash2, TriangleAlert } from "lucide-react";
 import SettingToggleRow from "@/components/ui/SettingToggleRow";
 import { clearMeCache, useMe } from "@/hooks/use-me";
 import { apiDelete, apiPatch, errorMessage } from "@/lib/api-client";
+import { PUSH_STATUS_EVENT, detachPush, enablePush, pushStatus, type PushStatus } from "@/lib/push-client";
 import type { NotificationSettings } from "@/types";
 
 const defaultNotifications: NotificationSettings = {
@@ -21,7 +22,23 @@ export default function PreferencesPage() {
   const { me, setMe } = useMe();
   const [isDeleteOpen, setIsDeleteOpen] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
+  const [browserPush, setBrowserPush] = useState<PushStatus | null>(null);
   const notifications = me?.notifications ?? defaultNotifications;
+
+  useEffect(() => {
+    let active = true;
+    const refresh = () => {
+      void pushStatus().then((value) => {
+        if (active) setBrowserPush(value);
+      });
+    };
+    refresh();
+    window.addEventListener(PUSH_STATUS_EVENT, refresh);
+    return () => {
+      active = false;
+      window.removeEventListener(PUSH_STATUS_EVENT, refresh);
+    };
+  }, []);
 
   /** Saves one toggle immediately; reverts it if the request fails. */
   async function setNotification(key: keyof NotificationSettings, value: boolean) {
@@ -33,6 +50,34 @@ export default function PreferencesPage() {
     if (!result.success) {
       setMe(previous);
       toast.error(errorMessage(result));
+    }
+  }
+
+  async function toggleBrowserPush(value: boolean) {
+    if (!me) return;
+    if (!value) {
+      await detachPush();
+      setBrowserPush("off");
+      await setNotification("push", false);
+      return;
+    }
+    try {
+      const next = await enablePush();
+      setBrowserPush(next);
+      if (next === "denied") {
+        toast.error("Notifications are blocked in your browser settings. Allow them and try again.");
+        return;
+      }
+      if (next === "unsupported" || next === "unconfigured") {
+        toast.error("Push notifications are not available in this browser or environment.");
+        return;
+      }
+      if (next === "on") {
+        await setNotification("push", true);
+        toast.success("Push notifications enabled on this browser");
+      }
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Couldn't enable push notifications");
     }
   }
 
@@ -91,9 +136,17 @@ export default function PreferencesPage() {
         <SettingToggleRow
           icon={Bell}
           title="Enable Push Notifications"
-          description="Receive instant updates in your browser, even when you're not on WhyNot."
-          checked={notifications.push}
-          onChange={(value) => setNotification("push", value)}
+          description={
+            browserPush === "denied"
+              ? "Blocked in your browser settings — allow notifications for this site to turn them on."
+              : browserPush === "unsupported"
+                ? "Not supported in this browser context (requires HTTPS or localhost)."
+                : notifications.push && browserPush === "off"
+                  ? "Not yet enabled on this browser — toggle on to allow push alerts here."
+                  : "Receive instant updates in your browser, even when you're not on WhyNot."
+          }
+          checked={notifications.push && browserPush === "on"}
+          onChange={(value) => void toggleBrowserPush(value)}
         />
       </div>
 

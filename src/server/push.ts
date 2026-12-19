@@ -57,8 +57,14 @@ export async function sendPush(userId: string, message: PushMessage) {
     webpush: { headers: { Urgency: "high", TTL: String(60 * 60 * 24) } },
   });
 
-  const stale = result.responses.flatMap((response, index) =>
-    !response.success && response.error && STALE_CODES.has(response.error.code) ? [fids[index]] : [],
-  );
+  const stale: string[] = [];
+  result.responses.forEach((response, index) => {
+    if (response.success || !response.error) return;
+    if (STALE_CODES.has(response.error.code)) {
+      stale.push(fids[index]);
+    } else {
+      console.warn("Push send failed", { code: response.error.code, message: response.error.message });
+    }
+  });
   if (stale.length > 0) await prisma.pushDevice.deleteMany({ where: { fid: { in: stale } } });
 }
