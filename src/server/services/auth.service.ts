@@ -33,10 +33,14 @@ export const authService = {
   async signup(input: SignupInput) {
     const existing = await prisma.user.findUnique({ where: { email: input.email } });
     if (existing?.emailVerified && !existing.deletedAt) {
-      throw new AuthError(409, "EMAIL_TAKEN", "An account with this email already exists");
+      const message =
+        existing.verificationStatus === "VERIFIED"
+          ? "An account with this email already exists. Please log in."
+          : "An account with this email already exists. Log in to complete your profile & verification.";
+      throw new AuthError(409, "EMAIL_TAKEN", message);
     }
     if (existing?.deletedAt) {
-      throw new AuthError(409, "EMAIL_TAKEN", "This email cannot be used");
+      throw new AuthError(409, "EMAIL_UNAVAILABLE", "This email cannot be used");
     }
 
     const passwordHash = await hashPassword(input.password);

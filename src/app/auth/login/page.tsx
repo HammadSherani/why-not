@@ -24,7 +24,9 @@ export default function LoginPage() {
 
 function LoginForm() {
   const router = useRouter();
-  const next = safeNext(useSearchParams().get("next"));
+  const searchParams = useSearchParams();
+  const next = safeNext(searchParams.get("next"));
+  const initialEmail = searchParams.get("email") ?? "";
   const [showPassword, setShowPassword] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -108,6 +110,7 @@ function LoginForm() {
                 <input
                   type="text"
                   name="identifier"
+                  defaultValue={initialEmail}
                   autoComplete="username"
                   required
                   placeholder="Email or user name"

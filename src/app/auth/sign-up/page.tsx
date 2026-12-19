@@ -64,6 +64,9 @@ export default function SignupCard() {
 
     if (!result.success) {
       toast.error(errorMessage(result));
+      if (result.code === "EMAIL_TAKEN") {
+        router.push(`/auth/login?email=${encodeURIComponent(body.email.trim().toLowerCase())}`);
+      }
       return;
     }
 
