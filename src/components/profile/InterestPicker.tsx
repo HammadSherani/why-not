@@ -62,13 +62,13 @@ export default function InterestPicker({ value, onChange, invalid }: InterestPic
                 aria-pressed={selected}
                 disabled={!selected && value.length >= INTEREST_MAX}
                 onClick={() => toggle(name)}
-                className={`flex items-center gap-2 rounded-md border px-3 py-2 text-xs transition-colors disabled:cursor-not-allowed disabled:opacity-50 sm:px-4 sm:py-2.5 sm:text-sm ${
+                className={`flex items-center gap-2 rounded-md border px-3 py-2 text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#ff5870] disabled:cursor-not-allowed disabled:opacity-50 sm:px-4 sm:py-2.5 sm:text-sm ${
                   selected
                     ? "border-[#ff5870] bg-[#ff5870] text-white"
-                    : "border-black/15 text-black/70 hover:border-black/30 dark:border-white/20 dark:text-white/75 dark:hover:border-white/50"
+                    : "border-[#d2d2d2] bg-[#f7f7f7] text-[#303030] hover:border-[#ff5870] hover:bg-[#fff1f2] dark:border-white/30 dark:bg-white/[0.06] dark:text-white dark:hover:border-[#ff5870] dark:hover:bg-[#ff5870]/10"
                 }`}
               >
-                <Icon size={15} />
+                <Icon size={15} className={selected ? "text-white" : "text-[#ff5870]"} />
                 {name}
               </button>
             );
