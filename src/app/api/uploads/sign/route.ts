@@ -2,6 +2,7 @@ import { z } from "zod";
 import { HTTP_STATUS } from "@/constants";
 import { fail, ok, parseBody, unauthorized } from "@/server/http";
 import { getCurrentUser } from "@/server/auth/session";
+import { onboardingStep } from "@/server/auth/access";
 import { CloudinaryNotConfiguredError, createUploadSignature } from "@/server/cloudinary";
 
 const signSchema = z.object({ kind: z.enum(["profile", "selfie", "plan"]) });
@@ -16,6 +17,15 @@ export async function POST(req: Request) {
 
   const { data, response } = await parseBody(req, signSchema);
   if (response) return response;
+
+  // Profile photos and selfies are needed during sign-up; plan photos only once verified.
+  const step = onboardingStep(user);
+  if (data.kind === "plan" && step !== "DONE" && step !== "ADMIN") {
+    return fail(HTTP_STATUS.FORBIDDEN, "Please complete your identity verification first.", { code: "KYC_REQUIRED" });
+  }
+  if (data.kind === "selfie" && (step === "PENDING" || step === "DONE")) {
+    return fail(HTTP_STATUS.CONFLICT, "Your verification has already been submitted.", { code: "KYC_ALREADY_SUBMITTED" });
+  }
 
   try {
     return ok(createUploadSignature(user.id, data.kind));

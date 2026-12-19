@@ -2,11 +2,12 @@
 
 import { createContext, useContext, useEffect, useSyncExternalStore, type ReactNode } from "react";
 
-type Theme = "light" | "dark";
+export type Theme = "light" | "dark";
 
 interface ThemeContextValue {
   theme: Theme;
   toggleTheme: () => void;
+  setTheme: (theme: Theme) => void;
 }
 
 const ThemeContext = createContext<ThemeContextValue | null>(null);
@@ -56,7 +57,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     saveTheme(theme === "dark" ? "light" : "dark");
   }
 
-  return <ThemeContext.Provider value={{ theme, toggleTheme }}>{children}</ThemeContext.Provider>;
+  return <ThemeContext.Provider value={{ theme, toggleTheme, setTheme: saveTheme }}>{children}</ThemeContext.Provider>;
 }
 
 export function useTheme() {

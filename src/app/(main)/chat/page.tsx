@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import { useCategories } from "@/hooks/use-taxonomy";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import toast from "react-hot-toast";
@@ -28,7 +29,7 @@ import {
 } from "lucide-react";
 import { useMe } from "@/hooks/use-me";
 import { apiDelete, apiGet, apiPost, errorMessage } from "@/lib/api-client";
-import { categoryLabel, formatPlanDateTime } from "@/lib/plans";
+import { formatPlanDateTime } from "@/lib/plans";
 import type { ChatMessage, ChatUser, Conversation, PlanPrivate, ReportReason } from "@/types";
 
 // Chat is polled for now; real-time can replace these later.
@@ -129,6 +130,7 @@ export default function ChatPage() {
 }
 
 function Chat() {
+  const categories = useCategories();
   const searchParams = useSearchParams();
   const router = useRouter();
   const { me } = useMe();
@@ -559,7 +561,7 @@ function Chat() {
                     )}
                   </div>
                   <p className="text-xs text-black/50 dark:text-white/50">
-                    {selected.plan.title} · {categoryLabel(selected.plan.category)}
+                    {selected.plan.title} · {categories.label(selected.plan.category)}
                   </p>
                 </div>
               </div>
@@ -810,7 +812,7 @@ function Chat() {
                         className="flex w-full items-center gap-2 px-3 py-2 text-left text-xs text-black/80 hover:bg-black/5 dark:text-white/80 dark:hover:bg-white/5"
                       >
                         <span className="truncate">{plan.title}</span>
-                        <span className="ml-auto shrink-0 text-black/40 dark:text-white/40">{categoryLabel(plan.category)}</span>
+                        <span className="ml-auto shrink-0 text-black/40 dark:text-white/40">{categories.label(plan.category)}</span>
                       </button>
                     ))}
                   </div>

@@ -1,3 +1,5 @@
+import type { OnboardingStep } from "@/lib/kyc";
+
 export type ApiSuccess<T> = {
   success: true;
   data: T;
@@ -53,20 +55,22 @@ export interface Me {
   notifications: NotificationSettings;
   role: "USER" | "ADMIN";
   createdAt: string;
+  /** Where the user is in sign-up; decides which pages they may open. */
+  step: OnboardingStep;
   stats: { plansHosted: number; plansJoined: number; connections: number };
 }
 
-export type PlanCategory =
-  | "DINNER"
-  | "COFFEE"
-  | "HIKING"
-  | "WINE"
-  | "SPORTS"
-  | "MUSIC"
-  | "PARK"
-  | "TRAVEL"
-  | "PICNIC"
-  | "NIGHTLIFE";
+/** GET /api/me/verification */
+export interface VerificationState {
+  status: VerificationStatus;
+  submittedAt: string | null;
+  reviewedAt: string | null;
+  rejectReason: string | null;
+  rejectNote: string | null;
+}
+
+/** A category key from the admin-managed list (GET /api/categories), e.g. "DINNER". */
+export type PlanCategory = string;
 export type PaymentSplit = "SPLIT_50_50" | "I_PAY" | "YOU_PAY" | "PREFER_NOT_TO_SAY";
 export type PlanStatus = "ACTIVE" | "MATCHED" | "CANCELLED" | "COMPLETED";
 export type RequestStatus = "PENDING" | "ACCEPTED" | "REJECTED" | "CANCELLED";
@@ -202,20 +206,35 @@ export interface UserProfile {
   matchId: string | null;
 }
 
+export type NotificationType =
+  | "KYC_APPROVED"
+  | "KYC_REJECTED"
+  | "REQUEST_RECEIVED"
+  | "REQUEST_ACCEPTED"
+  | "REQUEST_DECLINED"
+  | "ANNOUNCEMENT";
+
 export interface NotificationItem {
-  type: "REQUEST" | "MATCH";
-  /** Request id for REQUEST, match id for MATCH. */
   id: string;
+  type: NotificationType;
+  title: string;
+  body: string;
+  link: string | null;
+  readAt: string | null;
   createdAt: string;
-  plan: { id: string; title: string };
-  user: { id: string; firstName: string; avatar: Photo | null };
 }
 
 /** GET /api/me/notifications */
 export interface NotificationSummary {
   items: NotificationItem[];
-  unseen: number;
+  unread: number;
   unreadMessages: number;
+}
+
+/** GET /api/me/notifications/list */
+export interface NotificationPage {
+  items: NotificationItem[];
+  hasMore: boolean;
 }
 
 // ─── Admin ────────────────────────────────────────────────────────────────────
@@ -262,14 +281,135 @@ export interface AdminReport {
   messages: { id: string; senderId: string; kind: "TEXT" | "PLAN"; text: string | null; createdAt: string }[];
 }
 
+export interface AdminKycSubmission {
+  id: string;
+  selfie: Photo;
+  status: VerificationStatus;
+  rejectReason: string | null;
+  rejectNote: string | null;
+  reviewedAt: string | null;
+  createdAt: string;
+}
+
 export interface AdminVerification extends AdminUser {
   selfie: Photo | null;
   photos: Photo[];
   birthDate: string | null;
   updatedAt: string;
+  submittedAt: string;
+  reviewedAt: string | null;
+  rejectReason: string | null;
+  rejectNote: string | null;
+  /** Earlier submissions, newest first. */
+  history: AdminKycSubmission[];
 }
 
 export interface AdminUserRow extends AdminUser {
+  location: string | null;
+  emailVerified: boolean;
   plansCount: number;
   reportsCount: number;
+}
+
+export type AdminUserStatus = "ALL" | "VERIFIED" | "PENDING" | "REJECTED" | "UNVERIFIED" | "SUSPENDED";
+
+/** GET /api/admin/users */
+export interface AdminUsersPage {
+  users: AdminUserRow[];
+  total: number;
+  page: number;
+  pageSize: number;
+  counts: Record<AdminUserStatus, number>;
+}
+
+export type AdminUserSort = "NEWEST" | "OLDEST" | "NAME_ASC" | "NAME_DESC";
+export type AdminUserJoined = "ANY" | "7" | "30" | "90";
+
+/** GET /api/admin/users/:id */
+export interface AdminUserDetail extends AdminUser {
+  phone: string | null;
+  gender: "MALE" | "FEMALE" | "OTHER" | "PREFER_NOT_TO_SAY" | null;
+  birthDate: string | null;
+  bio: string | null;
+  location: string | null;
+  interests: string[];
+  photos: Photo[];
+  selfie: Photo | null;
+  emailVerified: boolean;
+  profileCompleted: boolean;
+  updatedAt: string;
+  counts: { plans: number; requests: number; matches: number; reportsReceived: number; reportsMade: number };
+  /** Every KYC submission, newest first. */
+  submissions: AdminKycSubmission[];
+  recentPlans: {
+    id: string;
+    title: string;
+    category: string;
+    status: "ACTIVE" | "MATCHED" | "CANCELLED" | "COMPLETED";
+    startsAt: string;
+    createdAt: string;
+  }[];
+}
+
+/** GET /api/admin/categories */
+export interface AdminTaxonomyItem {
+  id: string;
+  key: string;
+  name: string;
+  icon: string;
+  active: boolean;
+  sortOrder: number;
+  /** Plans (category) or profiles (interest) using it. */
+  usage: number;
+}
+
+/* ---------- Admin dashboard ---------- */
+
+export type AdminRange = 7 | 30 | 90;
+
+export interface AdminStatCard {
+  value: number;
+  /** % change of new items vs the previous period; null when there's nothing to compare with. */
+  change: number | null;
+  /** New items in the selected period; null when not tracked. */
+  added: number | null;
+}
+
+export type AdminActivityTone = "green" | "coral" | "blue" | "red" | "gray" | "purple";
+
+export interface AdminActivityItem {
+  id: string;
+  type: "PLAN" | "USER" | "REQUEST" | "MATCH" | "REPORT";
+  actor: { id: string; name: string; avatarUrl: string | null };
+  action: string;
+  detail: string;
+  status: { label: string; tone: AdminActivityTone };
+  at: string;
+  href: string;
+}
+
+export interface AdminDashboard {
+  cards: {
+    totalUsers: AdminStatCard;
+    livePlans: AdminStatCard;
+    pendingRequests: AdminStatCard;
+    verificationRequests: AdminStatCard;
+  };
+  registrations: { date: string; count: number }[];
+  plans: { total: number; live: number; completed: number; cancelled: number };
+  activity: AdminActivityItem[];
+  alerts: { openReports: number; pendingVerifications: number };
+}
+
+export interface AdminPlanRow {
+  id: string;
+  title: string;
+  category: PlanCategory;
+  city: string;
+  startsAt: string;
+  createdAt: string;
+  photos: Photo[];
+  organizer: { id: string; name: string; avatarUrl: string | null };
+  requests: number;
+  state: { label: string; tone: AdminActivityTone };
 }

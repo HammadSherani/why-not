@@ -18,9 +18,10 @@ import {
   X,
 } from "lucide-react";
 import { DateInput, TimeInput, toIsoDate } from "@/components/ui/DateTimeInputs";
-import { categories } from "@/lib/categories";
+import { useCategories } from "@/hooks/use-taxonomy";
+import { iconFor } from "@/lib/icon-for";
 import { apiPost, errorMessage, uploadImage } from "@/lib/api-client";
-import { categoryValue, paymentLabel, paymentOptions } from "@/lib/plans";
+import { paymentLabel, paymentOptions } from "@/lib/plans";
 import {
   PLAN_LIMITS,
   ageError,
@@ -53,7 +54,10 @@ const SERVER_FIELDS: Record<string, FieldName> = {
 const fieldId = (name: FieldName) => `plan-${name}`;
 
 export default function CreateMyPlanPage() {
-  const [activeCategory, setActiveCategory] = useState("Dinner");
+  const categories = useCategories();
+  // The picked category key; until the user picks one, the first category in the admin's order.
+  const [pickedCategory, setPickedCategory] = useState<string | null>(null);
+  const activeCategory = pickedCategory ?? categories.options[0]?.key ?? "";
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [date, setDate] = useState("");
@@ -196,7 +200,7 @@ export default function CreateMyPlanPage() {
   async function publish() {
     setIsPublishing(true);
     const result = await apiPost<PlanPrivate>("/api/plans", {
-      category: categoryValue(activeCategory),
+      category: activeCategory,
       title: title.trim(),
       description: description.trim(),
       startsAt: startsAt()?.toISOString(),
@@ -265,22 +269,34 @@ export default function CreateMyPlanPage() {
       <form onSubmit={handleSubmit} noValidate className="mt-8 max-w-4xl space-y-6">
         <Field label="Activity Category">
           <div className="flex flex-wrap gap-3">
-            {categories.map(({ label, icon: Icon }) => (
-              <button
-                key={label}
-                type="button"
-                aria-pressed={activeCategory === label}
-                onClick={() => setActiveCategory(label)}
-                className={`flex items-center gap-2 rounded-md border px-4 py-2.5 text-sm transition-colors ${
-                  activeCategory === label
-                    ? "border-[#ff5870] bg-[#ff5870] text-white"
-                    : "border-black/10 bg-black/[0.03] text-black/70 hover:border-black/30 dark:border-white/20 dark:bg-white/[0.08] dark:text-white/75 dark:hover:border-white/50"
-                }`}
-              >
-                <Icon size={16} />
-                {label}
+            {categories.isLoading &&
+              Array.from({ length: 6 }, (_, index) => (
+                <span key={index} className="h-10 w-24 animate-pulse rounded-md bg-black/[0.06] dark:bg-white/10" />
+              ))}
+            {categories.error && (
+              <button type="button" onClick={() => void categories.reload()} className="text-sm text-[#ff5870] underline">
+                Couldn&apos;t load categories — try again
               </button>
-            ))}
+            )}
+            {categories.options.map(({ key, name, icon }) => {
+              const Icon = iconFor(icon);
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  aria-pressed={activeCategory === key}
+                  onClick={() => setPickedCategory(key)}
+                  className={`flex items-center gap-2 rounded-md border px-4 py-2.5 text-sm transition-colors ${
+                    activeCategory === key
+                      ? "border-[#ff5870] bg-[#ff5870] text-white"
+                      : "border-black/10 bg-black/[0.03] text-black/70 hover:border-black/30 dark:border-white/20 dark:bg-white/[0.08] dark:text-white/75 dark:hover:border-white/50"
+                  }`}
+                >
+                  <Icon size={16} />
+                  {name}
+                </button>
+              );
+            })}
           </div>
         </Field>
 

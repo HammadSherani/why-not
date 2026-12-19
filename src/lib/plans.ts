@@ -1,12 +1,6 @@
-import { categories } from "@/lib/categories";
-import type { PaymentSplit, PlanCategory, PlanSummary } from "@/types";
+import type { PaymentSplit, PlanSummary } from "@/types";
 
-/** UI labels ("Dinner") <-> API values ("DINNER"). Category labels come from src/lib/categories.ts. */
-export const categoryValue = (label: string) => label.toUpperCase() as PlanCategory;
-export const categoryLabel = (value: PlanCategory) =>
-  categories.find((category) => category.label.toUpperCase() === value)?.label ?? value;
-export const categoryIcon = (value: PlanCategory) =>
-  categories.find((category) => category.label.toUpperCase() === value)?.icon;
+// Category labels and icons come from the admin-managed list: see useCategories() in src/hooks/use-taxonomy.ts.
 
 export const paymentOptions: { value: PaymentSplit; label: string }[] = [
   { value: "SPLIT_50_50", label: "Split 50/50" },

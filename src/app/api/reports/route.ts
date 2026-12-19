@@ -1,14 +1,14 @@
 import { HTTP_STATUS } from "@/constants";
-import { ok, parseBody, unauthorized } from "@/server/http";
-import { getCurrentUser } from "@/server/auth/session";
+import { ok, parseBody } from "@/server/http";
+import { requireVerifiedUser } from "@/server/auth/access";
 import { handleServiceError } from "@/server/errors";
 import { safetyService } from "@/server/services/safety.service";
 import { reportSchema } from "@/server/validations/chat.schema";
 
 /** Report a user (and block them). Body: { userId, matchId?, reason, details? } */
 export async function POST(req: Request) {
-  const user = await getCurrentUser();
-  if (!user) return unauthorized();
+  const { user: user, response: denied } = await requireVerifiedUser();
+  if (denied) return denied;
 
   const { data, response } = await parseBody(req, reportSchema);
   if (response) return response;

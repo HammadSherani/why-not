@@ -1,58 +1,85 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import toast from "react-hot-toast";
-import { BadgeCheck, CalendarDays, Flag, HeartHandshake, UserRound, UserX } from "lucide-react";
+import { ArrowUpRight, CalendarDays, Clock3, ShieldCheck, Users } from "lucide-react";
+import ActivityList from "@/components/admin/ActivityList";
+import AdminPageHeader from "@/components/admin/AdminPageHeader";
+import PlansDonut from "@/components/admin/PlansDonut";
+import RangeSelect from "@/components/admin/RangeSelect";
+import RegistrationChart from "@/components/admin/RegistrationChart";
+import StatCard from "@/components/admin/StatCard";
+import { AdminCard } from "@/components/admin/ui";
 import { apiGet, errorMessage } from "@/lib/api-client";
-import type { AdminStats } from "@/types";
+import type { AdminDashboard, AdminRange } from "@/types";
 
-export default function AdminOverviewPage() {
-  const [stats, setStats] = useState<AdminStats | null>(null);
+export default function AdminDashboardPage() {
+  const [range, setRange] = useState<AdminRange>(30);
+  const [chartDays, setChartDays] = useState<AdminRange>(7);
+  const [data, setData] = useState<AdminDashboard | null>(null);
+  const [loading, setLoading] = useState(true);
+  const latest = useRef(0);
 
-  useEffect(() => {
-    apiGet<AdminStats>("/api/admin/stats").then((result) => {
-      if (result.success) setStats(result.data);
-      else toast.error(errorMessage(result));
-    });
+  const load = useCallback(async (rangeDays: AdminRange, chart: AdminRange) => {
+    const requestId = ++latest.current;
+    setLoading(true);
+    const tz = new Date().getTimezoneOffset();
+    const result = await apiGet<AdminDashboard>(`/api/admin/dashboard?range=${rangeDays}&chart=${chart}&tz=${tz}`);
+    if (requestId !== latest.current) return;
+    setLoading(false);
+    if (result.success) setData(result.data);
+    else toast.error(errorMessage(result));
   }, []);
 
-  const cards = [
-    { label: "Open reports", value: stats?.openReports, icon: Flag, href: "/admin/reports", urgent: true },
-    { label: "Selfies to review", value: stats?.pendingVerifications, icon: BadgeCheck, href: "/admin/verifications", urgent: true },
-    { label: "Users", value: stats?.users, icon: UserRound, href: "/admin/users" },
-    { label: "Suspended", value: stats?.suspended, icon: UserX, href: "/admin/users" },
-    { label: "Upcoming plans", value: stats?.activePlans, icon: CalendarDays },
-    { label: "Matches", value: stats?.matches, icon: HeartHandshake },
-  ];
+  useEffect(() => {
+    // Fetch-on-change: state is only set after the request resolves.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    void load(range, chartDays);
+  }, [load, range, chartDays]);
+
+  const cards = data?.cards;
 
   return (
-    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-      {cards.map(({ label, value, icon: Icon, href, urgent }) => {
-        const content = (
-          <>
-            <span className="flex size-11 shrink-0 items-center justify-center rounded-lg bg-[#ff5870]/10 text-[#ff5870]">
-              <Icon size={20} />
-            </span>
-            <div>
-              <p className="text-2xl font-semibold leading-tight">{value ?? "–"}</p>
-              <p className="text-sm text-black/60 dark:text-white/60">{label}</p>
-            </div>
-            {urgent && !!value && <span className="ml-auto size-2.5 rounded-full bg-[#ff5870]" aria-label="Needs attention" />}
-          </>
-        );
-        const className =
-          "flex items-center gap-4 rounded-xl border border-black/10 bg-white p-5 dark:border-white/10 dark:bg-[#111]";
-        return href ? (
-          <Link key={label} href={href} className={`${className} transition-colors hover:border-[#ff5870]/50`}>
-            {content}
+    <>
+      <AdminPageHeader
+        title="Dashboard"
+        actions={<RangeSelect value={range} onChange={setRange} />}
+      />
+
+      <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
+        <StatCard icon={Users} label="Total users" stat={cards?.totalUsers} range={range} href="/admin/users" loading={loading} />
+        <StatCard icon={CalendarDays} label="Live Plans" stat={cards?.livePlans} range={range} href="/admin/plans?status=LIVE" loading={loading} />
+        <StatCard icon={Clock3} label="Pending Requests" stat={cards?.pendingRequests} range={range} href="/admin/plans?status=LIVE" loading={loading} />
+        <StatCard
+          icon={ShieldCheck}
+          label="Verification Requests"
+          stat={cards?.verificationRequests}
+          range={range}
+          href="/admin/users?status=PENDING"
+          loading={loading}
+        />
+      </div>
+
+      <div className="mt-7 grid gap-5 xl:grid-cols-[minmax(0,1fr)_320px]">
+        <RegistrationChart points={data?.registrations} days={chartDays} onDaysChange={setChartDays} loading={loading} />
+        <PlansDonut plans={data?.plans} loading={loading} />
+      </div>
+
+      <AdminCard className="mt-7 px-6 pb-3 pt-6">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="text-lg font-semibold tracking-tight">Recent Activity</h2>
+          <Link
+            href="/admin/audit-logs"
+            className="inline-flex items-center gap-1.5 text-[13px] font-medium text-[#ff4d67] hover:underline hover:underline-offset-4"
+          >
+            View All Activity <ArrowUpRight size={20} />
           </Link>
-        ) : (
-          <div key={label} className={className}>
-            {content}
-          </div>
-        );
-      })}
-    </div>
+        </div>
+        <div className="mt-2">
+          <ActivityList items={data?.activity} loading={loading} />
+        </div>
+      </AdminCard>
+    </>
   );
 }

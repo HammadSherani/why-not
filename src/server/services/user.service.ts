@@ -8,6 +8,7 @@ import { publicPlanSelect } from "@/server/services/plan.service";
 import { blockedUserIds } from "@/server/services/safety.service";
 import type { PhotoInput, UpdateUserInput } from "@/server/validations/user.schema";
 import { ageFrom } from "@/server/age";
+import { onboardingStep } from "@/server/auth/access";
 
 /** Fields other signed-in users may see: never email, phone, passwordHash or settings. */
 export const publicUserSelect = {
@@ -46,6 +47,8 @@ export class UsernameTakenError extends Error {
   }
 }
 
+export class KycNotAllowedError extends Error {}
+
 export class InvalidPhotoError extends Error {
   constructor() {
     super("Photos must be uploaded through Why Not?");
@@ -82,7 +85,7 @@ export const userService = {
       prisma.match.count({ where: { participantId: id } }),
       prisma.match.count({ where: { OR: [{ organizerId: id }, { participantId: id }] } }),
     ]);
-    return { ...user, stats: { plansHosted, plansJoined, connections } };
+    return { ...user, step: onboardingStep(user), stats: { plansHosted, plansJoined, connections } };
   },
 
   /**
@@ -132,7 +135,6 @@ export const userService = {
     if (rest.username && !(await userService.isUsernameAvailable(id, rest.username))) {
       throw new UsernameTakenError();
     }
-
     const newPhotos = [...(avatar ? [avatar] : []), ...(photos ?? [])];
     assertOwnImages(newPhotos, id, "profile");
 
@@ -155,21 +157,61 @@ export const userService = {
     return updated;
   },
 
-  /** Stores the verification selfie and marks the profile as waiting for review. */
+  /**
+   * Submits (or, after a rejection, resubmits) the KYC selfie: records a new submission, sets the
+   * status to PENDING and finishes the setup wizard. Only with a complete basic profile, and not
+   * while a submission is pending or already approved.
+   */
   async submitVerification(id: string, selfie: PhotoInput) {
     assertOwnImages([selfie], id, "selfie");
-    const before = await prisma.user.findUniqueOrThrow({ where: { id }, select: { selfie: true } });
-
-    const updated = await prisma.user.update({
+    const before = await prisma.user.findUniqueOrThrow({
       where: { id },
-      data: { selfie: { set: selfie }, verificationStatus: "PENDING" },
-      select: meSelect,
+      select: { selfie: true, verificationStatus: true, username: true, birthDate: true, avatar: true, interests: true },
     });
+    if (before.verificationStatus === "PENDING") throw new KycNotAllowedError("Your verification is already under review.");
+    if (before.verificationStatus === "VERIFIED") throw new KycNotAllowedError("Your identity is already verified.");
+    if (!before.username || !before.birthDate || !before.avatar || before.interests.length === 0) {
+      throw new KycNotAllowedError("Please finish your profile before verifying your identity.");
+    }
 
+    const [updated] = await prisma.$transaction([
+      prisma.user.update({
+        where: { id },
+        data: { selfie: { set: selfie }, verificationStatus: "PENDING", profileCompleted: true },
+        select: meSelect,
+      }),
+      prisma.kycSubmission.create({ data: { userId: id, selfie, status: "PENDING" } }),
+    ]);
+
+    // Earlier submissions keep their selfie as review history. A selfie from before KYC history
+    // existed (no submission refers to it) is removed once replaced.
     if (before.selfie && before.selfie.publicId !== selfie.publicId) {
-      await destroyImages([before.selfie.publicId], "selfie");
+      const kept = await prisma.kycSubmission.count({
+        where: { userId: id, selfie: { is: { publicId: before.selfie.publicId } } },
+      });
+      if (kept === 0) await destroyImages([before.selfie.publicId], "selfie");
     }
     return updated;
+  },
+
+  /** The user's own KYC status: current status and, after a rejection, the reason and note. */
+  async verificationStatus(id: string) {
+    const [user, latest] = await Promise.all([
+      prisma.user.findUniqueOrThrow({ where: { id }, select: { verificationStatus: true } }),
+      prisma.kycSubmission.findFirst({
+        where: { userId: id },
+        orderBy: { createdAt: "desc" },
+        select: { rejectReason: true, rejectNote: true, reviewedAt: true, createdAt: true },
+      }),
+    ]);
+    const rejected = user.verificationStatus === "REJECTED";
+    return {
+      status: user.verificationStatus,
+      submittedAt: latest?.createdAt ?? null,
+      reviewedAt: latest?.reviewedAt ?? null,
+      rejectReason: rejected ? (latest?.rejectReason ?? null) : null,
+      rejectNote: rejected ? (latest?.rejectNote ?? null) : null,
+    };
   },
 
   /**
@@ -209,6 +251,7 @@ export const userService = {
       prisma.planRequest.updateMany({ where: { requesterId: id, status: "PENDING" }, data: { status: "CANCELLED" } }),
     ]);
     await prisma.otpCode.deleteMany({ where: { email: user.email } });
+    await prisma.pushDevice.deleteMany({ where: { userId: id } });
 
     await destroyImages([user.avatar, ...user.photos].filter((p): p is PhotoInput => !!p).map((p) => p.publicId));
     if (user.selfie) await destroyImages([user.selfie.publicId], "selfie");

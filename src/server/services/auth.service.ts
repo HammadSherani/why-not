@@ -81,7 +81,7 @@ export const authService = {
       throw new AuthError(
         403,
         "ACCOUNT_SUSPENDED",
-        "Your account has been suspended. Contact support if you think this is a mistake."
+        "Your account has been deactivated by the WhyNot? team. Contact support if you think this is a mistake."
       );
     }
 

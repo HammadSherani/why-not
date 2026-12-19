@@ -6,6 +6,10 @@ import FeaturedPlansCarousel from "@/components/home/FeaturedPlansCarousel";
 import Footer from "@/components/layout/Footer";
 import LandingAccountActions from "@/components/layout/LandingAccountActions";
 import { getCurrentUser } from "@/server/auth/session";
+import VerificationBanner from "@/components/verification/VerificationBanner";
+import { VERIFICATION_PATH, pathForStep, type OnboardingStep } from "@/lib/kyc";
+import { onboardingStep } from "@/server/auth/access";
+import { userService } from "@/server/services/user.service";
 import {
   ArrowUpRight,
   CalendarHeart,
@@ -114,17 +118,23 @@ const highlights = [
   },
 ];
 
+/** The hero's main button for a signed-in user, by sign-up step. */
+const callToAction: Record<OnboardingStep, { label: string; href: string }> = {
+  ADMIN: { label: "Open admin", href: "/admin" },
+  DONE: { label: "Create a plan", href: "/plan/create-my-plan" },
+  PROFILE: { label: "Finish your profile", href: pathForStep("PROFILE") },
+  KYC: { label: "Verify your identity", href: pathForStep("KYC") },
+  PENDING: { label: "View verification status", href: VERIFICATION_PATH },
+  REJECTED: { label: "Resubmit verification", href: VERIFICATION_PATH },
+};
+
 export default async function Home() {
   // Signed-in visitors get the app header's controls instead of Login / Sign Up.
   const user = await getCurrentUser();
-  // A signed-in user who hasn't finished setup is sent back to it.
-  const appHref = user
-    ? user.role === "ADMIN"
-      ? "/admin"
-      : user.profileCompleted
-        ? "/discover"
-        : "/auth/profile-setup"
-    : "/auth/sign-up";
+  const step = user ? onboardingStep(user) : null;
+  // Users waiting on KYC can only use this page: the banner tells them why.
+  const verification = step === "PENDING" || step === "REJECTED" ? await userService.verificationStatus(user!.id) : null;
+  const cta = step ? callToAction[step] : { label: "Join for Free", href: "/auth/sign-up" };
 
   return (
     <>
@@ -176,6 +186,10 @@ export default async function Home() {
               )}
             </header>
 
+            {verification && (verification.status === "PENDING" || verification.status === "REJECTED") && (
+              <VerificationBanner status={verification.status} rejectReason={verification.rejectReason} />
+            )}
+
             <main className="flex flex-1 flex-col justify-center px-5  mt-8 sm:px-8 lg:px-12 xl:px-20">
               <p className="flex items-center gap-1.5 text-xs font-medium text-white/80">
                 <Zap size={13} className="text-white" />
@@ -195,16 +209,10 @@ export default async function Home() {
 
               <div className="mt-6 flex flex-wrap items-center gap-3">
                 <Link
-                  href={user?.role === "ADMIN" ? appHref : user?.profileCompleted ? "/plan/create-my-plan" : appHref}
+                  href={cta.href}
                   className="inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-[#ff5870] to-[#ff7651] px-5 py-2.5 text-xs font-semibold text-white"
                 >
-                  {user
-                    ? user.role === "ADMIN"
-                      ? "Open admin"
-                      : user.profileCompleted
-                        ? "Create a plan"
-                        : "Finish your profile"
-                    : "Join for Free"}
+                  {cta.label}
                   <ArrowUpRight size={14} />
                 </Link>
                 <Link

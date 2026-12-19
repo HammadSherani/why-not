@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useRef, useState, type ChangeEvent, type DragEvent } from "react";
 import toast from "react-hot-toast";
 import { ArrowLeft, Loader2, Plus, Send, X } from "lucide-react";
-import { INTEREST_OPTIONS } from "@/lib/interests";
+import InterestPicker from "@/components/profile/InterestPicker";
 import { useMe } from "@/hooks/use-me";
 import { apiPatch, errorMessage, uploadImage } from "@/lib/api-client";
 import { BIO_MAX } from "@/lib/profile-validation";
@@ -27,8 +27,6 @@ function validate(bio: string, photos: Photo[], interests: string[]): Errors {
   return errors;
 }
 
-const interestOptions = INTEREST_OPTIONS;
-
 export default function EditProfilePage() {
   const { me, setMe } = useMe();
   if (!me) return <div className="w-full px-6 pb-12 sm:px-10 lg:px-16 xl:px-24" />;
@@ -39,9 +37,7 @@ function EditProfileForm({ me, onSaved }: { me: Me; onSaved: (me: Me) => void })
   const [bio, setBio] = useState(me.bio ?? "");
   // The first photo is the main (avatar) photo; the rest are the gallery.
   const [photos, setPhotos] = useState<Photo[]>(me.avatar ? [me.avatar, ...me.photos] : me.photos);
-  const [interests, setInterests] = useState<string[]>(() =>
-    me.interests.filter((interest) => INTEREST_OPTIONS.some((option) => option.label === interest)),
-  );
+  const [interests, setInterests] = useState<string[]>(me.interests);
   const [uploading, setUploading] = useState(0);
   const [isSaving, setIsSaving] = useState(false);
   const [submitted, setSubmitted] = useState(false);
@@ -66,10 +62,6 @@ function EditProfileForm({ me, onSaved }: { me: Me; onSaved: (me: Me) => void })
   };
   const fileInputRef = useRef<HTMLInputElement>(null);
   const dragIndex = useRef<number | null>(null);
-
-  function toggleInterest(label: string) {
-    setInterests((current) => (current.includes(label) ? current.filter((item) => item !== label) : [...current, label]));
-  }
 
   function removePhoto(publicId: string) {
     setPhotos((current) => current.filter((photo) => photo.publicId !== publicId));
@@ -242,26 +234,8 @@ function EditProfileForm({ me, onSaved }: { me: Me; onSaved: (me: Me) => void })
         <h2 className="text-lg font-semibold">Interests</h2>
         <p className="mt-1 text-sm text-black/60 dark:text-white/60">Choose topics you&apos;re passionate about.</p>
 
-        <div className="mt-4 flex flex-wrap gap-3">
-          {interestOptions.map(({ label, icon: Icon }) => {
-            const selected = interests.includes(label);
-            return (
-              <button
-                key={label}
-                type="button"
-                aria-pressed={selected}
-                onClick={() => toggleInterest(label)}
-                className={`flex items-center gap-2 rounded-md border px-4 py-2.5 text-sm transition-colors ${
-                  selected
-                    ? "border-[#ff5870] bg-[#ff5870] text-white"
-                    : "border-black/15 text-black/70 hover:border-black/30 dark:border-white/20 dark:text-white/75 dark:hover:border-white/50"
-                }`}
-              >
-                <Icon size={16} />
-                {label}
-              </button>
-            );
-          })}
+        <div className="mt-4">
+          <InterestPicker value={interests} onChange={setInterests} invalid={!!shown.interests} />
         </div>
         <FieldError id="interests-error" message={shown.interests} />
       </section>

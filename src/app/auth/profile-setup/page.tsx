@@ -5,11 +5,10 @@ import { useRouter } from "next/navigation";
 import { useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from "react";
 import toast from "react-hot-toast";
 import SetupSkeleton from "@/components/profile-setup/SetupSkeleton";
-import MultiSelect from "@/components/ui/MultiSelect";
+import InterestPicker from "@/components/profile/InterestPicker";
 import { useMe } from "@/hooks/use-me";
 import { useUsernameCheck } from "@/hooks/use-username-check";
 import { apiPatch, errorMessage } from "@/lib/api-client";
-import { INTEREST_OPTIONS } from "@/lib/interests";
 import { BIO_MAX, LOCATION_MAX, NAME_MAX, nameError, sanitizeName } from "@/lib/profile-validation";
 import { USERNAME_MAX, USERNAME_MIN } from "@/lib/username";
 import { cn } from "@/lib/utils";
@@ -275,15 +274,12 @@ function ProfileSetupForm({ me, onSaved }: { me: Me; onSaved: (me: Me) => void }
             <span className="block text-[10px] font-medium text-[#303030]">Interests</span>
             <span className="mt-0.5 block text-[9px] text-[#999]">Choose everything you are interested in.</span>
             <div className="mt-1">
-              <MultiSelect
-                aria-label="Interests"
-                options={INTEREST_OPTIONS}
+              <InterestPicker
                 value={interests}
                 onChange={(next) => {
                   setInterests(next);
                   touch("interests");
                 }}
-                placeholder="Select your interests"
                 invalid={!!shown("interests")}
               />
             </div>

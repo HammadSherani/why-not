@@ -1,6 +1,6 @@
 import { HTTP_STATUS } from "@/constants";
-import { ok, parseBody, unauthorized } from "@/server/http";
-import { getCurrentUser } from "@/server/auth/session";
+import { ok, parseBody } from "@/server/http";
+import { requireVerifiedUser } from "@/server/auth/access";
 import { handlePlanError } from "@/server/plans/handle";
 import { planService } from "@/server/services/plan.service";
 import { joinRequestSchema } from "@/server/validations/plan.schema";
@@ -9,8 +9,8 @@ type Params = { params: Promise<{ id: string }> };
 
 /** Ask to join a plan (Discover right swipe). Body: { message? } */
 export async function POST(req: Request, { params }: Params) {
-  const user = await getCurrentUser();
-  if (!user) return unauthorized();
+  const { user: user, response: denied } = await requireVerifiedUser();
+  if (denied) return denied;
   const { id } = await params;
 
   const { data, response } = await parseBody(req, joinRequestSchema);

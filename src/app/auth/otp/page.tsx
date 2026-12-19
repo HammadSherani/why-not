@@ -19,6 +19,7 @@ import {
 } from "@/lib/api-client";
 import { clearMeCache } from "@/hooks/use-me";
 import { cn } from "@/lib/utils";
+import { pathForStep, type OnboardingStep } from "@/lib/kyc";
 
 const OTP_LENGTH = OTP.LENGTH;
 const emptyOtp = () => Array<string>(OTP_LENGTH).fill("");
@@ -110,7 +111,7 @@ export default function OtpPage() {
     setError("");
     const result = await apiPost<{
       resetToken?: string;
-      user?: { profileCompleted: boolean; role: "USER" | "ADMIN" };
+      user?: { step: OnboardingStep };
     }>("/api/auth/otp/verify", {
       email: flow.email,
       purpose: flow.purpose,
@@ -135,12 +136,7 @@ export default function OtpPage() {
     clearAuthFlow();
     clearMeCache();
     const user = result.data.user;
-    const destination =
-      user?.role === "ADMIN"
-        ? "/admin"
-        : flow.purpose === "SIGNUP" || !user?.profileCompleted
-          ? "/auth/profile-setup"
-          : safeNext(flow.next);
+    const destination = user ? pathForStep(user.step, safeNext(flow.next)) : "/auth/profile-setup";
     router.replace(destination);
     router.refresh();
   }

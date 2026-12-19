@@ -4,6 +4,6 @@ import HeaderActions, { useNotifications } from "@/components/layout/HeaderActio
 
 /** The app header's signed-in controls, on the landing page's dark hero. */
 export default function LandingAccountActions() {
-  const { notifications, markSeen } = useNotifications();
-  return <HeaderActions notifications={notifications} onOpenNotifications={markSeen} onDark />;
+  const { notifications, markRead } = useNotifications();
+  return <HeaderActions notifications={notifications} onMarkRead={markRead} onDark />;
 }

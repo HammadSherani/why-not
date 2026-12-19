@@ -89,13 +89,25 @@ live in `server/validations/*` and are reused by both API routes and services.
 
 ## Admin
 
-Admins review reports and selfie verifications and can suspend accounts at `/admin`.
-The role can only be granted from the command line, for an account that already exists:
+There is exactly **one admin**. It reviews KYC selfies and reports, manages users, plan
+categories and interests at `/admin`. Set `ADMIN_EMAIL` and `ADMIN_PASSWORD` (optionally
+`ADMIN_FIRST_NAME`, `ADMIN_LAST_NAME`) in `.env`, then:
 
 ```bash
-npm run make-admin -- someone@example.com
-npm run make-admin -- someone@example.com --remove
+npm run seed:admin
 ```
+
+Running it again updates the password. It refuses to create a second admin, and the app has
+no way to promote a user.
+
+## Push notifications (Firebase)
+
+In-app notifications are stored and polled (no sockets on Vercel). Web push is added on top with Firebase Cloud Messaging and stays off until these `.env` values are set:
+
+- **Server** (from the service-account JSON: `project_id`, `client_email`, `private_key`): `FIREBASE_PROJECT_ID`, `FIREBASE_CLIENT_EMAIL`, `FIREBASE_PRIVATE_KEY` (keep the `\n` escapes, in quotes).
+- **Browser** (Firebase console → Project settings → General → Your apps → Web app config, and Cloud Messaging → Web Push certificates): `NEXT_PUBLIC_FIREBASE_API_KEY`, `NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN`, `NEXT_PUBLIC_FIREBASE_PROJECT_ID`, `NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID`, `NEXT_PUBLIC_FIREBASE_APP_ID`, `NEXT_PUBLIC_FIREBASE_VAPID_KEY`.
+
+Users turn push on from the bell menu (the browser asks for permission). The service worker is `public/push-sw.js`; devices are stored in `PushDevice` and removed on log out or when Firebase reports them gone. Never commit the service-account JSON (`*firebase-adminsdk*.json` is git-ignored).
 
 ## Rate limiting
 

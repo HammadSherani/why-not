@@ -1,5 +1,7 @@
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
+import { taxonomyService } from "@/server/services/taxonomy.service";
+import { notificationService } from "@/server/services/notification.service";
 import { destroyImages, isOwnImage } from "@/server/cloudinary";
 import { ageFrom } from "@/server/age";
 import { isObjectId } from "@/server/errors";
@@ -66,6 +68,9 @@ const localHour = (date: Date, tz: number) => new Date(date.getTime() - tz * 60_
 
 export const planService = {
   async create(organizerId: string, input: CreatePlanInput) {
+    if (!(await taxonomyService.isActiveCategory(input.category))) {
+      throw new PlanError(400, "INVALID_CATEGORY", "Please pick a category");
+    }
     if (!input.photos.every((photo) => isOwnImage(photo, organizerId, "plan"))) {
       throw new PlanError(400, "INVALID_PHOTO", "Photos must be uploaded through Why Not?");
     }
@@ -227,7 +232,7 @@ export const planService = {
     if (!isObjectId(planId)) throw notFound();
     const plan = await prisma.plan.findUnique({
       where: { id: planId },
-      select: { organizerId: true, status: true, startsAt: true },
+      select: { organizerId: true, status: true, startsAt: true, title: true },
     });
     if (!plan || (await blockedUserIds(requesterId)).includes(plan.organizerId)) throw notFound();
     if (plan.organizerId === requesterId) throw new PlanError(400, "OWN_PLAN", "You can't join your own plan");
@@ -243,10 +248,18 @@ export const planService = {
     if (existing) throw alreadyRequested();
 
     try {
-      return await prisma.planRequest.create({
+      const request = await prisma.planRequest.create({
         data: { planId, requesterId, message: message || null },
-        select: { id: true, status: true, createdAt: true },
+        select: { id: true, status: true, createdAt: true, requester: { select: { firstName: true } } },
       });
+      await notificationService.createSafely({
+        userId: plan.organizerId,
+        type: "REQUEST_RECEIVED",
+        title: "New join request",
+        body: `${request.requester.firstName} wants to join "${plan.title}"`,
+        link: `/plan/my-plan/${planId}`,
+      });
+      return { id: request.id, status: request.status, createdAt: request.createdAt };
     } catch (error) {
       // A double tap sent two requests at once: the unique index let only one through.
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") throw alreadyRequested();
@@ -305,7 +318,26 @@ export const planService = {
     // Retrying re-reads the plan, which is MATCHED by then, so the other call gets a clear 409.
     for (let attempt = 1; ; attempt++) {
       try {
-        return await acceptOnce(requestId, organizerId);
+        const { match, title, organizerName, declinedIds } = await acceptOnce(requestId, organizerId);
+        await Promise.all([
+          notificationService.createSafely({
+            userId: match.participantId,
+            type: "REQUEST_ACCEPTED",
+            title: "It's a match!",
+            body: `${organizerName} accepted you for "${title}". Say hi!`,
+            link: `/chat?match=${match.id}`,
+          }),
+          ...declinedIds.map((userId) =>
+            notificationService.createSafely({
+              userId,
+              type: "REQUEST_DECLINED",
+              title: "Plan is taken",
+              body: `"${title}" found its match. Keep swiping — there are more plans waiting.`,
+              link: "/discover",
+            })
+          ),
+        ]);
+        return match;
       } catch (error) {
         const conflict = error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2034";
         if (!conflict) throw error;
@@ -318,13 +350,20 @@ export const planService = {
     if (!isObjectId(requestId)) throw new PlanError(404, "REQUEST_NOT_FOUND", "This request could not be found");
     const request = await prisma.planRequest.findUnique({
       where: { id: requestId },
-      select: { status: true, plan: { select: { organizerId: true } } },
+      select: { status: true, requesterId: true, plan: { select: { organizerId: true, title: true } } },
     });
     if (!request || request.plan.organizerId !== organizerId) {
       throw new PlanError(404, "REQUEST_NOT_FOUND", "This request could not be found");
     }
     if (request.status !== "PENDING") throw new PlanError(409, "REQUEST_CLOSED", "This request was already answered");
     await prisma.planRequest.update({ where: { id: requestId }, data: { status: "REJECTED" } });
+    await notificationService.createSafely({
+      userId: request.requesterId,
+      type: "REQUEST_DECLINED",
+      title: "Request declined",
+      body: `Your request to join "${request.plan.title}" wasn't accepted this time.`,
+      link: "/discover",
+    });
   },
 };
 
@@ -333,7 +372,12 @@ function acceptOnce(requestId: string, organizerId: string) {
   return prisma.$transaction(async (tx) => {
     const request = await tx.planRequest.findUnique({
       where: { id: requestId },
-      select: { id: true, status: true, requesterId: true, plan: { select: { id: true, organizerId: true, status: true } } },
+      select: {
+        id: true,
+        status: true,
+        requesterId: true,
+        plan: { select: { id: true, organizerId: true, status: true, title: true, organizer: { select: { firstName: true } } } },
+      },
     });
     if (!request || request.plan.organizerId !== organizerId) {
       throw new PlanError(404, "REQUEST_NOT_FOUND", "This request could not be found");
@@ -354,12 +398,16 @@ function acceptOnce(requestId: string, organizerId: string) {
     }
 
     await tx.planRequest.update({ where: { id: request.id }, data: { status: "ACCEPTED" } });
+    const others = await tx.planRequest.findMany({
+      where: { planId: request.plan.id, status: "PENDING" },
+      select: { requesterId: true },
+    });
     await tx.planRequest.updateMany({
       where: { planId: request.plan.id, status: "PENDING" },
       data: { status: "REJECTED" },
     });
     await tx.plan.update({ where: { id: request.plan.id }, data: { status: "MATCHED" } });
-    return tx.match.create({
+    const match = await tx.match.create({
       data: {
         planId: request.plan.id,
         requestId: request.id,
@@ -368,5 +416,11 @@ function acceptOnce(requestId: string, organizerId: string) {
       },
       select: { id: true, planId: true, participantId: true },
     });
+    return {
+      match,
+      title: request.plan.title,
+      organizerName: request.plan.organizer.firstName,
+      declinedIds: others.map((other) => other.requesterId),
+    };
   });
 }

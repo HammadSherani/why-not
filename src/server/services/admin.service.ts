@@ -2,8 +2,15 @@ import type { Prisma } from "@prisma/client";
 import { HTTP_STATUS } from "@/constants";
 import { prisma } from "@/lib/prisma";
 import { ServiceError, isObjectId } from "@/server/errors";
-import { notDeleted } from "@/server/services/user.service";
-import type { ResolveReportInput } from "@/server/validations/admin.schema";
+import { notDeleted, userService } from "@/server/services/user.service";
+import type { ResolveReportInput, UsersQuery, VerificationDecisionInput } from "@/server/validations/admin.schema";
+import { notificationService } from "@/server/services/notification.service";
+import { sendKycDecisionEmail } from "@/server/mail/kyc";
+import { sendAccountStatusEmail } from "@/server/mail/account";
+import { destroyImages } from "@/server/cloudinary";
+import { kycReasonLabel } from "@/lib/kyc";
+
+const USERS_PAGE_SIZE = 20;
 
 const userNotFound = () => new ServiceError(HTTP_STATUS.NOT_FOUND, "USER_NOT_FOUND", "This user could not be found");
 
@@ -123,39 +130,164 @@ export const adminService = {
     });
   },
 
-  /** Selfies waiting for review, oldest first, with the profile photos to compare against. */
-  listVerifications() {
-    return prisma.user.findMany({
-      where: { AND: [notDeleted, { verificationStatus: "PENDING" }] },
+  /**
+   * KYC queue by status (pending: oldest first; decided: newest first), with the profile photos to
+   * compare against and every earlier submission for context.
+   */
+  async listVerifications(status: "PENDING" | "VERIFIED" | "REJECTED") {
+    const users = await prisma.user.findMany({
+      where: { AND: [notDeleted, { verificationStatus: status }, { role: "USER" }] },
       select: { ...adminUserSelect, selfie: true, photos: true, birthDate: true, updatedAt: true },
-      orderBy: { updatedAt: "asc" },
+      orderBy: { updatedAt: status === "PENDING" ? "asc" : "desc" },
       take: 50,
+    });
+    const submissions = await prisma.kycSubmission.findMany({
+      where: { userId: { in: users.map((user) => user.id) } },
+      select: { id: true, userId: true, selfie: true, status: true, rejectReason: true, rejectNote: true, reviewedAt: true, createdAt: true },
+      orderBy: { createdAt: "desc" },
+    });
+    return users.map((user) => {
+      const own = submissions.filter((submission) => submission.userId === user.id);
+      const [latest, ...earlier] = own;
+      return {
+        ...user,
+        submittedAt: latest?.createdAt ?? user.updatedAt,
+        reviewedAt: latest?.reviewedAt ?? null,
+        rejectReason: latest?.rejectReason ?? null,
+        rejectNote: latest?.rejectNote ?? null,
+        history: earlier.map((submission) => ({
+          id: submission.id,
+          selfie: submission.selfie,
+          status: submission.status,
+          rejectReason: submission.rejectReason,
+          rejectNote: submission.rejectNote,
+          reviewedAt: submission.reviewedAt,
+          createdAt: submission.createdAt,
+        })),
+      };
     });
   },
 
-  async decideVerification(userId: string, decision: "APPROVE" | "REJECT") {
+  /**
+   * Approves or rejects the pending KYC selfie. The user is told in-app and by email; a rejection
+   * carries the reason (and note) so they know what to fix before resubmitting.
+   */
+  async decideVerification(userId: string, adminId: string, input: VerificationDecisionInput) {
     if (!isObjectId(userId)) throw userNotFound();
-    const result = await prisma.user.updateMany({
-      where: { id: userId, verificationStatus: "PENDING" },
-      data: { verificationStatus: decision === "APPROVE" ? "VERIFIED" : "REJECTED" },
+    const approved = input.decision === "APPROVE";
+    const reason = input.decision === "REJECT" ? input.reason : null;
+    const note = input.decision === "REJECT" ? input.note || null : null;
+    const now = new Date();
+
+    const user = await prisma.$transaction(async (tx) => {
+      const found = await tx.user.findUnique({
+        where: { id: userId },
+        select: { email: true, firstName: true, selfie: true, verificationStatus: true, deletedAt: true },
+      });
+      if (!found || found.deletedAt) throw userNotFound();
+      if (found.verificationStatus !== "PENDING") {
+        throw new ServiceError(HTTP_STATUS.CONFLICT, "NOT_PENDING", "This verification is no longer pending");
+      }
+      const status = approved ? "VERIFIED" : "REJECTED";
+      await tx.user.update({ where: { id: userId }, data: { verificationStatus: status } });
+
+      const decision = { status, rejectReason: reason, rejectNote: note, reviewedById: adminId, reviewedAt: now } as const;
+      const latest = await tx.kycSubmission.findFirst({
+        where: { userId, status: "PENDING" },
+        orderBy: { createdAt: "desc" },
+        select: { id: true },
+      });
+      if (latest) {
+        await tx.kycSubmission.update({ where: { id: latest.id }, data: decision });
+      } else if (found.selfie) {
+        // Submitted before KYC history existed: record it now so the decision is kept.
+        await tx.kycSubmission.create({ data: { userId, selfie: found.selfie, ...decision } });
+      }
+      return found;
     });
-    if (result.count === 0) {
-      throw new ServiceError(HTTP_STATUS.CONFLICT, "NOT_PENDING", "This verification is no longer pending");
+
+    await notificationService.createSafely(
+      approved
+        ? {
+            userId,
+            type: "KYC_APPROVED",
+            title: "You're verified!",
+            body: "Your identity is verified. You now have full access — go find your first plan.",
+            link: "/discover",
+          }
+        : {
+            userId,
+            type: "KYC_REJECTED",
+            title: "Verification not approved",
+            body: `${kycReasonLabel(reason)}.${note ? ` ${note}` : ""} Please submit a new selfie.`,
+            link: "/verification",
+          }
+    );
+    try {
+      await sendKycDecisionEmail({ to: user.email, firstName: user.firstName, approved, reason, note });
+    } catch (error) {
+      // The decision and in-app notification stand even if the email fails.
+      console.error("KYC decision email failed", error);
     }
   },
 
-  /** Search by name, email or username; newest first. Deleted accounts are included (and flagged). */
-  async searchUsers(q?: string) {
+  /**
+   * Users for the admin table: search by name, email or username, filter by account state,
+   * newest first, 20 per page. The admin account itself is not listed. Counts per state feed the tabs.
+   */
+  async searchUsers({ q, status, page, sort, joined }: UsersQuery) {
     const contains = (field: "firstName" | "lastName" | "email" | "username") => ({
       [field]: { contains: q, mode: "insensitive" as const },
     });
-    const users = await prisma.user.findMany({
-      where: q ? { OR: [contains("firstName"), contains("lastName"), contains("email"), contains("username")] } : {},
-      select: { ...adminUserSelect, _count: { select: { plans: true, reportsReceived: true } } },
-      orderBy: { createdAt: "desc" },
-      take: 50,
-    });
-    return users.map(({ _count, ...user }) => ({ ...user, plansCount: _count.plans, reportsCount: _count.reportsReceived }));
+    const search: Prisma.UserWhereInput = q
+      ? { OR: [contains("firstName"), contains("lastName"), contains("email"), contains("username")] }
+      : {};
+    const active: Prisma.UserWhereInput = { OR: [{ suspendedAt: null }, { suspendedAt: { isSet: false } }] };
+    const byStatus: Record<UsersQuery["status"], Prisma.UserWhereInput> = {
+      ALL: {},
+      VERIFIED: { AND: [active, { verificationStatus: "VERIFIED" }] },
+      PENDING: { AND: [active, { verificationStatus: "PENDING" }] },
+      REJECTED: { AND: [active, { verificationStatus: "REJECTED" }] },
+      UNVERIFIED: { AND: [active, { verificationStatus: "NONE" }] },
+      SUSPENDED: { suspendedAt: isSetDate },
+    };
+    const joinedSince: Prisma.UserWhereInput =
+      joined === "ANY" ? {} : { createdAt: { gte: new Date(Date.now() - Number(joined) * 24 * 60 * 60 * 1000) } };
+    const base: Prisma.UserWhereInput = { AND: [notDeleted, { role: "USER" }, search, joinedSince] };
+    const orderBy: Record<UsersQuery["sort"], Prisma.UserOrderByWithRelationInput[]> = {
+      NEWEST: [{ createdAt: "desc" }],
+      OLDEST: [{ createdAt: "asc" }],
+      NAME_ASC: [{ firstName: "asc" }, { lastName: "asc" }],
+      NAME_DESC: [{ firstName: "desc" }, { lastName: "desc" }],
+    };
+    const where: Prisma.UserWhereInput = { AND: [base, byStatus[status]] };
+
+    const [users, total, ...tabCounts] = await Promise.all([
+      prisma.user.findMany({
+        where,
+        select: {
+          ...adminUserSelect,
+          location: true,
+          emailVerified: true,
+          _count: { select: { plans: true, reportsReceived: true } },
+        },
+        orderBy: orderBy[sort],
+        skip: (page - 1) * USERS_PAGE_SIZE,
+        take: USERS_PAGE_SIZE,
+      }),
+      prisma.user.count({ where }),
+      ...(Object.keys(byStatus) as UsersQuery["status"][]).map((key) =>
+        prisma.user.count({ where: { AND: [base, byStatus[key]] } })
+      ),
+    ]);
+    const counts = Object.fromEntries(Object.keys(byStatus).map((key, index) => [key, tabCounts[index]]));
+    return {
+      users: users.map(({ _count, ...user }) => ({ ...user, plansCount: _count.plans, reportsCount: _count.reportsReceived })),
+      total,
+      page,
+      pageSize: USERS_PAGE_SIZE,
+      counts: counts as Record<UsersQuery["status"], number>,
+    };
   },
 
   /**
@@ -169,7 +301,7 @@ export const adminService = {
     }
     const user = await prisma.user.findUnique({
       where: { id: userId },
-      select: { role: true, deletedAt: true, suspendedAt: true },
+      select: { role: true, deletedAt: true, suspendedAt: true, email: true, firstName: true },
     });
     if (!user || user.deletedAt) throw userNotFound();
     if (user.suspendedAt) {
@@ -188,7 +320,9 @@ export const adminService = {
     await prisma.$transaction([
       prisma.user.update({
         where: { id: userId },
-        data: { suspendedAt: new Date(), suspendedReason: reason, tokenVersion: { increment: 1 } },
+        // The session is kept on purpose: every guard rejects suspended users, and the app
+        // then shows them the "account inactive" screen instead of a plain sign-in page.
+        data: { suspendedAt: new Date(), suspendedReason: reason },
       }),
       prisma.plan.updateMany({ where: { id: { in: planIds } }, data: { status: "CANCELLED" } }),
       prisma.planRequest.updateMany({
@@ -200,17 +334,155 @@ export const adminService = {
         data: { status: "CANCELLED" },
       }),
     ]);
+    await sendAccountStatusEmail({ to: user.email, firstName: user.firstName, event: "DEACTIVATED", reason }).catch((error) =>
+      console.error("Deactivation email failed", error)
+    );
   },
 
-  /** Lets the user sign in again. Cancelled plans stay cancelled. */
+  /**
+   * Everything the admin needs on one user's page: profile, activity counts, recent plans and
+   * the full KYC history (newest first) for reviewing the current selfie.
+   */
+  async userDetail(userId: string) {
+    if (!isObjectId(userId)) throw userNotFound();
+    const user = await prisma.user.findFirst({
+      where: { AND: [{ id: userId }, notDeleted, { role: "USER" }] },
+      select: {
+        ...adminUserSelect,
+        phone: true,
+        gender: true,
+        birthDate: true,
+        bio: true,
+        location: true,
+        interests: true,
+        photos: true,
+        selfie: true,
+        emailVerified: true,
+        profileCompleted: true,
+        updatedAt: true,
+        _count: {
+          select: {
+            plans: true,
+            planRequests: true,
+            organizedMatches: true,
+            participatedMatches: true,
+            reportsReceived: true,
+            reportsMade: true,
+          },
+        },
+      },
+    });
+    if (!user) throw userNotFound();
+
+    const [submissions, recentPlans] = await Promise.all([
+      prisma.kycSubmission.findMany({
+        where: { userId },
+        select: { id: true, selfie: true, status: true, rejectReason: true, rejectNote: true, reviewedAt: true, createdAt: true },
+        orderBy: { createdAt: "desc" },
+      }),
+      prisma.plan.findMany({
+        where: { organizerId: userId },
+        select: { id: true, title: true, category: true, status: true, startsAt: true, createdAt: true },
+        orderBy: { createdAt: "desc" },
+        take: 5,
+      }),
+    ]);
+
+    const { _count, ...profile } = user;
+    return {
+      ...profile,
+      counts: {
+        plans: _count.plans,
+        requests: _count.planRequests,
+        matches: _count.organizedMatches + _count.participatedMatches,
+        reportsReceived: _count.reportsReceived,
+        reportsMade: _count.reportsMade,
+      },
+      submissions,
+      recentPlans,
+    };
+  },
+
+  /**
+   * Deletes a member's account and everything they made: plans nobody matched on (with their
+   * requests, skips and photos), their own unmatched requests, skips, notifications, KYC history
+   * and devices; then the profile wipe from "Delete account". Plans and requests that are part of
+   * someone else's chat are kept (cancelled) so the other person's history still works.
+   * The user is told by email. The admin account can't be deleted here.
+   */
+  async deleteUser(userId: string, adminId: string, reason?: string) {
+    if (!isObjectId(userId)) throw userNotFound();
+    if (userId === adminId) {
+      throw new ServiceError(HTTP_STATUS.BAD_REQUEST, "SELF", "You can't delete your own account here");
+    }
+    const user = await prisma.user.findUnique({
+      where: { id: userId },
+      select: { role: true, deletedAt: true, email: true, firstName: true },
+    });
+    if (!user || user.deletedAt) throw userNotFound();
+    if (user.role === "ADMIN") {
+      throw new ServiceError(HTTP_STATUS.BAD_REQUEST, "ADMIN_TARGET", "The admin account can't be deleted");
+    }
+
+    const plans = await prisma.plan.findMany({
+      where: { organizerId: userId },
+      select: { id: true, photos: true, _count: { select: { matches: true, sharedMessages: true } } },
+    });
+    const removable = plans.filter((plan) => plan._count.matches === 0 && plan._count.sharedMessages === 0);
+    const removableIds = removable.map((plan) => plan.id);
+    const keptIds = plans.filter((plan) => !removableIds.includes(plan.id)).map((plan) => plan.id);
+    const matchedRequestIds = (
+      await prisma.match.findMany({ where: { participantId: userId }, select: { requestId: true } })
+    ).map((match) => match.requestId);
+    const selfies = await prisma.kycSubmission.findMany({ where: { userId }, select: { selfie: true } });
+
+    await prisma.$transaction([
+      prisma.planRequest.deleteMany({ where: { planId: { in: removableIds } } }),
+      prisma.planSkip.deleteMany({ where: { planId: { in: removableIds } } }),
+      prisma.plan.deleteMany({ where: { id: { in: removableIds } } }),
+      prisma.plan.updateMany({ where: { id: { in: keptIds }, status: "ACTIVE" }, data: { status: "CANCELLED" } }),
+      prisma.planRequest.updateMany({ where: { planId: { in: keptIds }, status: "PENDING" }, data: { status: "REJECTED" } }),
+      prisma.planRequest.deleteMany({ where: { requesterId: userId, id: { notIn: matchedRequestIds } } }),
+      prisma.planSkip.deleteMany({ where: { userId } }),
+      prisma.notification.deleteMany({ where: { userId } }),
+      prisma.kycSubmission.deleteMany({ where: { userId } }),
+      prisma.pushDevice.deleteMany({ where: { userId } }),
+    ]);
+    await userService.deleteAccount(userId);
+
+    await destroyImages(removable.flatMap((plan) => plan.photos.map((photo) => photo.publicId)), "plan").catch(() => {});
+    await destroyImages(selfies.map((submission) => submission.selfie.publicId), "selfie").catch(() => {});
+    await sendAccountStatusEmail({ to: user.email, firstName: user.firstName, event: "DELETED", reason }).catch((error) =>
+      console.error("Deletion email failed", error)
+    );
+  },
+
+  /**
+   * Lets the user sign in again. Upcoming plans that were switched off by the deactivation come
+   * back live; plans whose time has passed stay cancelled. The user is told by email.
+   */
   async unsuspendUser(userId: string) {
     if (!isObjectId(userId)) throw userNotFound();
-    const result = await prisma.user.updateMany({
-      where: { id: userId, suspendedAt: isSetDate },
-      data: { suspendedAt: null, suspendedReason: null },
+    const user = await prisma.user.findUnique({
+      where: { id: userId },
+      select: { suspendedAt: true, deletedAt: true, email: true, firstName: true },
     });
-    if (result.count === 0) {
+    if (!user || user.deletedAt) throw userNotFound();
+    if (!user.suspendedAt) {
       throw new ServiceError(HTTP_STATUS.CONFLICT, "NOT_SUSPENDED", "This account is not suspended");
     }
+    // Plans cancelled at (or after) the moment of deactivation were switched off by it: the user
+    // couldn't touch them while inactive. A second of slack covers the separate writes.
+    const switchedOffSince = new Date(user.suspendedAt.getTime() - 1000);
+    await prisma.$transaction([
+      prisma.plan.updateMany({
+        where: { organizerId: userId, status: "CANCELLED", updatedAt: { gte: switchedOffSince }, startsAt: { gt: new Date() } },
+        data: { status: "ACTIVE" },
+      }),
+      prisma.user.update({ where: { id: userId }, data: { suspendedAt: null, suspendedReason: null } }),
+    ]);
+    await sendAccountStatusEmail({ to: user.email, firstName: user.firstName, event: "REACTIVATED" }).catch((error) =>
+      console.error("Reactivation email failed", error)
+    );
   },
 };

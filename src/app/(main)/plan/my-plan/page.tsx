@@ -1,17 +1,19 @@
 "use client";
 
 import Image from "next/image";
+import { useCategories } from "@/hooks/use-taxonomy";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { BadgeCheck, Bell, CalendarDays, Eye, MapPin, MoreVertical } from "lucide-react";
 import { apiGet } from "@/lib/api-client";
-import { categoryIcon, categoryLabel, formatPlanWhen, planImage } from "@/lib/plans";
+import { formatPlanWhen, planImage } from "@/lib/plans";
 import type { PlanPrivate } from "@/types";
 
 type MyPlan = PlanPrivate & { pendingRequests: number };
 type Tab = "active" | "previous";
 
 export default function MyPlanListPage() {
+  const categories = useCategories();
   const [tab, setTab] = useState<Tab>("active");
   const [plansByTab, setPlansByTab] = useState<Partial<Record<Tab, MyPlan[]>>>({});
   const [error, setError] = useState<string | null>(null);
@@ -63,7 +65,7 @@ export default function MyPlanListPage() {
 
       <div className="mt-6 grid grid-cols-2 gap-5 sm:grid-cols-3 xl:grid-cols-4">
         {visiblePlans?.map((plan) => {
-          const Icon = categoryIcon(plan.category);
+          const Icon = categories.icon(plan.category);
           return (
             <Link
               key={plan.id}
@@ -80,7 +82,7 @@ export default function MyPlanListPage() {
                 />
                 <span className="absolute left-2.5 top-2.5 flex items-center gap-1 rounded-full bg-[#ff5870] px-2.5 py-1 text-[11px] font-semibold text-white">
                   {Icon && <Icon size={11} />}
-                  {categoryLabel(plan.category)}
+                  {categories.label(plan.category)}
                 </span>
                 {plan.status !== "ACTIVE" && (
                   <span className="absolute right-2.5 top-2.5 rounded-full bg-black/70 px-2.5 py-1 text-[11px] font-semibold capitalize text-white">

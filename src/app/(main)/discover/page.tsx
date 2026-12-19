@@ -17,12 +17,11 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent } from "react";
 import toast from "react-hot-toast";
 import { DateInput, toIsoDate } from "@/components/ui/DateTimeInputs";
-import { categories } from "@/lib/categories";
+import { useCategories } from "@/hooks/use-taxonomy";
+import { iconFor } from "@/lib/icon-for";
 import { useDebounce } from "@/hooks/use-debounce";
 import { apiDelete, apiGet, apiPost, errorMessage } from "@/lib/api-client";
 import {
-  categoryLabel,
-  categoryValue,
   formatDuration,
   formatPlanDateTime,
   formatPlanWhen,
@@ -99,6 +98,8 @@ export default function DiscoverPage() {
   const [isDetailsOpen, setIsDetailsOpen] = useState(false);
   const [search, setSearch] = useState("");
   const debouncedSearch = useDebounce(search.trim(), 400);
+  const categories = useCategories();
+  /** Selected category keys. */
   const [selectedCategories, setSelectedCategories] = useState<string[]>([]);
   const [applied, setApplied] = useState<AppliedFilters>(defaultFilters);
 
@@ -134,7 +135,7 @@ export default function DiscoverPage() {
 
   const query = useMemo(() => {
     const params = new URLSearchParams();
-    if (selectedCategories.length) params.set("categories", selectedCategories.map(categoryValue).join(","));
+    if (selectedCategories.length) params.set("categories", selectedCategories.join(","));
     if (debouncedSearch) params.set("q", debouncedSearch);
     if (applied.payment) params.set("payment", applied.payment);
     const { from, to } = dateWindow(applied.dateRange, applied.customDate);
@@ -150,17 +151,21 @@ export default function DiscoverPage() {
   }, [selectedCategories, debouncedSearch, applied]);
 
   // Links like the footer's "Hiking" open /discover?category=Hiking (comma-separated for several).
-  // Read once on mount (the URL isn't known while prerendering), before the first fetch.
+  // Read once, after the category list has loaded (the URL isn't known while prerendering),
+  // before the first fetch. Names and keys both work.
   const [urlChecked, setUrlChecked] = useState(false);
+  const categoriesReady = !categories.isLoading;
+  const findCategory = categories.find;
   useEffect(() => {
+    if (!categoriesReady || urlChecked) return;
     const fromUrl = (new URLSearchParams(window.location.search).get("category") ?? "")
       .split(",")
-      .map((name) => categories.find((category) => category.label.toLowerCase() === name.trim().toLowerCase())?.label)
-      .filter((label): label is string => !!label);
+      .map((name) => findCategory(name.trim())?.key)
+      .filter((key): key is string => !!key);
     // eslint-disable-next-line react-hooks/set-state-in-effect
     if (fromUrl.length) setSelectedCategories([...new Set(fromUrl)]);
     setUrlChecked(true);
-  }, []);
+  }, [categoriesReady, urlChecked, findCategory]);
 
   // Only the newest request may update the feed, so a slow older one can't overwrite fresh results.
   const latestRequest = useRef(0);
@@ -388,25 +393,28 @@ export default function DiscoverPage() {
         </div>
 
         <div className="mt-5 flex gap-3 overflow-x-auto pb-2">
-          {categories.map(({ label, icon: Icon }) => (
-            <button
-              key={label}
-              type="button"
-              onClick={() =>
-                setSelectedCategories((current) =>
-                  current.length === 1 && current[0] === label ? [] : [label],
-                )
-              }
-              className={`flex shrink-0 items-center gap-2 rounded-md border px-4 py-2.5 text-sm transition-colors ${
-                selectedCategories.includes(label)
-                  ? "border-[#ff5870] bg-[#ff5870] text-white"
-                  : "border-black/10 bg-black/[0.03] text-black/70 hover:border-black/30 dark:border-white/20 dark:bg-white/[0.08] dark:text-white/75 dark:hover:border-white/50"
-              }`}
-            >
-              <Icon size={16} />
-              {label}
-            </button>
-          ))}
+          {categories.options.map(({ key, name, icon }) => {
+            const Icon = iconFor(icon);
+            return (
+              <button
+                key={key}
+                type="button"
+                onClick={() =>
+                  setSelectedCategories((current) =>
+                    current.length === 1 && current[0] === key ? [] : [key],
+                  )
+                }
+                className={`flex shrink-0 items-center gap-2 rounded-md border px-4 py-2.5 text-sm transition-colors ${
+                  selectedCategories.includes(key)
+                    ? "border-[#ff5870] bg-[#ff5870] text-white"
+                    : "border-black/10 bg-black/[0.03] text-black/70 hover:border-black/30 dark:border-white/20 dark:bg-white/[0.08] dark:text-white/75 dark:hover:border-white/50"
+                }`}
+              >
+                <Icon size={16} />
+                {name}
+              </button>
+            );
+          })}
         </div>
 
         <div id="discover" className="mt-10 grid gap-12 lg:min-h-[calc(100vh-15rem)] lg:grid-cols-[0.85fr_1.15fr] lg:items-center xl:gap-20">
@@ -576,20 +584,21 @@ export default function DiscoverPage() {
 
               <FilterSection title="Activity" hint={filterActivities.length ? `${filterActivities.length} selected` : "Any"}>
                 <div className="flex flex-wrap gap-2">
-                  {categories.map(({ label, icon: Icon }) => {
-                    const selected = filterActivities.includes(label);
+                  {categories.options.map(({ key, name, icon }) => {
+                    const Icon = iconFor(icon);
+                    const selected = filterActivities.includes(key);
                     return (
                       <FilterChip
-                        key={label}
+                        key={key}
                         selected={selected}
                         onClick={() =>
                           setFilterActivities((current) =>
-                            selected ? current.filter((item) => item !== label) : [...current, label],
+                            selected ? current.filter((item) => item !== key) : [...current, key],
                           )
                         }
                       >
                         <Icon size={14} />
-                        {label}
+                        {name}
                       </FilterChip>
                     );
                   })}
@@ -715,6 +724,7 @@ function FilterChip({ selected, onClick, children }: { selected: boolean; onClic
 }
 
 function PlanDetailsModal({ plan, onClose }: { plan: PlanSummary; onClose: () => void }) {
+  const categories = useCategories();
   const [visible, setVisible] = useState(false);
 
   useEffect(() => {
@@ -762,7 +772,7 @@ function PlanDetailsModal({ plan, onClose }: { plan: PlanSummary; onClose: () =>
               {plan.title}
             </h2>
             <p className="mt-2 text-base font-medium text-black/80 dark:text-white/90">
-              {categoryLabel(plan.category)} – {formatPlanWhen(plan.startsAt)} {plan.city}
+              {categories.label(plan.category)} – {formatPlanWhen(plan.startsAt)} {plan.city}
             </p>
           </div>
           <button
@@ -919,6 +929,7 @@ function PlanCard({
   actionsDisabled: boolean;
   infoDisabled?: boolean;
 }) {
+  const categories = useCategories();
   return (
     <article
       key={keyId}
@@ -931,7 +942,7 @@ function PlanCard({
         <div className="absolute inset-0 bg-gradient-to-t from-black via-black/20 to-transparent" />
         <div className="absolute inset-x-4 bottom-4">
           <span className="rounded-full bg-[#ff6870] px-2.5 py-1.5 text-xs font-semibold text-white">
-            {categoryLabel(plan.category)}
+            {categories.label(plan.category)}
           </span>
           <h2 className="mt-3 text-base font-semibold">
             {plan.organizer.firstName}, {plan.organizerAge}

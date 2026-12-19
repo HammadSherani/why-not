@@ -24,6 +24,12 @@ const envSchema = z.object({
   CLOUDINARY_CLOUD_NAME: z.string().optional(),
   CLOUDINARY_API_KEY: z.string().optional(),
   CLOUDINARY_API_SECRET: z.string().optional(),
+
+  // Firebase Admin (push notifications). Copy these from the service-account JSON
+  // (project_id, client_email, private_key). Push is skipped until all three are set.
+  FIREBASE_PROJECT_ID: blank(z.string().optional()),
+  FIREBASE_CLIENT_EMAIL: blank(z.string().optional()),
+  FIREBASE_PRIVATE_KEY: blank(z.string().optional()),
 });
 
 const parsed = envSchema.safeParse(process.env);

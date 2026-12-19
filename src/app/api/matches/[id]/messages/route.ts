@@ -1,6 +1,6 @@
 import { HTTP_STATUS } from "@/constants";
-import { ok, parseBody, parseQuery, unauthorized } from "@/server/http";
-import { getCurrentUser } from "@/server/auth/session";
+import { ok, parseBody, parseQuery } from "@/server/http";
+import { requireVerifiedUser } from "@/server/auth/access";
 import { handleServiceError } from "@/server/errors";
 import { limit, rateRules } from "@/server/rate-limit";
 import { chatService } from "@/server/services/chat.service";
@@ -10,8 +10,8 @@ type Params = { params: Promise<{ id: string }> };
 
 /** Messages, oldest first. `?after=` for polling, `?before=` for older history. */
 export async function GET(req: Request, { params }: Params) {
-  const user = await getCurrentUser();
-  if (!user) return unauthorized();
+  const { user: user, response: denied } = await requireVerifiedUser();
+  if (denied) return denied;
   const { id } = await params;
 
   const { data, response } = parseQuery(req, messagesQuerySchema);
@@ -26,8 +26,8 @@ export async function GET(req: Request, { params }: Params) {
 
 /** Body: { kind: "TEXT", text } or { kind: "PLAN", planId } */
 export async function POST(req: Request, { params }: Params) {
-  const user = await getCurrentUser();
-  if (!user) return unauthorized();
+  const { user: user, response: denied } = await requireVerifiedUser();
+  if (denied) return denied;
   const { id } = await params;
 
   const { data, response } = await parseBody(req, sendMessageSchema);

@@ -9,7 +9,17 @@ import { SESSION_COOKIE } from "@/server/auth/session-cookie";
 // cryptographically valid but revoked (password changed elsewhere, account deleted), and
 // redirecting on it would lock the user out of the login page.
 
-const protectedPrefixes = ["/discover", "/chat", "/plan", "/profile", "/users", "/admin", "/auth/profile-setup"];
+const protectedPrefixes = [
+  "/discover",
+  "/chat",
+  "/plan",
+  "/profile",
+  "/users",
+  "/admin",
+  "/auth/profile-setup",
+  "/verification",
+  "/notifications",
+];
 
 const matches = (path: string, prefix: string) => path === prefix || path.startsWith(`${prefix}/`);
 
@@ -27,5 +37,15 @@ export async function proxy(req: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/discover/:path*", "/chat/:path*", "/plan/:path*", "/profile/:path*", "/users/:path*", "/admin/:path*", "/auth/profile-setup/:path*"],
+  matcher: [
+    "/discover/:path*",
+    "/chat/:path*",
+    "/plan/:path*",
+    "/profile/:path*",
+    "/users/:path*",
+    "/admin/:path*",
+    "/auth/profile-setup/:path*",
+    "/verification/:path*",
+    "/notifications/:path*",
+  ],
 };

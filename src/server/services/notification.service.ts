@@ -1,87 +1,107 @@
+import type { NotificationType, Prisma } from "@prisma/client";
+import { after } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { pushEnabled, sendPush } from "@/server/push";
 import { chatService } from "@/server/services/chat.service";
-import { blockedUserIds } from "@/server/services/safety.service";
 
-/** Recently accepted requests stay in the list this long. */
-const MATCH_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
-const MAX_ITEMS = 20;
+const LIST_SIZE = 20;
+const PAGE_SIZE = 30;
 
-const personSelect = { id: true, firstName: true, avatar: true } as const;
+const itemSelect = {
+  id: true,
+  type: true,
+  title: true,
+  body: true,
+  link: true,
+  readAt: true,
+  createdAt: true,
+} satisfies Prisma.NotificationSelect;
+
+export interface NewNotification {
+  userId: string;
+  type: NotificationType;
+  title: string;
+  body: string;
+  link?: string;
+}
+
+/** Unread = readAt is null or was never set (MongoDB leaves unset optional fields out). */
+const unread = { OR: [{ readAt: null }, { readAt: { isSet: false } }] } satisfies Prisma.NotificationWhereInput;
+
+/** Pushes the notification to the user's browsers if their settings allow it. */
+async function pushIfWanted(input: NewNotification) {
+  if (!pushEnabled()) return;
+  const user = await prisma.user.findUnique({ where: { id: input.userId }, select: { notifications: true } });
+  const settings = user?.notifications;
+  if (!settings?.push) return;
+  if (input.type === "REQUEST_ACCEPTED" && !settings.newMatches) return;
+  await sendPush(input.userId, { title: input.title, body: input.body, link: input.link, tag: input.type });
+}
+
+/** Runs the push after the response is sent, so a slow push never delays the action. */
+function schedulePush(input: NewNotification) {
+  const task = () => pushIfWanted(input).catch((error) => console.error("Could not send push", error));
+  try {
+    after(task);
+  } catch {
+    void task(); // outside a request (scripts): just send it
+  }
+}
 
 /**
- * The header's bell, built from existing data (no notification table):
- * join requests waiting on your plans, and your requests that were accepted.
+ * Stored in-app notifications. They are created by the service that performs the action
+ * (KYC decision, join request, accept, decline) and delivered by polling — no sockets on Vercel — plus a web push (Firebase) when enabled.
  */
 export const notificationService = {
-  async summary(userId: string) {
-    const now = new Date();
-    const [user, blocked, conversations] = await Promise.all([
-      prisma.user.findUnique({ where: { id: userId }, select: { notificationsSeenAt: true } }),
-      blockedUserIds(userId),
-      chatService.listMatches(userId),
-    ]);
+  async create(input: NewNotification) {
+    await prisma.notification.create({ data: input });
+    schedulePush(input);
+  },
 
-    const [requests, matches] = await Promise.all([
-      prisma.planRequest.findMany({
-        where: {
-          status: "PENDING",
-          requesterId: { notIn: blocked },
-          plan: { organizerId: userId, status: "ACTIVE", startsAt: { gte: now } },
-        },
-        select: {
-          id: true,
-          createdAt: true,
-          plan: { select: { id: true, title: true } },
-          requester: { select: personSelect },
-        },
+  /** Notifying must never break the action that caused it. */
+  async createSafely(input: NewNotification) {
+    try {
+      await notificationService.create(input);
+    } catch (error) {
+      console.error("Could not create notification", error);
+    }
+  },
+
+  /** The bell: newest notifications, the unread count, and unread chat messages. */
+  async summary(userId: string, includeChat: boolean) {
+    const [items, unreadCount, conversations] = await Promise.all([
+      prisma.notification.findMany({
+        where: { userId },
+        select: itemSelect,
         orderBy: { createdAt: "desc" },
-        take: MAX_ITEMS,
+        take: LIST_SIZE,
       }),
-      prisma.match.findMany({
-        where: {
-          participantId: userId,
-          organizerId: { notIn: blocked },
-          createdAt: { gte: new Date(now.getTime() - MATCH_WINDOW_MS) },
-        },
-        select: {
-          id: true,
-          createdAt: true,
-          plan: { select: { id: true, title: true } },
-          organizer: { select: personSelect },
-        },
-        orderBy: { createdAt: "desc" },
-        take: MAX_ITEMS,
-      }),
+      prisma.notification.count({ where: { userId, ...unread } }),
+      includeChat ? chatService.listMatches(userId) : Promise.resolve([]),
     ]);
-
-    const items = [
-      ...requests.map((request) => ({
-        type: "REQUEST" as const,
-        id: request.id,
-        createdAt: request.createdAt,
-        plan: request.plan,
-        user: request.requester,
-      })),
-      ...matches.map((match) => ({
-        type: "MATCH" as const,
-        id: match.id,
-        createdAt: match.createdAt,
-        plan: match.plan,
-        user: match.organizer,
-      })),
-    ]
-      .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
-      .slice(0, MAX_ITEMS);
-
-    const seenAt = user?.notificationsSeenAt;
     return {
       items,
-      unseen: items.filter((item) => !seenAt || item.createdAt > seenAt).length,
+      unread: unreadCount,
       unreadMessages: conversations.reduce((sum, conversation) => sum + conversation.unreadCount, 0),
     };
   },
 
-  async markSeen(userId: string) {
-    await prisma.user.update({ where: { id: userId }, data: { notificationsSeenAt: new Date() } });
+  /** Full list for the notifications page, newest first; `before` is the last item's createdAt. */
+  async list(userId: string, before?: Date) {
+    const items = await prisma.notification.findMany({
+      where: { userId, ...(before && { createdAt: { lt: before } }) },
+      select: itemSelect,
+      orderBy: { createdAt: "desc" },
+      take: PAGE_SIZE + 1,
+    });
+    return { items: items.slice(0, PAGE_SIZE), hasMore: items.length > PAGE_SIZE };
+  },
+
+  /** Marks one notification (or all, without `id`) as read. Only the owner's own notifications. */
+  async markRead(userId: string, id?: string) {
+    await prisma.notification.updateMany({
+      where: { userId, ...unread, ...(id && { id }) },
+      data: { readAt: new Date() },
+    });
   },
 };

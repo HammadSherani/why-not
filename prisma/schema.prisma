@@ -38,17 +38,13 @@ enum OtpPurpose {
   TWO_FACTOR
 }
 
-enum PlanCategory {
-  DINNER
-  COFFEE
-  HIKING
-  WINE
-  SPORTS
-  MUSIC
-  PARK
-  TRAVEL
-  PICNIC
-  NIGHTLIFE
+enum NotificationType {
+  KYC_APPROVED
+  KYC_REJECTED
+  REQUEST_RECEIVED
+  REQUEST_ACCEPTED
+  REQUEST_DECLINED
+  ANNOUNCEMENT
 }
 
 enum PaymentSplit {
@@ -163,13 +159,16 @@ model User {
   plans               Plan[]
   planRequests        PlanRequest[]
   planSkips           PlanSkip[]
-  organizedMatches    Match[]       @relation("MatchOrganizer")
-  participatedMatches Match[]       @relation("MatchParticipant")
+  organizedMatches    Match[]         @relation("MatchOrganizer")
+  participatedMatches Match[]         @relation("MatchParticipant")
   messages            Message[]
-  blocksMade          Block[]       @relation("Blocker")
-  blocksReceived      Block[]       @relation("Blocked")
-  reportsMade         Report[]      @relation("Reporter")
-  reportsReceived     Report[]      @relation("ReportedUser")
+  blocksMade          Block[]         @relation("Blocker")
+  blocksReceived      Block[]         @relation("Blocked")
+  reportsMade         Report[]        @relation("Reporter")
+  reportsReceived     Report[]        @relation("ReportedUser")
+  kycSubmissions      KycSubmission[]
+  notificationsList   Notification[]
+  pushDevices         PushDevice[]
 
   @@index([username])
   @@map("users")
@@ -194,7 +193,8 @@ model Plan {
   organizerId String @db.ObjectId
   organizer   User   @relation(fields: [organizerId], references: [id])
 
-  category        PlanCategory
+  /// Category.key (admin-managed list). Kept as the stable key so renaming a category never touches plans.
+  category        String
   title           String
   description     String
   startsAt        DateTime
@@ -341,4 +341,85 @@ model RateLimit {
 
   @@index([resetAt])
   @@map("rate_limits")
+}
+
+/// One identity-verification (KYC) attempt. The newest one per user mirrors User.verificationStatus.
+model KycSubmission {
+  id           String             @id @default(auto()) @map("_id") @db.ObjectId
+  userId       String             @db.ObjectId
+  user         User               @relation(fields: [userId], references: [id])
+  selfie       Photo
+  status       VerificationStatus @default(PENDING)
+  /// Preset reason key (see src/lib/kyc.ts) and an optional note, both shown to the user.
+  rejectReason String?
+  rejectNote   String?
+  reviewedById String?            @db.ObjectId
+  reviewedAt   DateTime?
+  createdAt    DateTime           @default(now())
+
+  @@index([userId, createdAt])
+  @@index([status, createdAt])
+  @@map("kyc_submissions")
+}
+
+/// Stored in-app notifications (delivered by polling; no sockets on Vercel).
+model Notification {
+  id        String           @id @default(auto()) @map("_id") @db.ObjectId
+  userId    String           @db.ObjectId
+  user      User             @relation(fields: [userId], references: [id])
+  type      NotificationType
+  title     String
+  body      String
+  link      String?
+  readAt    DateTime?
+  createdAt DateTime         @default(now())
+
+  @@index([userId, createdAt])
+  @@index([userId, readAt])
+  @@map("notifications")
+}
+
+/// Plan categories, managed by the admin.
+model Category {
+  id        String   @id @default(auto()) @map("_id") @db.ObjectId
+  /// Stable key stored on plans (e.g. "DINNER"). Never changes after creation.
+  key       String   @unique
+  name      String
+  /// Icon name from src/lib/icons.ts.
+  icon      String
+  active    Boolean  @default(true)
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("categories")
+}
+
+/// Profile interests, managed by the admin. Users store the interest name.
+model Interest {
+  id        String   @id @default(auto()) @map("_id") @db.ObjectId
+  key       String   @unique
+  name      String
+  icon      String
+  active    Boolean  @default(true)
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("interests")
+}
+
+/// A browser that turned on push notifications (Firebase Cloud Messaging installation ID).
+model PushDevice {
+  id         String   @id @default(auto()) @map("_id") @db.ObjectId
+  userId     String   @db.ObjectId
+  user       User     @relation(fields: [userId], references: [id])
+  /// Firebase Installation ID; one row per browser install.
+  fid        String   @unique
+  userAgent  String?
+  createdAt  DateTime @default(now())
+  lastSeenAt DateTime @default(now())
+
+  @@index([userId])
+  @@map("push_devices")
 }

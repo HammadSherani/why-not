@@ -8,10 +8,11 @@ import { Suspense, useState, type FormEvent } from "react";
 import toast from "react-hot-toast";
 import { clearMeCache } from "@/hooks/use-me";
 import { apiPost, errorMessage, otpSentTimers, safeNext, saveAuthFlow } from "@/lib/api-client";
+import { pathForStep, type OnboardingStep } from "@/lib/kyc";
 
 type LoginResult =
   | { twoFactorRequired: true; email: string }
-  | { twoFactorRequired: false; user: { profileCompleted: boolean; role: "USER" | "ADMIN" } };
+  | { twoFactorRequired: false; user: { step: OnboardingStep } };
 
 export default function LoginPage() {
   return (
@@ -49,6 +50,10 @@ function LoginForm() {
         router.push("/auth/otp");
         return;
       }
+      if (result.code === "ACCOUNT_SUSPENDED") {
+        router.push("/account-inactive");
+        return;
+      }
       toast.error(errorMessage(result));
       return;
     }
@@ -61,8 +66,7 @@ function LoginForm() {
 
     clearMeCache();
     const user = result.data.user;
-    // Admin accounts don't need a community profile to use the admin panel.
-    router.replace(user.role === "ADMIN" ? "/admin" : user.profileCompleted ? next : "/auth/profile-setup");
+    router.replace(pathForStep(user.step, next));
     router.refresh();
   }
 

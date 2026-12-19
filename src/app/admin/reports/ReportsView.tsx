@@ -1,5 +1,6 @@
 "use client";
 
+import AdminPageHeader from "@/components/admin/AdminPageHeader";
 import { useCallback, useEffect, useState } from "react";
 import toast from "react-hot-toast";
 import { apiGet, apiPost, errorMessage } from "@/lib/api-client";
@@ -48,36 +49,39 @@ export default function AdminReportsPage() {
   }, [status, load]);
 
   return (
-    <div>
-      <div className="flex flex-wrap gap-2">
-        {statuses.map(({ value, label }) => (
-          <button
-            key={value}
-            type="button"
-            onClick={() => setStatus(value)}
-            className={`rounded-full px-3 py-1.5 text-xs font-semibold ${
-              status === value
-                ? "bg-[#ff5870] text-white"
-                : "border border-black/15 text-black/60 hover:border-black/30 dark:border-white/15 dark:text-white/60"
-            }`}
-          >
-            {label}
-          </button>
-        ))}
+    <>
+      <AdminPageHeader title="Reports & Safety" description="Review reports people made from their chats." />
+      <div>
+        <div className="flex flex-wrap gap-2">
+          {statuses.map(({ value, label }) => (
+            <button
+              key={value}
+              type="button"
+              onClick={() => setStatus(value)}
+              className={`rounded-full px-3 py-1.5 text-xs font-semibold ${
+                status === value
+                  ? "bg-[#ff5870] text-white"
+                  : "border border-black/15 text-black/60 hover:border-black/30 dark:border-white/15 dark:text-white/60"
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+  
+        <div className="mt-5 space-y-4">
+          {reports === null && <p className="text-sm text-black/50 dark:text-white/50">Loading reports...</p>}
+          {reports?.length === 0 && (
+            <p className="rounded-xl border border-black/10 bg-white p-6 text-center text-sm text-black/50 dark:border-white/10 dark:bg-[#111] dark:text-white/50">
+              No {statuses.find((item) => item.value === status)?.label.toLowerCase()} reports.
+            </p>
+          )}
+          {reports?.map((report) => (
+            <ReportCard key={report.id} report={report} onResolved={() => load(status)} />
+          ))}
+        </div>
       </div>
-
-      <div className="mt-5 space-y-4">
-        {reports === null && <p className="text-sm text-black/50 dark:text-white/50">Loading reports...</p>}
-        {reports?.length === 0 && (
-          <p className="rounded-xl border border-black/10 bg-white p-6 text-center text-sm text-black/50 dark:border-white/10 dark:bg-[#111] dark:text-white/50">
-            No {statuses.find((item) => item.value === status)?.label.toLowerCase()} reports.
-          </p>
-        )}
-        {reports?.map((report) => (
-          <ReportCard key={report.id} report={report} onResolved={() => load(status)} />
-        ))}
-      </div>
-    </div>
+    </>
   );
 }
 

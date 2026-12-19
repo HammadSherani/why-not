@@ -1,13 +1,14 @@
 "use client";
 
 import Image from "next/image";
+import { useCategories } from "@/hooks/use-taxonomy";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import toast from "react-hot-toast";
-import { ArrowLeft, BadgeCheck, Ban, CalendarDays, Link2, MapPin, MessageCircle, Sparkles } from "lucide-react";
+import { ArrowLeft, BadgeCheck, Ban, CalendarDays, Link2, MapPin, MessageCircle } from "lucide-react";
 import { apiGet, apiPost, errorMessage } from "@/lib/api-client";
-import { categoryIcon, categoryLabel, formatPlanWhen, planImage } from "@/lib/plans";
+import { formatPlanWhen, planImage } from "@/lib/plans";
 import type { UserProfile } from "@/types";
 
 const socialLabels = {
@@ -21,6 +22,7 @@ const socialLabels = {
 const isUrl = (value: string) => /^https?:\/\//i.test(value);
 
 export default function UserProfilePage() {
+  const categories = useCategories();
   const params = useParams<{ id: string }>();
   const router = useRouter();
   const [profile, setProfile] = useState<UserProfile | null>(null);
@@ -198,7 +200,7 @@ export default function UserProfilePage() {
       ) : (
         <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {profile.plans.map((plan) => {
-            const Icon = categoryIcon(plan.category) ?? Sparkles;
+            const Icon = categories.icon(plan.category);
             return (
               <Link
                 key={plan.id}
@@ -210,7 +212,7 @@ export default function UserProfilePage() {
                 </div>
                 <div className="p-4">
                   <span className="inline-flex items-center gap-1 rounded-full bg-[#ff5870]/10 px-2.5 py-1 text-[11px] font-semibold text-[#ff5870]">
-                    <Icon size={12} /> {categoryLabel(plan.category)}
+                    <Icon size={12} /> {categories.label(plan.category)}
                   </span>
                   <p className="mt-2 truncate text-sm font-semibold">{plan.title}</p>
                   <p className="mt-1 flex items-center gap-3 text-xs text-black/50 dark:text-white/50">

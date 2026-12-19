@@ -16,7 +16,19 @@ export async function apiRequest<T>(method: string, url: string, body?: unknown)
   }
 
   try {
-    return (await res.json()) as ApiResponse<T>;
+    const result = (await res.json()) as ApiResponse<T>;
+    // Access was taken away or not granted yet (e.g. KYC pending): the landing page shows the status.
+    if (!result.success && result.code === "KYC_REQUIRED" && typeof window !== "undefined" && window.location.pathname !== "/") {
+      // A full load on purpose: the server layouts re-check access and render the status banner.
+      // eslint-disable-next-line @next/next/no-location-assign-relative-destination
+      window.location.assign("/");
+    }
+    // An admin deactivated the account: show the explanation screen.
+    if (!result.success && result.code === "ACCOUNT_INACTIVE" && typeof window !== "undefined" && window.location.pathname !== "/account-inactive") {
+      // eslint-disable-next-line @next/next/no-location-assign-relative-destination
+      window.location.assign("/account-inactive");
+    }
+    return result;
   } catch {
     // The server answered, but not with our JSON envelope (e.g. an unhandled error page).
     return { success: false, error: "Something went wrong on our side. Please try again.", code: `HTTP_${res.status}` };

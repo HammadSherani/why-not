@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { BIO_MAX, LOCATION_MAX, nameError } from "@/lib/profile-validation";
+import { interestNameError, INTEREST_MAX, INTEREST_NAME_MAX } from "@/lib/profile-interests";
 import { usernameError } from "@/lib/username";
 
 /** First/last name, with the same rules the forms check while typing (src/lib/profile-validation.ts). */
@@ -31,6 +32,10 @@ export const photoSchema = z.object({
 export const MAX_GALLERY_PHOTOS = 5;
 
 const optionalLink = z.string().trim().max(200).optional();
+const interestName = z.string().trim().max(INTEREST_NAME_MAX).superRefine((value, ctx) => {
+  const message = interestNameError(value);
+  if (message) ctx.addIssue({ code: "custom", message });
+});
 
 // Account creation (with password hashing) lives in the auth signup flow, not here.
 export const updateUserSchema = z
@@ -44,10 +49,10 @@ export const updateUserSchema = z
     bio: z.string().trim().max(BIO_MAX, `Bio must be at most ${BIO_MAX} characters`),
     location: z.string().trim().max(LOCATION_MAX, `Location must be at most ${LOCATION_MAX} characters`),
     interests: z
-      .array(z.string().trim().min(1).max(40))
+      .array(interestName)
       .min(1, "Pick at least one interest")
-      .max(20)
-      .transform((list) => [...new Set(list)]),
+      .max(INTEREST_MAX)
+      .transform((list) => list.filter((name, index) => list.findIndex((item) => item.toLowerCase() === name.toLowerCase()) === index)),
     socialLinks: z.object({
       instagram: optionalLink,
       tiktok: optionalLink,
@@ -68,7 +73,6 @@ export const updateUserSchema = z
       })
       .partial(),
     twoFactorEnabled: z.boolean(),
-    profileCompleted: z.boolean(),
   })
   .partial();
 

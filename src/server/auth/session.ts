@@ -32,11 +32,33 @@ export async function deleteSession() {
  * Checks the DB so revoked sessions (tokenVersion bump), deleted and suspended accounts are rejected.
  */
 export const getCurrentUser = cache(async () => {
+  const user = await sessionAccount();
+  return user && !user.suspendedAt ? user : null;
+});
+
+/**
+ * A still-valid session whose account an admin deactivated: these users are shown the
+ * "account inactive" screen (with the reason) instead of a plain sign-in page.
+ */
+export const getDeactivatedUser = cache(async () => {
+  const user = await sessionAccount();
+  return user?.suspendedAt ? user : null;
+});
+
+/** The account behind a valid session cookie (deleted accounts and revoked sessions excluded). */
+const sessionAccount = cache(async () => {
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
   const payload = await verifyToken(token, "session");
   if (!payload) return null;
 
   const user = await prisma.user.findUnique({ where: { id: payload.sub } });
-  if (!user || user.deletedAt || user.suspendedAt || user.tokenVersion !== payload.tv) return null;
+  if (!user || user.deletedAt || user.tokenVersion !== payload.tv) return null;
   return user;
 });
+
+export const ACCOUNT_INACTIVE_PATH = "/account-inactive";
+
+/** Where a page sends a visitor without a usable session. */
+export async function signedOutPath() {
+  return (await getDeactivatedUser()) ? ACCOUNT_INACTIVE_PATH : "/auth/login";
+}

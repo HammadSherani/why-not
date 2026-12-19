@@ -1,5 +1,5 @@
-import { ok, unauthorized } from "@/server/http";
-import { getCurrentUser } from "@/server/auth/session";
+import { ok } from "@/server/http";
+import { requireVerifiedUser } from "@/server/auth/access";
 import { handlePlanError } from "@/server/plans/handle";
 import { planService } from "@/server/services/plan.service";
 
@@ -7,8 +7,8 @@ type Params = { params: Promise<{ id: string }> };
 
 /** A plan, shaped for the viewer: organizer, matched participant, or anyone else. */
 export async function GET(_req: Request, { params }: Params) {
-  const user = await getCurrentUser();
-  if (!user) return unauthorized();
+  const { user: user, response: denied } = await requireVerifiedUser();
+  if (denied) return denied;
   const { id } = await params;
 
   try {
@@ -20,8 +20,8 @@ export async function GET(_req: Request, { params }: Params) {
 
 /** Organizer cancels the plan. */
 export async function DELETE(_req: Request, { params }: Params) {
-  const user = await getCurrentUser();
-  if (!user) return unauthorized();
+  const { user: user, response: denied } = await requireVerifiedUser();
+  if (denied) return denied;
   const { id } = await params;
 
   try {

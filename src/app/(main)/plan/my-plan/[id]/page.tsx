@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import { useCategories } from "@/hooks/use-taxonomy";
 import Link from "next/link";
 import { Dancing_Script } from "next/font/google";
 import { useParams, useRouter } from "next/navigation";
@@ -21,14 +22,7 @@ import {
   UserRound,
 } from "lucide-react";
 import { apiGet, apiPost, errorMessage } from "@/lib/api-client";
-import {
-  categoryIcon,
-  categoryLabel,
-  formatDuration,
-  formatPlanDateTime,
-  paymentLabel,
-  planImage,
-} from "@/lib/plans";
+import { formatDuration, formatPlanDateTime, paymentLabel, planImage } from "@/lib/plans";
 import type { JoinRequest, PlanDetail } from "@/types";
 
 const scriptFont = Dancing_Script({ subsets: ["latin"], weight: "700" });
@@ -41,6 +35,7 @@ const avatarGradients = [
 ];
 
 export default function MyPlanDetailPage() {
+  const categories = useCategories();
   const params = useParams<{ id: string }>();
   const [detail, setDetail] = useState<PlanDetail | null>(null);
   const [notFound, setNotFound] = useState(false);
@@ -131,7 +126,7 @@ export default function MyPlanDetailPage() {
   if (!detail) return <div className="w-full px-6 pb-12 sm:px-10 lg:px-16 xl:px-24" />;
 
   const { plan } = detail;
-  const CategoryIcon = categoryIcon(plan.category) ?? Sparkles;
+  const CategoryIcon = categories.icon(plan.category);
   const isUpcoming = new Date(plan.startsAt).getTime() > loadedAt;
   const statusLabel =
     plan.status === "ACTIVE" ? (isUpcoming ? "Live" : "Ended") : plan.status === "MATCHED" ? "Matched" : plan.status === "CANCELLED" ? "Cancelled" : "Ended";
@@ -192,7 +187,7 @@ export default function MyPlanDetailPage() {
           <div>
             <h2 className="text-lg font-semibold">{plan.title}</h2>
             <div className="mt-2 flex flex-wrap items-center gap-4 text-sm text-black/70 dark:text-white/70">
-              <Tag icon={CategoryIcon}>{categoryLabel(plan.category)}</Tag>
+              <Tag icon={CategoryIcon}>{categories.label(plan.category)}</Tag>
               <Tag icon={CalendarDays}>{formatPlanDateTime(plan.startsAt)}</Tag>
               <Tag icon={MapPin}>{venue ? `${venue}, ${plan.city}` : plan.city}</Tag>
             </div>

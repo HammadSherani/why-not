@@ -33,6 +33,10 @@ export const rateRules = {
   messages: { name: "messages", limit: 30, windowMs: MINUTE, message: "You're sending messages too fast" },
   /** Live "is this username free?" checks while typing (debounced on the client). */
   usernameCheck: { name: "username-check", limit: 60, windowMs: MINUTE, message: "Too many username checks" },
+  /** KYC selfie submissions (first try and resubmissions after a rejection). */
+  kycSubmit: { name: "kyc-submit", limit: 5, windowMs: 60 * MINUTE, message: "Too many verification attempts" },
+  /** Turning push notifications on/off for a browser. */
+  pushDevice: { name: "push-device", limit: 20, windowMs: 15 * MINUTE, message: "Too many notification changes" },
 } satisfies Record<string, RateRule>;
 
 export interface RateResult {

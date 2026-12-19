@@ -16,7 +16,7 @@ export default function Header() {
   const pathname = usePathname();
   const [isPlanMenuOpen, setIsPlanMenuOpen] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
-  const { notifications, markSeen } = useNotifications();
+  const { notifications, markRead } = useNotifications();
   const logOut = useLogOut();
   const menuRef = useRef<HTMLDivElement>(null);
   const mobileMenuRef = useRef<HTMLDivElement>(null);
@@ -129,7 +129,7 @@ export default function Header() {
         </Link>
       </nav>
 
-      <HeaderActions notifications={notifications} onOpenNotifications={markSeen}>
+      <HeaderActions notifications={notifications} onMarkRead={markRead}>
         {/* Small screens: the nav above is hidden, so it lives in this menu instead. */}
         <div ref={mobileMenuRef} className="sm:hidden">
           <button
@@ -138,9 +138,9 @@ export default function Header() {
             aria-expanded={isMobileMenuOpen}
             aria-controls="mobile-menu"
             onClick={() => setIsMobileMenuOpen((open) => !open)}
-            className="relative flex text-black/70 hover:text-black dark:text-white/80 dark:hover:text-white"
+            className="relative flex size-10 items-center justify-center rounded-full text-black/70 transition-colors hover:bg-black/[0.05] hover:text-black dark:text-white/80 dark:hover:bg-white/10 dark:hover:text-white"
           >
-            {isMobileMenuOpen ? <X size={24} /> : <Menu size={24} />}
+            {isMobileMenuOpen ? <X size={21} /> : <Menu size={21} />}
             {!isMobileMenuOpen && <Badge count={notifications?.unreadMessages ?? 0} />}
           </button>
 

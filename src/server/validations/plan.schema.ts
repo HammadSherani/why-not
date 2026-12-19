@@ -10,18 +10,8 @@ import {
 } from "@/lib/plan-validation";
 import { photoSchema } from "@/server/validations/user.schema";
 
-export const PLAN_CATEGORIES = [
-  "DINNER",
-  "COFFEE",
-  "HIKING",
-  "WINE",
-  "SPORTS",
-  "MUSIC",
-  "PARK",
-  "TRAVEL",
-  "PICNIC",
-  "NIGHTLIFE",
-] as const;
+/** A category key from the admin-managed list; the service checks it is an active category. */
+const categoryKey = z.string({ error: "Please pick a category" }).trim().min(1, "Please pick a category").max(40);
 
 export const PAYMENT_SPLITS = ["SPLIT_50_50", "I_PAY", "YOU_PAY", "PREFER_NOT_TO_SAY"] as const;
 
@@ -39,7 +29,7 @@ const ruled = (check: (value: string) => string | undefined) =>
     });
 
 export const createPlanSchema = z.object({
-  category: z.enum(PLAN_CATEGORIES, { error: "Please pick a category" }),
+  category: categoryKey,
   title: ruled(titleError),
   description: ruled(descriptionError),
   /** ISO date-time; the client converts its local date + time. */
@@ -69,7 +59,7 @@ const categoryList = z
   .string()
   .optional()
   .transform((value) => (value ? value.split(",").filter(Boolean) : []))
-  .pipe(z.array(z.enum(PLAN_CATEGORIES)));
+  .pipe(z.array(z.string().max(40)).max(50));
 
 /** Query string of GET /api/discover. Date and time-of-day are computed in the viewer's timezone by the client. */
 export const discoverQuerySchema = z.object({
