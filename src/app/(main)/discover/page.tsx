@@ -16,6 +16,7 @@ import {
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent } from "react";
 import toast from "react-hot-toast";
+import { DiscoverCategoriesSkeleton, DiscoverDeckSkeleton } from "@/components/discover/DiscoverSkeleton";
 import { DateInput, toIsoDate } from "@/components/ui/DateTimeInputs";
 import { useCategories } from "@/hooks/use-taxonomy";
 import { iconFor } from "@/lib/icon-for";
@@ -93,6 +94,7 @@ interface SwipeFeedback {
 
 export default function DiscoverPage() {
   const [plans, setPlans] = useState<PlanSummary[] | null>(null);
+  const [isFetching, setIsFetching] = useState(true);
   const [planIndex, setPlanIndex] = useState(0);
   const [isFilterOpen, setIsFilterOpen] = useState(false);
   const [isDetailsOpen, setIsDetailsOpen] = useState(false);
@@ -112,6 +114,11 @@ export default function DiscoverPage() {
   const [filterTried, setFilterTried] = useState(false);
   const draftFilterCount =
     filterActivities.length + (timeRange !== defaultFilters.timeRange ? 1 : 0) + (dateRange ? 1 : 0) + (paymentType ? 1 : 0);
+  const appliedFilterCount =
+    selectedCategories.length +
+    (applied.timeRange !== defaultFilters.timeRange ? 1 : 0) +
+    (applied.dateRange ? 1 : 0) +
+    (applied.payment ? 1 : 0);
 
   useEffect(() => {
     if (!isFilterOpen) return;
@@ -151,9 +158,11 @@ export default function DiscoverPage() {
   }, [selectedCategories, debouncedSearch, applied]);
 
   // Links like the footer's "Hiking" open /discover?category=Hiking (comma-separated for several).
-  // Read once, after the category list has loaded (the URL isn't known while prerendering),
-  // before the first fetch. Names and keys both work.
-  const [urlChecked, setUrlChecked] = useState(false);
+  // When there is no ?category= param, start fetching plans in parallel with categories (no waterfall).
+  const [urlChecked, setUrlChecked] = useState(() => {
+    if (typeof window === "undefined") return false;
+    return !new URLSearchParams(window.location.search).get("category");
+  });
   const categoriesReady = !categories.isLoading;
   const activeCategories = categories.options;
   useEffect(() => {
@@ -172,13 +181,17 @@ export default function DiscoverPage() {
 
   // Only the newest request may update the feed, so a slow older one can't overwrite fresh results.
   const latestRequest = useRef(0);
+  const prefetchedFor = useRef<string | null>(null);
 
   const loadPlans = useCallback(async () => {
     const requestId = ++latestRequest.current;
+    prefetchedFor.current = null;
+    setIsFetching(true);
     await Promise.allSettled(pendingActions.current);
     pendingActions.current = [];
     const result = await apiGet<PlanSummary[]>(`/api/discover?${query}`);
     if (requestId !== latestRequest.current) return;
+    setIsFetching(false);
     if (!result.success) {
       toast.error(errorMessage(result));
       setPlans([]);
@@ -196,8 +209,28 @@ export default function DiscoverPage() {
     if (urlChecked) void loadPlans();
   }, [loadPlans, urlChecked]);
 
+  // Silently prefetch more plans when getting close to the end of a full 20-plan batch.
+  useEffect(() => {
+    if (!urlChecked || isFetching || !plans || plans.length < 20 || planIndex < plans.length - 3) return;
+    const token = `${query}:${plans.length}`;
+    if (prefetchedFor.current === token) return;
+    prefetchedFor.current = token;
+    const requestId = latestRequest.current;
+
+    void Promise.allSettled(pendingActions.current).then(async () => {
+      const result = await apiGet<PlanSummary[]>(`/api/discover?${query}`);
+      if (requestId !== latestRequest.current || !result.success || result.data.length === 0) return;
+      setPlans((current) => {
+        if (!current) return result.data;
+        const existing = new Set(current.map((item) => item.id));
+        const additions = result.data.filter((item) => !existing.has(item.id));
+        return additions.length > 0 ? [...current, ...additions] : current;
+      });
+    });
+  }, [urlChecked, isFetching, plans, planIndex, query]);
+
   // Ran out of cards: ask for more (the server leaves out everything already swiped).
-  const isExhausted = plans !== null && plans.length > 0 && planIndex >= plans.length && !transition;
+  const isExhausted = !isFetching && plans !== null && plans.length > 0 && planIndex >= plans.length && !transition;
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     if (isExhausted) void loadPlans();
@@ -391,34 +424,54 @@ export default function DiscoverPage() {
           >
             <Filter size={15} />
             Filter
+            {appliedFilterCount > 0 && (
+              <span className="flex size-5 items-center justify-center rounded-full bg-[#ff5870] text-[11px] font-semibold text-white">
+                {appliedFilterCount}
+              </span>
+            )}
             <ChevronDown size={13} />
           </button>
         </div>
 
-        <div className="mt-5 flex gap-3 overflow-x-auto pb-2">
-          {categories.options.map(({ key, name, icon }) => {
-            const Icon = iconFor(icon);
-            return (
-              <button
-                key={key}
-                type="button"
-                onClick={() =>
-                  setSelectedCategories((current) =>
-                    current.length === 1 && current[0] === key ? [] : [key],
-                  )
-                }
-                className={`flex shrink-0 items-center gap-2 rounded-md border px-4 py-2.5 text-sm transition-colors ${
-                  selectedCategories.includes(key)
-                    ? "border-[#ff5870] bg-[#ff5870] text-white"
-                    : "border-black/10 bg-black/[0.03] text-black/70 hover:border-black/30 dark:border-white/20 dark:bg-white/[0.08] dark:text-white/75 dark:hover:border-white/50"
-                }`}
-              >
-                <Icon size={16} />
-                {name}
-              </button>
-            );
-          })}
-        </div>
+        {categories.isLoading ? (
+          <DiscoverCategoriesSkeleton />
+        ) : (
+          <div className="mt-5 flex gap-3 overflow-x-auto pb-2">
+            <button
+              type="button"
+              onClick={() => setSelectedCategories([])}
+              className={`flex shrink-0 items-center gap-2 rounded-md border px-4 py-2.5 text-sm transition-colors ${
+                selectedCategories.length === 0
+                  ? "border-[#ff5870] bg-[#ff5870] text-white"
+                  : "border-black/10 bg-black/[0.03] text-black/70 hover:border-black/30 dark:border-white/20 dark:bg-white/[0.08] dark:text-white/75 dark:hover:border-white/50"
+              }`}
+            >
+              All
+            </button>
+            {categories.options.map(({ key, name, icon }) => {
+              const Icon = iconFor(icon);
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() =>
+                    setSelectedCategories((current) =>
+                      current.length === 1 && current[0] === key ? [] : [key],
+                    )
+                  }
+                  className={`flex shrink-0 items-center gap-2 rounded-md border px-4 py-2.5 text-sm transition-colors ${
+                    selectedCategories.includes(key)
+                      ? "border-[#ff5870] bg-[#ff5870] text-white"
+                      : "border-black/10 bg-black/[0.03] text-black/70 hover:border-black/30 dark:border-white/20 dark:bg-white/[0.08] dark:text-white/75 dark:hover:border-white/50"
+                  }`}
+                >
+                  <Icon size={16} />
+                  {name}
+                </button>
+              );
+            })}
+          </div>
+        )}
 
         <div id="discover" className="mt-10 grid gap-12 lg:min-h-[calc(100vh-15rem)] lg:grid-cols-[0.85fr_1.15fr] lg:items-center xl:gap-20">
           <section>
@@ -450,71 +503,78 @@ export default function DiscoverPage() {
               setIsDragging(false);
               setDragOffset(0);
             }}
-            className="relative mx-auto h-[460px] w-full max-w-[720px] touch-pan-y select-none overflow-hidden cursor-grab active:cursor-grabbing"
+            className={`relative mx-auto h-[460px] w-full max-w-[720px] touch-pan-y select-none overflow-hidden ${
+              plans === null || isFetching || isExhausted || !restingPlan ? "" : "cursor-grab active:cursor-grabbing"
+            }`}
           >
-            {plans?.[planIndex + 1] && (
-              <div
-                className={`absolute right-0 top-24 h-64 w-44 overflow-hidden rounded-xl transition-all duration-300 sm:h-80 sm:w-56 ${
-                  activeDirection === "left" ? "scale-90 opacity-30" : "opacity-70"
-                }`}
-              >
-                <CrossfadeImage src={planImage(plans[planIndex + 1])} alt="Next plan" />
-              </div>
-            )}
-            {plans?.[planIndex + 2] && (
-              <div
-                className={`absolute left-2 top-32 h-60 w-40 overflow-hidden rounded-xl transition-all duration-300 sm:h-72 sm:w-48 ${
-                  activeDirection === "right" ? "scale-90 opacity-30" : "opacity-50"
-                }`}
-              >
-                <CrossfadeImage src={planImage(plans[planIndex + 2])} alt="Previous plan" />
-              </div>
-            )}
-
-            {transition && plans ? (
+            {plans === null || isFetching || isExhausted ? (
+              <DiscoverDeckSkeleton />
+            ) : (
               <>
-                {plans[transition.fromIndex] && (
+                {plans[planIndex + 1] && (
+                  <div
+                    className={`absolute right-0 top-24 h-64 w-44 overflow-hidden rounded-xl transition-all duration-300 sm:h-80 sm:w-56 ${
+                      activeDirection === "left" ? "scale-90 opacity-30" : "opacity-70"
+                    }`}
+                  >
+                    <CrossfadeImage src={planImage(plans[planIndex + 1])} alt="Next plan" />
+                  </div>
+                )}
+                {plans[planIndex + 2] && (
+                  <div
+                    className={`absolute left-2 top-32 h-60 w-40 overflow-hidden rounded-xl transition-all duration-300 sm:h-72 sm:w-48 ${
+                      activeDirection === "right" ? "scale-90 opacity-30" : "opacity-50"
+                    }`}
+                  >
+                    <CrossfadeImage src={planImage(plans[planIndex + 2])} alt="Previous plan" />
+                  </div>
+                )}
+
+                {transition ? (
+                  <>
+                    {plans[transition.fromIndex] && (
+                      <PlanCard
+                        keyId={transition.fromIndex}
+                        plan={plans[transition.fromIndex]}
+                        style={outgoingStyle!}
+                        onSkip={() => {}}
+                        onLike={() => {}}
+                        onInfo={() => setIsDetailsOpen(true)}
+                        actionsDisabled
+                        infoDisabled={false}
+                      />
+                    )}
+                    {plans[transition.toIndex] && (
+                      <PlanCard
+                        keyId={transition.toIndex}
+                        plan={plans[transition.toIndex]}
+                        style={incomingStyle!}
+                        onSkip={() => {}}
+                        onLike={() => {}}
+                        onInfo={() => setIsDetailsOpen(true)}
+                        actionsDisabled
+                        infoDisabled={false}
+                      />
+                    )}
+                  </>
+                ) : restingPlan ? (
                   <PlanCard
-                    keyId={transition.fromIndex}
-                    plan={plans[transition.fromIndex]}
-                    style={outgoingStyle!}
-                    onSkip={() => {}}
-                    onLike={() => {}}
+                    keyId={planIndex}
+                    plan={restingPlan}
+                    style={restingStyle}
+                    onSkip={() => startTransition("Plan skipped", "left")}
+                    onLike={() => startTransition("Plan liked", "right")}
                     onInfo={() => setIsDetailsOpen(true)}
-                    actionsDisabled
+                    actionsDisabled={isAnimating}
                     infoDisabled={false}
                   />
-                )}
-                {plans[transition.toIndex] && (
-                  <PlanCard
-                    keyId={transition.toIndex}
-                    plan={plans[transition.toIndex]}
-                    style={incomingStyle!}
-                    onSkip={() => {}}
-                    onLike={() => {}}
-                    onInfo={() => setIsDetailsOpen(true)}
-                    actionsDisabled
-                    infoDisabled={false}
+                ) : (
+                  <EmptyDeck
+                    hasFilters={selectedCategories.length > 0 || !!debouncedSearch || applied !== defaultFilters}
+                    onReset={resetAllFilters}
                   />
                 )}
               </>
-            ) : restingPlan ? (
-              <PlanCard
-                keyId={planIndex}
-                plan={restingPlan}
-                style={restingStyle}
-                onSkip={() => startTransition("Plan skipped", "left")}
-                onLike={() => startTransition("Plan liked", "right")}
-                onInfo={() => setIsDetailsOpen(true)}
-                actionsDisabled={isAnimating}
-                infoDisabled={false}
-              />
-            ) : (
-              <EmptyDeck
-                isLoading={plans === null || isExhausted}
-                hasFilters={selectedCategories.length > 0 || !!debouncedSearch || applied !== defaultFilters}
-                onReset={resetAllFilters}
-              />
             )}
 
             {swipeFeedback && (
@@ -820,48 +880,40 @@ function PlanDetailsModal({ plan, onClose }: { plan: PlanSummary; onClose: () =>
 }
 
 function EmptyDeck({
-  isLoading,
   hasFilters,
   onReset,
 }: {
-  isLoading: boolean;
   hasFilters: boolean;
   onReset: () => void;
 }) {
   return (
     <div className="absolute left-1/2 top-1/2 flex h-[410px] w-64 -translate-x-1/2 -translate-y-1/2 flex-col items-center justify-center gap-3 rounded-2xl border border-dashed border-black/20 p-6 text-center dark:border-white/25 sm:h-[430px] sm:w-72">
-      {isLoading ? (
-        <p className="text-sm text-black/50 dark:text-white/50">Finding plans...</p>
+      <p className="text-base font-semibold">No more plans right now</p>
+      <p className="text-sm text-black/60 dark:text-white/60">
+        {hasFilters ? "Try different filters, or check back later." : "Check back later, or start your own."}
+      </p>
+      {hasFilters ? (
+        <button
+          type="button"
+          onClick={onReset}
+          className="mt-2 rounded-md border border-black/20 px-4 py-2 text-sm font-semibold hover:bg-black/5 dark:border-white/25 dark:hover:bg-white/10"
+        >
+          Clear filters
+        </button>
       ) : (
-        <>
-          <p className="text-base font-semibold">No more plans right now</p>
-          <p className="text-sm text-black/60 dark:text-white/60">
-            {hasFilters ? "Try different filters, or check back later." : "Check back later, or start your own."}
-          </p>
-          {hasFilters ? (
-            <button
-              type="button"
-              onClick={onReset}
-              className="mt-2 rounded-md border border-black/20 px-4 py-2 text-sm font-semibold hover:bg-black/5 dark:border-white/25 dark:hover:bg-white/10"
-            >
-              Clear filters
-            </button>
-          ) : (
-            <Link
-              href="/plan/create-my-plan"
-              className="mt-2 rounded-md bg-gradient-to-r from-[#ff5870] to-[#ff7651] px-4 py-2 text-sm font-semibold text-white hover:opacity-90"
-            >
-              Create a plan
-            </Link>
-          )}
-          <p className="mt-1 text-[11px] leading-4 text-black/40 dark:text-white/40">
-            Your own plans and plans you&apos;ve asked to join don&apos;t appear here.{" "}
-            <Link href="/plan/my-plan" className="underline underline-offset-2 hover:text-black dark:hover:text-white">
-              See My Plans
-            </Link>
-          </p>
-        </>
+        <Link
+          href="/plan/create-my-plan"
+          className="mt-2 rounded-md bg-gradient-to-r from-[#ff5870] to-[#ff7651] px-4 py-2 text-sm font-semibold text-white hover:opacity-90"
+        >
+          Create a plan
+        </Link>
       )}
+      <p className="mt-1 text-[11px] leading-4 text-black/40 dark:text-white/40">
+        Your own plans and plans you&apos;ve asked to join don&apos;t appear here.{" "}
+        <Link href="/plan/my-plan" className="underline underline-offset-2 hover:text-black dark:hover:text-white">
+          See My Plans
+        </Link>
+      </p>
     </div>
   );
 }
@@ -933,6 +985,9 @@ function PlanCard({
   infoDisabled?: boolean;
 }) {
   const categories = useCategories();
+  const src = planImage(plan);
+  const [loadedSrc, setLoadedSrc] = useState<string | null>(null);
+  const imgLoaded = loadedSrc === src;
   return (
     <article
       key={keyId}
@@ -941,14 +996,23 @@ function PlanCard({
       className="absolute left-1/2 top-1/2 h-[410px] w-64 overflow-hidden rounded-2xl border border-white/10 bg-[#161616] text-white shadow-2xl sm:h-[430px] sm:w-72"
     >
       <div className="relative h-full">
-        <Image src={planImage(plan)} alt={plan.title} fill sizes="288px" className="object-cover" />
+        {!imgLoaded && <div className="absolute inset-0 animate-pulse bg-[#222]" />}
+        <Image
+          src={src}
+          alt={plan.title}
+          fill
+          sizes="288px"
+          onLoad={() => setLoadedSrc(src)}
+          className={`object-cover transition-opacity duration-300 ${imgLoaded ? "opacity-100" : "opacity-0"}`}
+        />
         <div className="absolute inset-0 bg-gradient-to-t from-black via-black/20 to-transparent" />
         <div className="absolute inset-x-4 bottom-4">
           <span className="rounded-full bg-[#ff6870] px-2.5 py-1.5 text-xs font-semibold text-white">
             {categories.label(plan.category)}
           </span>
           <h2 className="mt-3 text-base font-semibold">
-            {plan.organizer.firstName}, {plan.organizerAge}
+            {plan.organizer.firstName}
+            {plan.organizerAge ? `, ${plan.organizerAge}` : ""}
           </h2>
           <p className="mt-1 text-sm text-white/90">{plan.title}</p>
           <p className="mt-2 flex items-center gap-1 text-xs text-white/75">
