@@ -40,7 +40,14 @@ export const authService = {
       throw new AuthError(409, "EMAIL_TAKEN", message);
     }
     if (existing?.deletedAt) {
-      throw new AuthError(409, "EMAIL_UNAVAILABLE", "This email cannot be used");
+      const selfDeleted = existing.deletedReason === "Deleted by user";
+      throw new AuthError(
+        409,
+        "EMAIL_UNAVAILABLE",
+        selfDeleted
+          ? "This account was deleted. Contact support if you want to restore it."
+          : "Your account has been deleted by an admin. This email cannot be used."
+      );
     }
 
     const passwordHash = await hashPassword(input.password);
@@ -69,16 +76,24 @@ export const authService = {
     const identifier = input.identifier.toLowerCase();
     const user = await prisma.user.findFirst({
       where: {
-        AND: [
-          notDeleted,
-          { OR: [{ email: identifier }, { username: { equals: input.identifier, mode: "insensitive" } }] },
-        ],
+        OR: [{ email: identifier }, { username: { equals: input.identifier, mode: "insensitive" } }],
       },
     });
 
     const valid = await verifyPassword(input.password, user?.passwordHash ?? (await getDummyHash()));
     if (!user || !valid) {
       throw new AuthError(401, "INVALID_CREDENTIALS", "Incorrect email/username or password");
+    }
+
+    if (user.deletedAt) {
+      const selfDeleted = user.deletedReason === "Deleted by user";
+      throw new AuthError(
+        403,
+        "ACCOUNT_DELETED",
+        selfDeleted
+          ? "You deleted your account. Contact support if you want to restore it."
+          : "Your account has been deleted by an admin. Contact support if you think this is a mistake."
+      );
     }
 
     if (user.suspendedAt) {

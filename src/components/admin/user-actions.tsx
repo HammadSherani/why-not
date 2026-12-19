@@ -183,7 +183,7 @@ export function ReactivateModal({ user, onClose, onDone }: { user: TargetUser; o
   );
 }
 
-/** Delete the account and everything the user made. */
+/** Soft-delete the account: moves it to Trash where it can be restored or deleted permanently. */
 export function DeleteUserModal({ user, onClose, onDone }: { user: TargetUser; onClose: () => void; onDone: () => void }) {
   const [reason, setReason] = useState("");
   const [confirmed, setConfirmed] = useState(false);
@@ -199,14 +199,14 @@ export function DeleteUserModal({ user, onClose, onDone }: { user: TargetUser; o
       toast.error(errorMessage(result));
       return;
     }
-    toast.success(`${user.firstName}'s account was deleted`);
+    toast.success(`${user.firstName}'s account was moved to Trash`);
     onDone();
   }
 
   return (
     <AdminModal
-      title={`Delete ${fullName(user)}?`}
-      description="This is permanent and can't be undone."
+      title={`Move ${fullName(user)} to Trash?`}
+      description="You can restore this account or delete it permanently from Trash."
       onClose={onClose}
       busy={busy}
       footer={
@@ -215,19 +215,18 @@ export function DeleteUserModal({ user, onClose, onDone }: { user: TargetUser; o
             Cancel
           </button>
           <button type="button" onClick={() => void submit()} disabled={busy || !confirmed || tooLong} className={adminButton.destructive}>
-            {busy ? "Deleting..." : "Delete permanently"}
+            {busy ? "Moving..." : "Move to Trash"}
           </button>
         </>
       }
     >
-      <p className="mb-2.5 text-[13px] font-medium">Everything below is removed:</p>
+      <p className="mb-2.5 text-[13px] font-medium">What happens:</p>
       <Consequences
         items={[
-          { tone: "remove", text: "Profile, profile photo, gallery photos and KYC selfies." },
-          { tone: "remove", text: "All their plans, with the join requests and photos on them." },
-          { tone: "remove", text: "Their join requests, notifications and devices; they're signed out everywhere." },
-          { tone: "keep", text: "Chats they already had stay for the other person and show “Deleted user”." },
-          { tone: "info", text: "They get an email that their account was deleted. The email can sign up again." },
+          { tone: "remove", text: "They are signed out everywhere and cannot log in." },
+          { tone: "remove", text: "Their open plans are cancelled and pending join requests are closed." },
+          { tone: "keep", text: "Profile, photos, KYC history and past plans stay in Trash until restored or purged." },
+          { tone: "info", text: "They get an email that their account was deleted." },
         ]}
       />
       <ReasonField
@@ -236,7 +235,7 @@ export function DeleteUserModal({ user, onClose, onDone }: { user: TargetUser; o
         onChange={setReason}
         error={tooLong ? `Keep it under ${REASON_MAX} characters` : null}
         required={false}
-        hint="included in the email"
+        hint="included in the email and Trash log"
       />
       <label className="mt-1 flex cursor-pointer items-start gap-2.5 text-[13px]">
         <input
@@ -245,7 +244,7 @@ export function DeleteUserModal({ user, onClose, onDone }: { user: TargetUser; o
           onChange={(event) => setConfirmed(event.target.checked)}
           className="mt-0.5 size-4 accent-[#e5364f]"
         />
-        I understand {user.firstName}&apos;s account and data will be deleted permanently.
+        I want to move {user.firstName}&apos;s account to Trash.
       </label>
     </AdminModal>
   );

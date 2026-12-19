@@ -254,8 +254,8 @@ function UsersTable() {
                           </Link>
                           <button
                             type="button"
-                            aria-label={`Delete ${name}`}
-                            title="Delete account"
+                            aria-label={`Move ${name} to Trash`}
+                            title="Move to Trash"
                             onClick={() => setDeleting(user)}
                             className={`${iconButton} hover:!bg-[#ff5870]/10 hover:!text-[#e5364f]`}
                           >

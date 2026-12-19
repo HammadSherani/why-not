@@ -6,6 +6,7 @@ import {
   House,
   LayoutGrid,
   MessageSquare,
+  Trash2,
   UserRound,
   type LucideIcon,
 } from "lucide-react";
@@ -32,6 +33,7 @@ export const adminNavGroups: { label: string; items: AdminNavItem[] }[] = [
     items: [
       { label: "Users", href: "/admin/users", icon: UserRound, pendingBadge: true },
       { label: "Categories", href: "/admin/categories", icon: LayoutGrid },
+      { label: "Trash", href: "/admin/trash", icon: Trash2 },
     ],
   },
   {

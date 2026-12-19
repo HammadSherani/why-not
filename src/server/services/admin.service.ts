@@ -1,9 +1,11 @@
+import { randomUUID } from "crypto";
 import type { Prisma } from "@prisma/client";
 import { HTTP_STATUS } from "@/constants";
 import { prisma } from "@/lib/prisma";
 import { ServiceError, isObjectId } from "@/server/errors";
+import { hashPassword } from "@/server/auth/password";
 import { notDeleted, userService } from "@/server/services/user.service";
-import type { ResolveReportInput, UsersQuery, VerificationDecisionInput } from "@/server/validations/admin.schema";
+import type { ResolveReportInput, TrashQuery, UsersQuery, VerificationDecisionInput } from "@/server/validations/admin.schema";
 import { notificationService } from "@/server/services/notification.service";
 import { sendKycDecisionEmail } from "@/server/mail/kyc";
 import { sendAccountStatusEmail } from "@/server/mail/account";
@@ -16,6 +18,10 @@ const userNotFound = () => new ServiceError(HTTP_STATUS.NOT_FOUND, "USER_NOT_FOU
 
 /** Any real date: matches set dates only (null and missing fields never compare greater). */
 const isSetDate = { gt: new Date(0) };
+
+/** Soft-deleted accounts still in Trash (not permanently purged). */
+const notPurged: Prisma.UserWhereInput = { OR: [{ purgedAt: null }, { purgedAt: { isSet: false } }] };
+const inTrash: Prisma.UserWhereInput = { AND: [{ deletedAt: isSetDate }, notPurged] };
 
 /** Admins see contact details; never password hashes or tokens. */
 const adminUserSelect = {
@@ -42,7 +48,7 @@ export const adminService = {
       prisma.report.count({ where: { status: "OPEN" } }),
       prisma.user.count({ where: { AND: [notDeleted, { verificationStatus: "PENDING" }] } }),
       prisma.user.count({ where: notDeleted }),
-      prisma.user.count({ where: { suspendedAt: isSetDate } }),
+      prisma.user.count({ where: { AND: [notDeleted, { suspendedAt: isSetDate }] } }),
       prisma.plan.count({ where: { status: "ACTIVE", startsAt: { gte: now } } }),
       prisma.match.count(),
     ]);
@@ -404,11 +410,9 @@ export const adminService = {
   },
 
   /**
-   * Deletes a member's account and everything they made: plans nobody matched on (with their
-   * requests, skips and photos), their own unmatched requests, skips, notifications, KYC history
-   * and devices; then the profile wipe from "Delete account". Plans and requests that are part of
-   * someone else's chat are kept (cancelled) so the other person's history still works.
-   * The user is told by email. The admin account can't be deleted here.
+   * Soft-deletes a member's account (moves it to Trash): ends all sessions, closes open plans
+   * and withdraws pending requests. Profile and photos stay intact until restored or permanently
+   * deleted from Trash. The user is told by email.
    */
   async deleteUser(userId: string, adminId: string, reason?: string) {
     if (!isObjectId(userId)) throw userNotFound();
@@ -423,6 +427,107 @@ export const adminService = {
     if (user.role === "ADMIN") {
       throw new ServiceError(HTTP_STATUS.BAD_REQUEST, "ADMIN_TARGET", "The admin account can't be deleted");
     }
+
+    await userService.deleteAccount(userId, reason?.trim() || "Deleted by admin");
+    await sendAccountStatusEmail({ to: user.email, firstName: user.firstName, event: "DELETED", reason }).catch((error) =>
+      console.error("Deletion email failed", error)
+    );
+  },
+
+  /** Soft-deleted accounts currently sitting in Trash. */
+  async listTrash({ q, page, sort }: TrashQuery) {
+    const contains = (field: "firstName" | "lastName" | "email" | "username") => ({
+      [field]: { contains: q, mode: "insensitive" as const },
+    });
+    const search: Prisma.UserWhereInput = q
+      ? { OR: [contains("firstName"), contains("lastName"), contains("email"), contains("username")] }
+      : {};
+    const where: Prisma.UserWhereInput = { AND: [inTrash, { role: "USER" }, search] };
+    const orderBy: Record<TrashQuery["sort"], Prisma.UserOrderByWithRelationInput[]> = {
+      DELETED_NEWEST: [{ deletedAt: "desc" }],
+      DELETED_OLDEST: [{ deletedAt: "asc" }],
+      NAME_ASC: [{ firstName: "asc" }, { lastName: "asc" }],
+      NAME_DESC: [{ firstName: "desc" }, { lastName: "desc" }],
+    };
+
+    const [users, total] = await Promise.all([
+      prisma.user.findMany({
+        where,
+        select: {
+          ...adminUserSelect,
+          location: true,
+          deletedReason: true,
+          _count: { select: { plans: true, reportsReceived: true } },
+        },
+        orderBy: orderBy[sort],
+        skip: (page - 1) * USERS_PAGE_SIZE,
+        take: USERS_PAGE_SIZE,
+      }),
+      prisma.user.count({ where }),
+    ]);
+
+    return {
+      users: users.map(({ _count, ...user }) => ({
+        ...user,
+        plansCount: _count.plans,
+        reportsCount: _count.reportsReceived,
+      })),
+      total,
+      page,
+      pageSize: USERS_PAGE_SIZE,
+    };
+  },
+
+  /** Restores a soft-deleted account from Trash and brings back its upcoming cancelled plans. */
+  async restoreUser(userId: string) {
+    if (!isObjectId(userId)) throw userNotFound();
+    const user = await prisma.user.findFirst({
+      where: { AND: [{ id: userId }, inTrash, { role: "USER" }] },
+      select: { deletedAt: true, email: true, firstName: true },
+    });
+    if (!user || !user.deletedAt) throw userNotFound();
+
+    const deletedSince = new Date(user.deletedAt.getTime() - 1000);
+    await prisma.$transaction([
+      prisma.plan.updateMany({
+        where: { organizerId: userId, status: "CANCELLED", updatedAt: { gte: deletedSince }, startsAt: { gt: new Date() } },
+        data: { status: "ACTIVE" },
+      }),
+      prisma.user.update({ where: { id: userId }, data: { deletedAt: null, deletedReason: null } }),
+    ]);
+
+    await sendAccountStatusEmail({ to: user.email, firstName: user.firstName, event: "REACTIVATED" }).catch((error) =>
+      console.error("Restore email failed", error)
+    );
+  },
+
+  /**
+   * Permanently deletes a trashed account and everything they made. If they were part of any match,
+   * message, report or block, the user stub is anonymized and marked purged so chat/report history
+   * keeps valid references; otherwise the user record is removed completely.
+   */
+  async permanentlyDeleteUser(userId: string) {
+    if (!isObjectId(userId)) throw userNotFound();
+    const user = await prisma.user.findFirst({
+      where: { AND: [{ id: userId }, inTrash, { role: "USER" }] },
+      select: {
+        avatar: true,
+        photos: true,
+        selfie: true,
+        _count: {
+          select: {
+            organizedMatches: true,
+            participatedMatches: true,
+            messages: true,
+            reportsMade: true,
+            reportsReceived: true,
+            blocksMade: true,
+            blocksReceived: true,
+          },
+        },
+      },
+    });
+    if (!user) throw userNotFound();
 
     const plans = await prisma.plan.findMany({
       where: { organizerId: userId },
@@ -448,13 +553,50 @@ export const adminService = {
       prisma.kycSubmission.deleteMany({ where: { userId } }),
       prisma.pushDevice.deleteMany({ where: { userId } }),
     ]);
-    await userService.deleteAccount(userId);
 
-    await destroyImages(removable.flatMap((plan) => plan.photos.map((photo) => photo.publicId)), "plan").catch(() => {});
-    await destroyImages(selfies.map((submission) => submission.selfie.publicId), "selfie").catch(() => {});
-    await sendAccountStatusEmail({ to: user.email, firstName: user.firstName, event: "DELETED", reason }).catch((error) =>
-      console.error("Deletion email failed", error)
+    const keepStub =
+      user._count.organizedMatches > 0 ||
+      user._count.participatedMatches > 0 ||
+      user._count.messages > 0 ||
+      user._count.reportsMade > 0 ||
+      user._count.reportsReceived > 0 ||
+      user._count.blocksMade > 0 ||
+      user._count.blocksReceived > 0;
+
+    if (keepStub) {
+      await prisma.user.update({
+        where: { id: userId },
+        data: {
+          purgedAt: new Date(),
+          deletedReason: null,
+          email: `deleted+${userId}@deleted.invalid`,
+          passwordHash: await hashPassword(randomUUID()),
+          firstName: "Deleted",
+          lastName: "User",
+          username: null,
+          phone: null,
+          bio: null,
+          location: null,
+          birthDate: null,
+          interests: { set: [] },
+          socialLinks: { unset: true },
+          avatar: { unset: true },
+          photos: { set: [] },
+          selfie: { unset: true },
+          tokenVersion: { increment: 1 },
+        },
+      });
+    } else {
+      await prisma.user.delete({ where: { id: userId } });
+    }
+
+    const profileIds = [user.avatar, ...user.photos].filter((p): p is { url: string; publicId: string } => !!p).map((p) => p.publicId);
+    const selfieIds = [user.selfie?.publicId, ...selfies.map((submission) => submission.selfie.publicId)].filter(
+      (id): id is string => !!id
     );
+    await destroyImages(profileIds, "profile").catch(() => {});
+    await destroyImages(removable.flatMap((plan) => plan.photos.map((photo) => photo.publicId)), "plan").catch(() => {});
+    await destroyImages([...new Set(selfieIds)], "selfie").catch(() => {});
   },
 
   /**

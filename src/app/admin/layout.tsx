@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import AdminShell from "@/components/admin/AdminShell";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/server/auth/session";
+import { notDeleted } from "@/server/services/user.service";
 
 const poppins = Poppins({ subsets: ["latin"], weight: ["400", "500", "600", "700"], display: "swap" });
 
@@ -16,7 +17,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   if (!user || user.role !== "ADMIN") notFound();
 
   // Sidebar badge + bell. Pages that change it call router.refresh() so this re-runs.
-  const pendingKyc = await prisma.user.count({ where: { role: "USER", verificationStatus: "PENDING" } });
+  const pendingKyc = await prisma.user.count({ where: { AND: [notDeleted, { role: "USER", verificationStatus: "PENDING" }] } });
 
   return (
     <div className={poppins.className}>

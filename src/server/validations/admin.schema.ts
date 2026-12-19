@@ -44,6 +44,14 @@ export const usersQuerySchema = z.object({
 
 export type UsersQuery = z.infer<typeof usersQuerySchema>;
 
+export const trashQuerySchema = z.object({
+  q: z.string().trim().max(100).optional(),
+  page: z.coerce.number().int().min(1).max(1000).default(1),
+  sort: z.enum(["DELETED_NEWEST", "DELETED_OLDEST", "NAME_ASC", "NAME_DESC"]).default("DELETED_NEWEST"),
+});
+
+export type TrashQuery = z.infer<typeof trashQuerySchema>;
+
 export const suspendSchema = z.object({ reason: z.string().trim().min(3, "Give a short reason").max(500) });
 
 /** Optional reason, sent to the user in the deletion email. */

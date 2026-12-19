@@ -12,7 +12,7 @@ import { apiDelete, apiGet, apiPatch, apiPost, errorMessage } from "@/lib/api-cl
 import IconPicker from "@/components/admin/IconPicker";
 import { iconFor } from "@/lib/icon-for";
 import { DEFAULT_ICON } from "@/lib/icons";
-import { TAXONOMY_NAME_MAX, taxonomyNameError } from "@/lib/taxonomy";
+import { TAXONOMY_NAME_MAX, taxonomyNameError, type TaxonomyOption } from "@/lib/taxonomy";
 import type { AdminTaxonomyItem } from "@/types";
 
 type Filter = "ALL" | "SHOWN" | "HIDDEN";
@@ -30,12 +30,14 @@ interface Copy {
 
 /**
  * Admin list for plan categories: add, rename, change icon, reorder, turn off and delete when unused.
+ * Updates optimistically so toggles and reordering feel instantaneous.
  */
 export default function TaxonomyManager({ copy }: { copy: Copy }) {
   const [items, setItems] = useState<AdminTaxonomyItem[] | null>(null);
   const [editing, setEditing] = useState<AdminTaxonomyItem | "new" | null>(null);
   const [deleting, setDeleting] = useState<AdminTaxonomyItem | null>(null);
-  const [busyId, setBusyId] = useState<string | null>(null);
+  const [pendingIds, setPendingIds] = useState<Set<string>>(() => new Set());
+  const [isDeleting, setIsDeleting] = useState(false);
 
   const load = useCallback(async () => {
     const result = await apiGet<AdminTaxonomyItem[]>(`/api/admin/${copy.path}`);
@@ -52,19 +54,76 @@ export default function TaxonomyManager({ copy }: { copy: Copy }) {
     void load();
   }, [load]);
 
-  /** Runs a change, then reloads the list and drops the app's cached copy. */
-  async function run(id: string, action: () => Promise<{ success: boolean } & ({ error: string } | object)>, success?: string) {
-    setBusyId(id);
-    const result = await action();
-    setBusyId(null);
+  function markPending(id: string, on: boolean) {
+    setPendingIds((current) => {
+      const next = new Set(current);
+      if (on) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+  }
+
+  /** Flips active/inactive immediately in UI and rolls back only if the server rejects it. */
+  async function toggleActive(item: AdminTaxonomyItem) {
+    const nextActive = !item.active;
+    setItems((current) =>
+      current?.map((row) => (row.id === item.id ? { ...row, active: nextActive } : row)) ?? null
+    );
+    markPending(item.id, true);
+
+    const result = await apiPatch<TaxonomyOption>(`/api/admin/${copy.path}/${item.id}`, { active: nextActive });
+    markPending(item.id, false);
+
     if (!result.success) {
-      toast.error(errorMessage(result as { success: false; error: string }));
-      return false;
+      setItems((current) =>
+        current?.map((row) => (row.id === item.id ? { ...row, active: item.active } : row)) ?? null
+      );
+      toast.error(errorMessage(result));
+      return;
+    }
+
+    clearTaxonomyCache(copy.path);
+    toast.success(nextActive ? `${item.name} is shown to users` : `${item.name} is hidden from users`, {
+      id: `toggle-${item.id}`,
+    });
+  }
+
+  /** Swaps immediately in UI and rolls back only if the server fails. */
+  async function moveItem(item: AdminTaxonomyItem, direction: "up" | "down") {
+    if (!items) return;
+    const index = items.findIndex((row) => row.id === item.id);
+    const target = direction === "up" ? index - 1 : index + 1;
+    if (index === -1 || target < 0 || target >= items.length) return;
+
+    const snapshot = items;
+    const reordered = [...items];
+    [reordered[index], reordered[target]] = [reordered[target], reordered[index]];
+    setItems(reordered);
+    markPending(item.id, true);
+
+    const result = await apiPost(`/api/admin/${copy.path}/${item.id}/move`, { direction });
+    markPending(item.id, false);
+
+    if (!result.success) {
+      setItems(snapshot);
+      toast.error(errorMessage(result));
+      return;
     }
     clearTaxonomyCache(copy.path);
-    if (success) toast.success(success);
-    await load();
-    return true;
+  }
+
+  async function confirmDelete(item: AdminTaxonomyItem) {
+    setIsDeleting(true);
+    const result = await apiDelete(`/api/admin/${copy.path}/${item.id}`);
+    setIsDeleting(false);
+    if (!result.success) {
+      toast.error(errorMessage(result));
+      return;
+    }
+    setDeleting(null);
+    setItems((current) => current?.filter((row) => row.id !== item.id) ?? null);
+    clearTaxonomyCache(copy.path);
+    toast.success(`${item.name} deleted`);
   }
 
   const [filter, setFilter] = useState<Filter>("ALL");
@@ -93,9 +152,17 @@ export default function TaxonomyManager({ copy }: { copy: Copy }) {
 
       <AdminCard className="overflow-hidden">
         {items === null ? (
-          <div className="space-y-3 p-5">
+          <div className="divide-y divide-black/[0.05] dark:divide-white/[0.06]">
             {Array.from({ length: 6 }, (_, index) => (
-              <span key={index} className="block h-12 animate-pulse rounded-lg bg-black/[0.05] dark:bg-white/10" />
+              <div key={index} className="flex items-center gap-3 px-4 py-3 sm:px-5">
+                <span className="size-10 shrink-0 animate-pulse rounded-xl bg-black/[0.06] dark:bg-white/10" />
+                <div className="flex-1 space-y-2">
+                  <span className="block h-3.5 w-32 animate-pulse rounded bg-black/[0.06] dark:bg-white/10" />
+                  <span className="block h-3 w-20 animate-pulse rounded bg-black/[0.04] dark:bg-white/[0.06]" />
+                </div>
+                <span className="hidden h-6 w-14 animate-pulse rounded-full bg-black/[0.05] dark:bg-white/[0.08] sm:block" />
+                <span className="h-5 w-9 animate-pulse rounded-full bg-black/[0.06] dark:bg-white/10" />
+              </div>
             ))}
           </div>
         ) : items.length === 0 ? (
@@ -135,7 +202,7 @@ export default function TaxonomyManager({ copy }: { copy: Copy }) {
                 {visible.map((item) => {
                   const index = items.indexOf(item);
                   const Icon = iconFor(item.icon);
-                  const busy = busyId !== null;
+                  const rowPending = pendingIds.has(item.id);
                   const actions: MenuAction[] = [
                     { label: "Edit name & icon", icon: Pencil, onSelect: () => setEditing(item) },
                     item.usage > 0
@@ -145,27 +212,25 @@ export default function TaxonomyManager({ copy }: { copy: Copy }) {
                   return (
                     <li
                       key={item.id}
-                      className={`flex items-center gap-3 border-b border-black/[0.05] px-4 py-3 transition-colors last:border-0 hover:bg-black/[0.015] dark:border-white/[0.06] dark:hover:bg-white/[0.02] sm:px-5 ${
-                        busyId === item.id ? "opacity-60" : ""
-                      }`}
+                      className="flex items-center gap-3 border-b border-black/[0.05] px-4 py-3 transition-colors last:border-0 hover:bg-black/[0.015] dark:border-white/[0.06] dark:hover:bg-white/[0.02] sm:px-5"
                     >
                       {canReorder && (
                         <div className="flex flex-col">
                           <button
                             type="button"
                             aria-label={`Move ${item.name} up`}
-                            disabled={busy || index === 0}
-                            onClick={() => void run(item.id, () => apiPost(`/api/admin/${copy.path}/${item.id}/move`, { direction: "up" }))}
-                            className="flex size-5 items-center justify-center rounded text-black/40 hover:bg-black/5 hover:text-black disabled:opacity-25 dark:text-white/40 dark:hover:bg-white/10 dark:hover:text-white"
+                            disabled={rowPending || index === 0}
+                            onClick={() => void moveItem(item, "up")}
+                            className="flex size-5 items-center justify-center rounded text-black/40 transition-colors hover:bg-black/5 hover:text-black disabled:opacity-25 dark:text-white/40 dark:hover:bg-white/10 dark:hover:text-white"
                           >
                             <ArrowUp size={13} />
                           </button>
                           <button
                             type="button"
                             aria-label={`Move ${item.name} down`}
-                            disabled={busy || index === items.length - 1}
-                            onClick={() => void run(item.id, () => apiPost(`/api/admin/${copy.path}/${item.id}/move`, { direction: "down" }))}
-                            className="flex size-5 items-center justify-center rounded text-black/40 hover:bg-black/5 hover:text-black disabled:opacity-25 dark:text-white/40 dark:hover:bg-white/10 dark:hover:text-white"
+                            disabled={rowPending || index === items.length - 1}
+                            onClick={() => void moveItem(item, "down")}
+                            className="flex size-5 items-center justify-center rounded text-black/40 transition-colors hover:bg-black/5 hover:text-black disabled:opacity-25 dark:text-white/40 dark:hover:bg-white/10 dark:hover:text-white"
                           >
                             <ArrowDown size={13} />
                           </button>
@@ -173,7 +238,7 @@ export default function TaxonomyManager({ copy }: { copy: Copy }) {
                       )}
 
                       <span
-                        className={`flex size-10 shrink-0 items-center justify-center rounded-xl ${
+                        className={`flex size-10 shrink-0 items-center justify-center rounded-xl transition-colors duration-200 ${
                           item.active ? "bg-[#ff5870]/10 text-[#ff5870]" : "bg-black/[0.05] text-black/35 dark:bg-white/10 dark:text-white/35"
                         }`}
                       >
@@ -181,7 +246,7 @@ export default function TaxonomyManager({ copy }: { copy: Copy }) {
                       </span>
 
                       <div className="min-w-0 flex-1">
-                        <p className={`truncate text-[13px] font-medium ${item.active ? "" : "text-black/45 dark:text-white/45"}`}>
+                        <p className={`truncate text-[13px] font-medium transition-colors duration-200 ${item.active ? "" : "text-black/45 dark:text-white/45"}`}>
                           {item.name}
                         </p>
                         <p className="mt-0.5 text-xs text-black/45 dark:text-white/45">
@@ -199,20 +264,16 @@ export default function TaxonomyManager({ copy }: { copy: Copy }) {
                         aria-checked={item.active}
                         aria-label={`Show ${item.name} to users`}
                         title={item.active ? "Hide from users" : "Show to users"}
-                        disabled={busy}
-                        onClick={() =>
-                          void run(
-                            item.id,
-                            () => apiPatch(`/api/admin/${copy.path}/${item.id}`, { active: !item.active }),
-                            item.active ? `${item.name} is hidden from users` : `${item.name} is shown to users`
-                          )
-                        }
-                        className={`relative h-5 w-9 shrink-0 rounded-full transition-colors disabled:opacity-50 ${
+                        disabled={rowPending}
+                        onClick={() => void toggleActive(item)}
+                        className={`relative h-5 w-9 shrink-0 rounded-full transition-colors duration-200 disabled:opacity-75 ${
                           item.active ? "bg-[#ff5870]" : "bg-black/20 dark:bg-white/20"
                         }`}
                       >
                         <span
-                          className={`absolute top-0.5 size-4 rounded-full bg-white shadow transition-[left] ${item.active ? "left-[18px]" : "left-0.5"}`}
+                          className={`absolute left-0.5 top-0.5 size-4 rounded-full bg-white shadow transition-transform duration-200 ${
+                            item.active ? "translate-x-4" : "translate-x-0"
+                          }`}
                         />
                       </button>
 
@@ -231,11 +292,18 @@ export default function TaxonomyManager({ copy }: { copy: Copy }) {
           copy={copy}
           item={editing === "new" ? null : editing}
           onClose={() => setEditing(null)}
-          onSaved={async (message) => {
+          onSaved={(saved, message) => {
             setEditing(null);
             clearTaxonomyCache(copy.path);
+            setItems((current) => {
+              if (!current) return current;
+              const exists = current.some((row) => row.id === saved.id);
+              if (exists) {
+                return current.map((row) => (row.id === saved.id ? { ...row, ...saved } : row));
+              }
+              return [...current, { ...saved, sortOrder: current.length, usage: 0 }];
+            });
             toast.success(message);
-            await load();
           }}
         />
       )}
@@ -245,22 +313,19 @@ export default function TaxonomyManager({ copy }: { copy: Copy }) {
           title={`Delete ${deleting.name}?`}
           description="It isn't used anywhere, so it can be removed for good."
           onClose={() => setDeleting(null)}
-          busy={busyId !== null}
+          busy={isDeleting}
           footer={
             <>
-              <button type="button" onClick={() => setDeleting(null)} disabled={busyId !== null} className={adminButton.secondary}>
+              <button type="button" onClick={() => setDeleting(null)} disabled={isDeleting} className={adminButton.secondary}>
                 Cancel
               </button>
               <button
                 type="button"
-                disabled={busyId !== null}
-                onClick={async () => {
-                  const done = await run(deleting.id, () => apiDelete(`/api/admin/${copy.path}/${deleting.id}`), `${deleting.name} deleted`);
-                  if (done) setDeleting(null);
-                }}
-                className={adminButton.primary}
+                disabled={isDeleting}
+                onClick={() => void confirmDelete(deleting)}
+                className={adminButton.destructive}
               >
-                Delete
+                {isDeleting ? "Deleting..." : "Delete"}
               </button>
             </>
           }
@@ -281,7 +346,7 @@ function EditModal({
   copy: Copy;
   item: AdminTaxonomyItem | null;
   onClose: () => void;
-  onSaved: (message: string) => void;
+  onSaved: (saved: TaxonomyOption, message: string) => void;
 }) {
   const [name, setName] = useState(item?.name ?? "");
   const [icon, setIcon] = useState(item?.icon ?? DEFAULT_ICON);
@@ -300,14 +365,16 @@ function EditModal({
     }
     setBusy(true);
     const body = { name: name.trim(), icon };
-    const result = item ? await apiPatch(`/api/admin/${copy.path}/${item.id}`, body) : await apiPost(`/api/admin/${copy.path}`, body);
+    const result = item
+      ? await apiPatch<TaxonomyOption>(`/api/admin/${copy.path}/${item.id}`, body)
+      : await apiPost<TaxonomyOption>(`/api/admin/${copy.path}`, body);
     setBusy(false);
     if (!result.success) {
       if (result.code === "NAME_TAKEN") setServerError(result.error);
       else toast.error(errorMessage(result));
       return;
     }
-    onSaved(item ? `${body.name} updated` : `${body.name} added`);
+    onSaved(result.data, item ? `${body.name} updated` : `${body.name} added`);
   }
 
   return (

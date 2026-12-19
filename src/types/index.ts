@@ -325,6 +325,23 @@ export interface AdminUsersPage {
 export type AdminUserSort = "NEWEST" | "OLDEST" | "NAME_ASC" | "NAME_DESC";
 export type AdminUserJoined = "ANY" | "7" | "30" | "90";
 
+export interface AdminTrashRow extends AdminUser {
+  location: string | null;
+  deletedReason: string | null;
+  plansCount: number;
+  reportsCount: number;
+}
+
+export type AdminTrashSort = "DELETED_NEWEST" | "DELETED_OLDEST" | "NAME_ASC" | "NAME_DESC";
+
+/** GET /api/admin/trash */
+export interface AdminTrashPage {
+  users: AdminTrashRow[];
+  total: number;
+  page: number;
+  pageSize: number;
+}
+
 /** GET /api/admin/users/:id */
 export interface AdminUserDetail extends AdminUser {
   phone: string | null;

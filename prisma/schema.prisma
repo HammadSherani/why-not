@@ -153,6 +153,8 @@ model User {
   /// When the header's notification list was last opened; newer items count as unseen.
   notificationsSeenAt DateTime?
   deletedAt           DateTime?
+  deletedReason       String?
+  purgedAt            DateTime?
   createdAt           DateTime  @default(now())
   updatedAt           DateTime  @updatedAt
 

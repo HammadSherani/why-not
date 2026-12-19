@@ -1,8 +1,6 @@
-import { randomUUID } from "crypto";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { destroyImages, isOwnImage, type UploadKind } from "@/server/cloudinary";
-import { hashPassword } from "@/server/auth/password";
 import { isObjectId } from "@/server/errors";
 import { publicPlanSelect } from "@/server/services/plan.service";
 import { blockedUserIds } from "@/server/services/safety.service";
@@ -49,7 +47,7 @@ export class UsernameTakenError extends Error {
   }
 }
 
-export class KycNotAllowedError extends Error {}
+export class KycNotAllowedError extends Error { }
 
 export class InvalidPhotoError extends Error {
   constructor() {
@@ -233,45 +231,31 @@ export const userService = {
   },
 
   /**
-   * "Delete account": wipes personal data and photos, frees the email for a new signup,
-   * and signs out everywhere. The record itself stays so reports and chat history keep a valid reference.
+   * Soft-deletes the account (moves it to Trash): marks `deletedAt`, invalidates all sessions,
+   * cancels open plans and withdraws pending requests. Profile data and photos stay intact so an
+   * admin can restore the account or delete it permanently from Trash.
    */
-  async deleteAccount(id: string) {
-    const user = await prisma.user.findUniqueOrThrow({ where: { id } });
+  async deleteAccount(id: string, reason = "Deleted by user") {
+    const user = await prisma.user.findUniqueOrThrow({ where: { id }, select: { email: true, deletedAt: true } });
+    if (user.deletedAt) return;
 
-    await prisma.user.update({
-      where: { id },
-      data: {
-        deletedAt: new Date(),
-        email: `deleted+${id}@deleted.invalid`,
-        passwordHash: await hashPassword(randomUUID()),
-        firstName: "Deleted",
-        lastName: "User",
-        username: null,
-        phone: null,
-        bio: null,
-        location: null,
-        birthDate: null,
-        interests: { set: [] },
-        socialLinks: { unset: true },
-        avatar: { unset: true },
-        photos: { set: [] },
-        selfie: { unset: true },
-        tokenVersion: { increment: 1 },
-      },
-    });
-    // Same clean-up as a suspension: their open plans close, and nobody can match with them any more.
     const openPlans = await prisma.plan.findMany({ where: { organizerId: id, status: "ACTIVE" }, select: { id: true } });
     const planIds = openPlans.map((plan) => plan.id);
     await prisma.$transaction([
+      prisma.user.update({
+        where: { id },
+        data: {
+          deletedAt: new Date(),
+          deletedReason: reason,
+          purgedAt: null,
+          tokenVersion: { increment: 1 },
+        },
+      }),
       prisma.plan.updateMany({ where: { id: { in: planIds } }, data: { status: "CANCELLED" } }),
       prisma.planRequest.updateMany({ where: { planId: { in: planIds }, status: "PENDING" }, data: { status: "REJECTED" } }),
       prisma.planRequest.updateMany({ where: { requesterId: id, status: "PENDING" }, data: { status: "CANCELLED" } }),
+      prisma.otpCode.deleteMany({ where: { email: user.email } }),
+      prisma.pushDevice.deleteMany({ where: { userId: id } }),
     ]);
-    await prisma.otpCode.deleteMany({ where: { email: user.email } });
-    await prisma.pushDevice.deleteMany({ where: { userId: id } });
-
-    await destroyImages([user.avatar, ...user.photos].filter((p): p is PhotoInput => !!p).map((p) => p.publicId));
-    if (user.selfie) await destroyImages([user.selfie.publicId], "selfie");
   },
 };
