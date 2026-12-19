@@ -6,6 +6,7 @@ import { hashPassword } from "@/server/auth/password";
 import { isObjectId } from "@/server/errors";
 import { publicPlanSelect } from "@/server/services/plan.service";
 import { blockedUserIds } from "@/server/services/safety.service";
+import { taxonomyService } from "@/server/services/taxonomy.service";
 import type { PhotoInput, UpdateUserInput } from "@/server/validations/user.schema";
 import { ageFrom } from "@/server/age";
 import { onboardingStep } from "@/server/auth/access";
@@ -105,9 +106,15 @@ export const userService = {
     const { suspendedAt, ...user } = found;
     if (suspendedAt) return null;
 
+    const activeCategories = await taxonomyService.activeCategoryKeys();
     const [plans, match] = await Promise.all([
       prisma.plan.findMany({
-        where: { organizerId: id, status: "ACTIVE", startsAt: { gte: new Date() } },
+        where: {
+          organizerId: id,
+          status: "ACTIVE",
+          startsAt: { gte: new Date() },
+          category: { in: activeCategories },
+        },
         select: publicPlanSelect,
         orderBy: { startsAt: "asc" },
         take: 6,

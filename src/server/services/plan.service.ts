@@ -158,7 +158,9 @@ export const planService = {
     }
 
     const blocked = await blockedUserIds(viewerId);
-    if (plan.status !== "ACTIVE" || blocked.includes(organizerId)) throw notFound();
+    if (plan.status !== "ACTIVE" || blocked.includes(organizerId) || !(await taxonomyService.isActiveCategory(plan.category))) {
+      throw notFound();
+    }
     const myRequest = await prisma.planRequest.findUnique({
       where: { planId_requesterId: { planId, requesterId: viewerId } },
       select: { status: true },
@@ -172,11 +174,18 @@ export const planService = {
    * the skipped ones come round again, so the feed loops instead of running dry.
    */
   async discover(viewerId: string, query: DiscoverQuery) {
-    const [blocked, skipped, requested] = await Promise.all([
+    const [blocked, skipped, requested, activeKeys] = await Promise.all([
       blockedUserIds(viewerId),
       prisma.planSkip.findMany({ where: { userId: viewerId }, select: { planId: true } }),
       prisma.planRequest.findMany({ where: { requesterId: viewerId }, select: { planId: true } }),
+      taxonomyService.activeCategoryKeys(),
     ]);
+    if (activeKeys.length === 0) return [];
+    const activeSet = new Set(activeKeys);
+    const categories =
+      query.categories.length > 0 ? query.categories.filter((key) => activeSet.has(key)) : activeKeys;
+    if (categories.length === 0) return [];
+
     const requestedIds = requested.map((row) => row.planId);
     const skippedIds = skipped.map((row) => row.planId);
 
@@ -188,9 +197,9 @@ export const planService = {
       const where: Prisma.PlanWhereInput = {
         status: "ACTIVE",
         organizerId: { notIn: [viewerId, ...blocked] },
+        category: { in: categories },
         ...(excludeIds.length > 0 && { id: { notIn: excludeIds } }),
         startsAt: { gte: from, ...(query.to && { lte: query.to }) },
-        ...(query.categories.length > 0 && { category: { in: query.categories } }),
         ...(query.payment && { paymentSplit: query.payment }),
         ...(query.q && {
           OR: [
@@ -232,11 +241,11 @@ export const planService = {
     if (!isObjectId(planId)) throw notFound();
     const plan = await prisma.plan.findUnique({
       where: { id: planId },
-      select: { organizerId: true, status: true, startsAt: true, title: true },
+      select: { organizerId: true, category: true, status: true, startsAt: true, title: true },
     });
     if (!plan || (await blockedUserIds(requesterId)).includes(plan.organizerId)) throw notFound();
     if (plan.organizerId === requesterId) throw new PlanError(400, "OWN_PLAN", "You can't join your own plan");
-    if (plan.status !== "ACTIVE" || plan.startsAt < new Date()) {
+    if (plan.status !== "ACTIVE" || plan.startsAt < new Date() || !(await taxonomyService.isActiveCategory(plan.category))) {
       throw new PlanError(409, "PLAN_CLOSED", "This plan is no longer taking requests");
     }
 

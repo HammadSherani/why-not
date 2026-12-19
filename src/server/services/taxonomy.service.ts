@@ -114,6 +114,13 @@ export const taxonomyService = {
     return !!(await prisma.category.findFirst({ where: { key, active: true }, select: { id: true } }));
   },
 
+  /** Keys of all currently active categories (used to hide plans whose category was turned off). */
+  async activeCategoryKeys() {
+    await ensureSeeded("category");
+    const rows = await prisma.category.findMany({ where: { active: true }, select: { key: true } });
+    return rows.map((row) => row.key);
+  },
+
   async create(kind: TaxonomyKind, input: TaxonomyCreateInput) {
     await ensureSeeded(kind);
     if (await nameTaken(kind, input.name)) {

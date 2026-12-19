@@ -155,17 +155,20 @@ export default function DiscoverPage() {
   // before the first fetch. Names and keys both work.
   const [urlChecked, setUrlChecked] = useState(false);
   const categoriesReady = !categories.isLoading;
-  const findCategory = categories.find;
+  const activeCategories = categories.options;
   useEffect(() => {
     if (!categoriesReady || urlChecked) return;
-    const fromUrl = (new URLSearchParams(window.location.search).get("category") ?? "")
-      .split(",")
-      .map((name) => findCategory(name.trim())?.key)
+    const raw = (new URLSearchParams(window.location.search).get("category") ?? "").split(",");
+    const fromUrl = raw
+      .map((name) => {
+        const needle = name.trim().toLowerCase();
+        return activeCategories.find((item) => item.key.toLowerCase() === needle || item.name.toLowerCase() === needle)?.key;
+      })
       .filter((key): key is string => !!key);
     // eslint-disable-next-line react-hooks/set-state-in-effect
     if (fromUrl.length) setSelectedCategories([...new Set(fromUrl)]);
     setUrlChecked(true);
-  }, [categoriesReady, urlChecked, findCategory]);
+  }, [categoriesReady, urlChecked, activeCategories]);
 
   // Only the newest request may update the feed, so a slow older one can't overwrite fresh results.
   const latestRequest = useRef(0);
