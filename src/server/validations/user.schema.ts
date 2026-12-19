@@ -51,7 +51,7 @@ export const updateUserSchema = z
     interests: z
       .array(interestName)
       .min(1, "Pick at least one interest")
-      .max(INTEREST_MAX)
+      .max(INTEREST_MAX, `Choose up to ${INTEREST_MAX} interests`)
       .transform((list) => list.filter((name, index) => list.findIndex((item) => item.toLowerCase() === name.toLowerCase()) === index)),
     socialLinks: z.object({
       instagram: optionalLink,

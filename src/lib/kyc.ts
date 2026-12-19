@@ -27,6 +27,34 @@ export const kycReasonLabel = (value: string | null | undefined) =>
  */
 export type OnboardingStep = "PROFILE" | "KYC" | "PENDING" | "REJECTED" | "DONE" | "ADMIN";
 
+export interface ProfileProgressFields {
+  firstName?: string | null;
+  lastName?: string | null;
+  gender?: string | null;
+  username?: string | null;
+  location?: string | null;
+  avatar?: unknown;
+  interests?: readonly string[] | null;
+}
+
+/** True once Step 1 (tell us about yourself) has all required fields saved. */
+export function isProfileBasicsComplete(user: ProfileProgressFields) {
+  return Boolean(
+    user.firstName?.trim() &&
+      user.lastName?.trim() &&
+      user.gender &&
+      user.username?.trim() &&
+      user.location?.trim() &&
+      user.interests &&
+      user.interests.length > 0
+  );
+}
+
+/** True once Steps 1 and 2 (basics + main photo) are saved and the user is ready for KYC. */
+export function isProfileReadyForKyc(user: ProfileProgressFields) {
+  return isProfileBasicsComplete(user) && Boolean(user.avatar);
+}
+
 export const VERIFICATION_PATH = "/verification";
 
 /** The page a user at `step` belongs on. `next` is used only once they have full access. */

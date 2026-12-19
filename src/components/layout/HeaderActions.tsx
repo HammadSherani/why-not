@@ -9,7 +9,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { useTheme } from "@/components/theme/ThemeProvider";
 import { clearMeCache, useMe } from "@/hooks/use-me";
 import { apiGet, apiPost } from "@/lib/api-client";
-import { VERIFICATION_PATH } from "@/lib/kyc";
+import { VERIFICATION_PATH, pathForStep } from "@/lib/kyc";
 import { detachPush, enablePush, onPushMessage, pushStatus, syncPush, type PushStatus } from "@/lib/push-client";
 import type { NotificationSummary } from "@/types";
 
@@ -95,6 +95,16 @@ export function useLogOut() {
     await detachPush();
     await apiPost("/api/auth/logout");
     clearMeCache();
+    try {
+      for (let i = sessionStorage.length - 1; i >= 0; i--) {
+        const key = sessionStorage.key(i);
+        if (key && (key.startsWith("whynot:setup-") || key.startsWith("whynot:kyc-draft:"))) {
+          sessionStorage.removeItem(key);
+        }
+      }
+    } catch {
+      // Ignore storage errors.
+    }
     router.replace("/auth/login");
     router.refresh();
   }, [router]);
@@ -214,12 +224,18 @@ export default function HeaderActions({
       : "text-black/70 hover:bg-black/[0.05] hover:text-black aria-expanded:bg-black/[0.06] dark:text-white/80 dark:hover:bg-white/10 dark:hover:text-white dark:aria-expanded:bg-white/10"
   }`;
 
-  // Until KYC is approved the app pages are closed, so the menu only offers the status page.
+  // Until KYC is approved the app pages are closed, so the menu routes directly to the active step.
   const menuItems =
     me?.role === "ADMIN"
       ? [{ label: "Admin panel", href: "/admin", icon: LayoutDashboard }, ...profileMenuItems]
       : me && me.step !== "DONE"
-        ? [{ label: "Verification status", href: VERIFICATION_PATH, icon: ShieldCheck }]
+        ? [
+            me.step === "PROFILE"
+              ? { label: "Finish profile setup", href: pathForStep("PROFILE"), icon: ShieldCheck }
+              : me.step === "KYC"
+                ? { label: "Verify your identity", href: pathForStep("KYC"), icon: ShieldCheck }
+                : { label: "Verification status", href: VERIFICATION_PATH, icon: ShieldCheck },
+          ]
         : profileMenuItems;
   const unread = notifications?.unread ?? 0;
   const isDark = theme === "dark";

@@ -1,10 +1,22 @@
 import type { User } from "@prisma/client";
 import { HTTP_STATUS } from "@/constants";
-import type { OnboardingStep } from "@/lib/kyc";
+import { isProfileReadyForKyc, type OnboardingStep } from "@/lib/kyc";
 import { getCurrentUser, getDeactivatedUser } from "@/server/auth/session";
 import { fail, unauthorized } from "@/server/http";
 
-type StepFields = Pick<User, "role" | "profileCompleted" | "verificationStatus">;
+type StepFields = Pick<
+  User,
+  | "role"
+  | "profileCompleted"
+  | "verificationStatus"
+  | "firstName"
+  | "lastName"
+  | "gender"
+  | "username"
+  | "location"
+  | "avatar"
+  | "interests"
+>;
 
 /**
  * Where the user is in sign-up (see OnboardingStep in src/lib/kyc.ts). Read from the database on
@@ -20,9 +32,9 @@ export function onboardingStep(user: StepFields): OnboardingStep {
     case "REJECTED":
       return "REJECTED";
     default:
-      // The wizard sets profileCompleted only when the selfie is submitted; older accounts that
-      // finished the wizard but skipped the selfie land on the KYC step.
-      return user.profileCompleted ? "KYC" : "PROFILE";
+      // Once Steps 1 & 2 (basics + main photo) are saved, send the user straight to Step 3 (KYC)
+      // on refresh/login instead of restarting the wizard from Step 1.
+      return user.profileCompleted || isProfileReadyForKyc(user) ? "KYC" : "PROFILE";
   }
 }
 

@@ -2,13 +2,26 @@
 
 import { ArrowLeft } from "lucide-react";
 import { useRouter } from "next/navigation";
-import type { CSSProperties } from "react";
+import { useEffect, type CSSProperties } from "react";
+import SetupSkeleton from "@/components/profile-setup/SetupSkeleton";
 import KycCapture from "@/components/verification/KycCapture";
-import { VERIFICATION_PATH } from "@/lib/kyc";
+import { useMe } from "@/hooks/use-me";
+import { isProfileBasicsComplete, VERIFICATION_PATH } from "@/lib/kyc";
 
 /** Step 3 of sign-up: the KYC selfie. Required — the app opens only after the admin approves it. */
 export default function VerifyIdentityPage() {
   const router = useRouter();
+  const { me } = useMe();
+
+  const needsBasics = !!me && !isProfileBasicsComplete(me);
+  const needsAvatar = !!me && !needsBasics && !me.avatar;
+
+  useEffect(() => {
+    if (needsBasics) router.replace("/auth/profile-setup");
+    else if (needsAvatar) router.replace("/auth/profile-setup/photos");
+  }, [needsBasics, needsAvatar, router]);
+
+  if (!me || needsBasics || needsAvatar) return <SetupSkeleton wide />;
 
   return (
     <main className="min-h-screen bg-[#d0d0d0] px-3 py-6 sm:px-6 sm:py-10">
@@ -43,6 +56,7 @@ export default function VerifyIdentityPage() {
 
         <div className="mt-5">
           <KycCapture
+            draftKey={`setup-${me.id}`}
             onSubmitted={() => {
               router.replace(`${VERIFICATION_PATH}?submitted=1`);
               router.refresh();

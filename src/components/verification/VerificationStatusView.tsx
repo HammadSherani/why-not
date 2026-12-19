@@ -118,6 +118,7 @@ function StatusView({ firstName, initial }: { firstName: string; initial: Verifi
               <div className="mt-7">
                 <KycCapture
                   submitLabel="Resubmit For Verification"
+                  draftKey="resubmit"
                   onSubmitted={() => {
                     setResubmitting(false);
                     setState({ status: "PENDING", submittedAt: new Date().toISOString(), reviewedAt: null, rejectReason: null, rejectNote: null });

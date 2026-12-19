@@ -2,13 +2,14 @@
 
 import { ArrowRight, CheckCircle2, Loader2, XCircle } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from "react";
 import toast from "react-hot-toast";
 import SetupSkeleton from "@/components/profile-setup/SetupSkeleton";
 import InterestPicker from "@/components/profile/InterestPicker";
 import { useMe } from "@/hooks/use-me";
 import { useUsernameCheck } from "@/hooks/use-username-check";
 import { apiPatch, errorMessage } from "@/lib/api-client";
+import { INTEREST_MAX } from "@/lib/profile-interests";
 import { BIO_MAX, LOCATION_MAX, NAME_MAX, nameError, sanitizeName } from "@/lib/profile-validation";
 import { USERNAME_MAX, USERNAME_MIN } from "@/lib/username";
 import { cn } from "@/lib/utils";
@@ -46,6 +47,7 @@ function validate(values: Values, interests: string[]): Errors {
   else if (location.length < 2) errors.location = "Please enter a valid location";
   else if (location.length > LOCATION_MAX) errors.location = `Location must be at most ${LOCATION_MAX} characters`;
   if (interests.length === 0) errors.interests = "Pick at least one interest";
+  else if (interests.length > INTEREST_MAX) errors.interests = `Choose up to ${INTEREST_MAX} interests`;
   return errors;
 }
 
@@ -56,23 +58,53 @@ export default function ProfileSetupPage() {
   return me ? <ProfileSetupForm key={me.id} me={me} onSaved={setMe} /> : <SetupSkeleton />;
 }
 
+function step1DraftKey(userId: string) {
+  return `whynot:setup-step1:${userId}`;
+}
+
+interface Step1Draft {
+  values: Values;
+  interests: string[];
+}
+
+function readStep1Draft(userId: string): Step1Draft | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = sessionStorage.getItem(step1DraftKey(userId));
+    return raw ? (JSON.parse(raw) as Step1Draft) : null;
+  } catch {
+    return null;
+  }
+}
+
 function ProfileSetupForm({ me, onSaved }: { me: Me; onSaved: (me: Me) => void }) {
   const router = useRouter();
   const formRef = useRef<HTMLFormElement>(null);
-  const [values, setValues] = useState<Values>({
-    firstName: me.firstName,
-    lastName: me.lastName,
-    gender: me.gender ?? "",
-    username: me.username ?? "",
-    bio: me.bio ?? "",
-    location: me.location ?? "",
-  });
-  const [interests, setInterests] = useState<string[]>(me.interests);
+  const [initialDraft] = useState(() => readStep1Draft(me.id));
+  const [values, setValues] = useState<Values>(() =>
+    initialDraft?.values ?? {
+      firstName: me.firstName,
+      lastName: me.lastName,
+      gender: me.gender ?? "",
+      username: me.username ?? "",
+      bio: me.bio ?? "",
+      location: me.location ?? "",
+    }
+  );
+  const [interests, setInterests] = useState<string[]>(() => initialDraft?.interests ?? me.interests);
   const [touched, setTouched] = useState<Partial<Record<FieldName, boolean>>>({});
   const [submitted, setSubmitted] = useState(false);
   const [serverErrors, setServerErrors] = useState<Errors>({});
   const [isSubmitting, setIsSubmitting] = useState(false);
   const { status: usernameStatus, markTaken } = useUsernameCheck(values.username, me.username);
+
+  useEffect(() => {
+    try {
+      sessionStorage.setItem(step1DraftKey(me.id), JSON.stringify({ values, interests }));
+    } catch {
+      // Ignore storage quota / privacy mode errors.
+    }
+  }, [me.id, values, interests]);
 
   const errors = validate(values, interests);
   /** The message to show for a field: server errors first, then ours once the field was visited. */
@@ -132,7 +164,12 @@ function ProfileSetupForm({ me, onSaved }: { me: Me; onSaved: (me: Me) => void }
       return;
     }
 
-    onSaved(result.data); // so the next/previous step opens with fresh data, no reload
+    try {
+      sessionStorage.removeItem(step1DraftKey(me.id));
+    } catch {
+      // Ignore storage errors.
+    }
+    onSaved({ ...me, ...result.data }); // so the next/previous step opens with fresh data, no reload
     router.push("/auth/profile-setup/photos");
   }
 
@@ -272,9 +309,10 @@ function ProfileSetupForm({ me, onSaved }: { me: Me; onSaved: (me: Me) => void }
           {/* Not a <label> (unlike Field): a label would forward clicks on the options to the trigger. */}
           <div>
             <span className="block text-[10px] font-medium text-[#303030]">Interests</span>
-            <span className="mt-0.5 block text-[9px] text-[#999]">Choose everything you are interested in.</span>
+            <span className="mt-0.5 block text-[9px] text-[#999]">Choose up to {INTEREST_MAX} things you are interested in.</span>
             <div className="mt-1">
               <InterestPicker
+                surface="light"
                 value={interests}
                 onChange={(next) => {
                   setInterests(next);

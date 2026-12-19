@@ -3,11 +3,12 @@
 import Image from "next/image";
 import { ArrowLeft, ArrowRight, ImagePlus, Loader2, Plus, RefreshCw, Star, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useState, type CSSProperties, type ChangeEvent, type DragEvent, type FormEvent } from "react";
+import { useEffect, useState, type CSSProperties, type ChangeEvent, type DragEvent, type FormEvent } from "react";
 import toast from "react-hot-toast";
 import SetupSkeleton from "@/components/profile-setup/SetupSkeleton";
 import { useMe } from "@/hooks/use-me";
 import { apiPatch, errorMessage, MAX_IMAGE_BYTES, uploadImage } from "@/lib/api-client";
+import { isProfileBasicsComplete } from "@/lib/kyc";
 import { cn } from "@/lib/utils";
 import type { Me, Photo } from "@/types";
 
@@ -32,18 +33,47 @@ function place(current: Photos, added: Photo[]): Photos {
 
 const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? "" : "s"}`;
 
+function step2DraftKey(userId: string) {
+  return `whynot:setup-step2:${userId}`;
+}
+
+function readStep2Draft(userId: string): Photos | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = sessionStorage.getItem(step2DraftKey(userId));
+    return raw ? (JSON.parse(raw) as Photos) : null;
+  } catch {
+    return null;
+  }
+}
+
 export default function ProfilePhotosPage() {
+  const router = useRouter();
   const { me, setMe } = useMe();
-  return me ? <ProfilePhotosForm key={me.id} me={me} onSaved={setMe} /> : <SetupSkeleton wide />;
+  const needsBasics = !!me && !isProfileBasicsComplete(me);
+
+  useEffect(() => {
+    if (needsBasics) router.replace("/auth/profile-setup");
+  }, [needsBasics, router]);
+
+  return me && !needsBasics ? <ProfilePhotosForm key={me.id} me={me} onSaved={setMe} /> : <SetupSkeleton wide />;
 }
 
 function ProfilePhotosForm({ me, onSaved }: { me: Me; onSaved: (me: Me) => void }) {
   // One state object, so uploads finishing together never overwrite each other's results.
-  const [photos, setPhotos] = useState<Photos>({ avatar: me.avatar, gallery: me.photos });
+  const [photos, setPhotos] = useState<Photos>(() => readStep2Draft(me.id) ?? { avatar: me.avatar, gallery: me.photos });
   const [pending, setPending] = useState(0);
   const [isDragging, setIsDragging] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const router = useRouter();
+
+  useEffect(() => {
+    try {
+      sessionStorage.setItem(step2DraftKey(me.id), JSON.stringify(photos));
+    } catch {
+      // Ignore storage quota / privacy mode errors.
+    }
+  }, [me.id, photos]);
 
   const { avatar, gallery } = photos;
   const slotsLeft = Math.max(0, MAX_TOTAL - (avatar ? 1 : 0) - gallery.length - pending);
@@ -157,7 +187,12 @@ function ProfilePhotosForm({ me, onSaved }: { me: Me; onSaved: (me: Me) => void 
       toast.error(errorMessage(result));
       return;
     }
-    onSaved(result.data); // going back to step 1 then shows the saved data straight away
+    try {
+      sessionStorage.removeItem(step2DraftKey(me.id));
+    } catch {
+      // Ignore storage errors.
+    }
+    onSaved({ ...me, ...result.data }); // going back to step 1 then shows the saved data straight away
     router.push("/auth/profile-setup/verify-identity");
   }
 

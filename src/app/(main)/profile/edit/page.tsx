@@ -8,6 +8,7 @@ import { ArrowLeft, Loader2, Plus, Send, X } from "lucide-react";
 import InterestPicker from "@/components/profile/InterestPicker";
 import { useMe } from "@/hooks/use-me";
 import { apiPatch, errorMessage, uploadImage } from "@/lib/api-client";
+import { INTEREST_MAX } from "@/lib/profile-interests";
 import { BIO_MAX } from "@/lib/profile-validation";
 import type { Me, Photo } from "@/types";
 
@@ -24,6 +25,7 @@ function validate(bio: string, photos: Photo[], interests: string[]): Errors {
   if (bio.trim().length > BIO_MAX) errors.bio = `Bio must be at most ${BIO_MAX} characters`;
   if (photos.length === 0) errors.photos = "Please keep at least one photo: it is your main profile picture";
   if (interests.length === 0) errors.interests = "Pick at least one interest";
+  else if (interests.length > INTEREST_MAX) errors.interests = `Choose up to ${INTEREST_MAX} interests`;
   return errors;
 }
 

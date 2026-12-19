@@ -9,6 +9,7 @@ import { blockedUserIds } from "@/server/services/safety.service";
 import type { PhotoInput, UpdateUserInput } from "@/server/validations/user.schema";
 import { ageFrom } from "@/server/age";
 import { onboardingStep } from "@/server/auth/access";
+import { isProfileReadyForKyc } from "@/lib/kyc";
 
 /** Fields other signed-in users may see: never email, phone, passwordHash or settings. */
 export const publicUserSelect = {
@@ -154,7 +155,7 @@ export const userService = {
       .map((photo) => photo.publicId);
     await destroyImages(removed);
 
-    return updated;
+    return { ...updated, step: onboardingStep(updated) };
   },
 
   /**
@@ -166,11 +167,21 @@ export const userService = {
     assertOwnImages([selfie], id, "selfie");
     const before = await prisma.user.findUniqueOrThrow({
       where: { id },
-      select: { selfie: true, verificationStatus: true, username: true, birthDate: true, avatar: true, interests: true },
+      select: {
+        selfie: true,
+        verificationStatus: true,
+        firstName: true,
+        lastName: true,
+        gender: true,
+        username: true,
+        location: true,
+        avatar: true,
+        interests: true,
+      },
     });
     if (before.verificationStatus === "PENDING") throw new KycNotAllowedError("Your verification is already under review.");
     if (before.verificationStatus === "VERIFIED") throw new KycNotAllowedError("Your identity is already verified.");
-    if (!before.username || !before.birthDate || !before.avatar || before.interests.length === 0) {
+    if (!isProfileReadyForKyc(before)) {
       throw new KycNotAllowedError("Please finish your profile before verifying your identity.");
     }
 
@@ -191,7 +202,7 @@ export const userService = {
       });
       if (kept === 0) await destroyImages([before.selfie.publicId], "selfie");
     }
-    return updated;
+    return { ...updated, step: onboardingStep(updated) };
   },
 
   /** The user's own KYC status: current status and, after a rejection, the reason and note. */

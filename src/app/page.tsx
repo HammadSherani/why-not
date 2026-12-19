@@ -186,6 +186,7 @@ export default async function Home() {
               )}
             </header>
 
+            {(step === "PROFILE" || step === "KYC") && <VerificationBanner status={step} />}
             {verification && (verification.status === "PENDING" || verification.status === "REJECTED") && (
               <VerificationBanner status={verification.status} rejectReason={verification.rejectReason} />
             )}

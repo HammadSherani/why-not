@@ -10,7 +10,7 @@ export const PROFILE_INTERESTS = [
   { name: "Art & Design", icon: "Palette" },
 ] as const;
 
-export const INTEREST_MAX = 20;
+export const INTEREST_MAX = 10;
 export const INTEREST_NAME_MAX = 40;
 
 export function interestNameError(value: string) {

@@ -1,12 +1,27 @@
 "use client";
 
 import Image from "next/image";
-import { ArrowRight, Camera, ShieldCheck, Upload } from "lucide-react";
+import { ArrowRight, Camera, CheckCircle2, ShieldCheck, Upload } from "lucide-react";
 import { useEffect, useState, type ChangeEvent, type FormEvent } from "react";
 import toast from "react-hot-toast";
 import { clearMeCache } from "@/hooks/use-me";
 import { apiPost, errorMessage, uploadImage } from "@/lib/api-client";
 import type { Me, Photo } from "@/types";
+
+function kycDraftStorageKey(draftKey?: string) {
+  return draftKey ? `whynot:kyc-draft:${draftKey}` : null;
+}
+
+function readKycDraft(draftKey?: string): Photo | null {
+  const key = kycDraftStorageKey(draftKey);
+  if (!key || typeof window === "undefined") return null;
+  try {
+    const raw = sessionStorage.getItem(key);
+    return raw ? (JSON.parse(raw) as Photo) : null;
+  } catch {
+    return null;
+  }
+}
 
 /**
  * The KYC selfie step: take or upload a selfie, then submit it for the admin's review.
@@ -14,21 +29,36 @@ import type { Me, Photo } from "@/types";
  */
 export default function KycCapture({
   submitLabel = "Submit For Verification",
+  draftKey,
   onSubmitted,
 }: {
   submitLabel?: string;
+  draftKey?: string;
   onSubmitted: (me: Me) => void;
 }) {
-  // Local preview only: the uploaded selfie is private on Cloudinary and not publicly viewable.
-  const [preview, setPreview] = useState("");
-  const [uploaded, setUploaded] = useState<Photo | null>(null);
+  // Local blob URL during upload/selection, or restored uploaded URL after a page refresh.
+  const [initialDraft] = useState(() => readKycDraft(draftKey));
+  const [preview, setPreview] = useState(() => initialDraft?.url ?? "");
+  const [previewFailed, setPreviewFailed] = useState(false);
+  const [uploaded, setUploaded] = useState<Photo | null>(() => initialDraft);
   const [isUploading, setIsUploading] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState("");
 
   useEffect(() => () => {
-    if (preview) URL.revokeObjectURL(preview);
+    if (preview.startsWith("blob:")) URL.revokeObjectURL(preview);
   }, [preview]);
+
+  useEffect(() => {
+    const key = kycDraftStorageKey(draftKey);
+    if (!key) return;
+    try {
+      if (uploaded) sessionStorage.setItem(key, JSON.stringify(uploaded));
+      else sessionStorage.removeItem(key);
+    } catch {
+      // Ignore storage quota / privacy mode errors.
+    }
+  }, [draftKey, uploaded]);
 
   async function handleFile(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
@@ -36,6 +66,7 @@ export default function KycCapture({
     if (!file) return;
 
     setPreview(URL.createObjectURL(file));
+    setPreviewFailed(false);
     setUploaded(null);
     setError("");
     setIsUploading(true);
@@ -64,6 +95,14 @@ export default function KycCapture({
       toast.error(errorMessage(result));
       return;
     }
+    const key = kycDraftStorageKey(draftKey);
+    if (key) {
+      try {
+        sessionStorage.removeItem(key);
+      } catch {
+        // Ignore storage errors.
+      }
+    }
     clearMeCache();
     onSubmitted(result.data);
   }
@@ -77,15 +116,30 @@ export default function KycCapture({
               error ? "ring-2 ring-[#ff5870]" : ""
             }`}
           >
-            {preview ? (
+            {preview && !previewFailed ? (
               <>
-                <Image src={preview} alt="Your selfie" fill unoptimized className="object-cover" />
+                <Image
+                  src={preview}
+                  alt="Your selfie"
+                  fill
+                  unoptimized
+                  onError={() => setPreviewFailed(true)}
+                  className="object-cover"
+                />
                 {isUploading && (
                   <span className="absolute inset-x-0 bottom-0 bg-black/55 py-2 text-center text-[11px] font-medium text-white">
                     Uploading...
                   </span>
                 )}
               </>
+            ) : uploaded ? (
+              <div className="z-10 flex flex-col items-center text-center">
+                <CheckCircle2 size={30} className="text-emerald-600" />
+                <span className="mt-2 text-xs font-semibold text-[#303030]">Selfie uploaded &amp; ready</span>
+                <span className="mt-1 text-[11px] text-[#666]">
+                  Click {submitLabel} below, or choose another photo.
+                </span>
+              </div>
             ) : (
               <>
                 <div className="absolute inset-x-[28%] inset-y-[4%] rounded-[50%] border border-dashed border-[#ff7580]" />
