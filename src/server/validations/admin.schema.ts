@@ -1,21 +1,52 @@
 import { z } from "zod";
 import { KYC_NOTE_MAX, KYC_REJECT_VALUES } from "@/lib/kyc";
+import { REPORT_NOTE_MAX, REPORT_NOTE_MIN } from "@/lib/reports";
+import { REPORT_REASONS } from "@/server/validations/chat.schema";
 
 /** "In the last N days" filter shared by the admin lists. */
 const withinDays = z.enum(["ANY", "7", "30", "90"]).default("ANY");
 
+const pageNumber = z.coerce.number().int().min(1).max(1000).default(1);
+const searchText = z.string().trim().max(100).optional();
+
 export const reportsQuerySchema = z.object({
-  status: z.enum(["OPEN", "REVIEWED", "ACTIONED", "DISMISSED"]).default("OPEN"),
+  status: z.enum(["OPEN", "WARNED", "ACTIONED", "REVIEWED", "DISMISSED", "ALL"]).default("OPEN"),
+  /** Name, email or username of either person. */
+  q: searchText,
+  reason: z.enum(["ALL", ...REPORT_REASONS]).default("ALL"),
+  within: withinDays,
+  page: pageNumber,
 });
+
+export type ReportsQuery = z.infer<typeof reportsQuerySchema>;
 
 /**
  * DISMISS: nothing wrong. REVIEWED: looked at, no action needed now.
- * SUSPEND: suspend the reported user (and close their other open reports).
+ * WARN: send the reported user a warning. SUSPEND: suspend them (and close their other open reports).
+ * The note is shown to the reported user for WARN and SUSPEND, and is internal otherwise.
  */
-export const resolveReportSchema = z.object({
-  action: z.enum(["DISMISS", "REVIEWED", "SUSPEND"]),
-  note: z.string().trim().max(500).optional(),
+export const resolveReportSchema = z
+  .object({
+    action: z.enum(["DISMISS", "REVIEWED", "WARN", "SUSPEND"]),
+    note: z.string().trim().max(REPORT_NOTE_MAX, `Keep it under ${REPORT_NOTE_MAX} characters`).optional(),
+  })
+  .refine(({ action, note }) => (action !== "WARN" && action !== "SUSPEND") || (note?.length ?? 0) >= REPORT_NOTE_MIN, {
+    message: "Tell the user why (at least 3 characters)",
+    path: ["note"],
+  });
+
+/** Chats attached to a report. OPEN: with a report still waiting. */
+export const adminChatsQuerySchema = z.object({
+  status: z.enum(["ALL", "OPEN"]).default("ALL"),
+  q: searchText,
+  page: pageNumber,
 });
+
+export type AdminChatsQuery = z.infer<typeof adminChatsQuerySchema>;
+
+export const chatMessagesQuerySchema = z.object({ before: z.coerce.date().optional() });
+
+export type ChatMessagesQuery = z.infer<typeof chatMessagesQuerySchema>;
 
 /** APPROVE, or REJECT with a preset reason (+ optional note) that the user will see. */
 export const verificationDecisionSchema = z.discriminatedUnion("decision", [
@@ -84,6 +115,20 @@ export const activityQuerySchema = z.object({
 });
 
 export type ActivityQuery = z.infer<typeof activityQuerySchema>;
+
+export const adminActionsQuerySchema = z.object({
+  q: searchText,
+  group: z.enum(["ALL", "USERS", "PLANS", "SAFETY", "CONTENT"]).default("ALL"),
+  within: withinDays,
+  page: pageNumber,
+});
+
+export type AdminActionsQuery = z.infer<typeof adminActionsQuerySchema>;
+
+/** The reason is shown to the organizer. */
+export const cancelPlanSchema = z.object({
+  reason: z.string().trim().min(3, "Give a short reason (at least 3 characters)").max(300, "Keep it under 300 characters"),
+});
 
 export const adminPlansQuerySchema = z.object({
   status: z.enum(["ALL", "LIVE", "MATCHED", "ENDED", "CANCELLED"]).default("ALL"),

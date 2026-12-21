@@ -9,7 +9,7 @@ import InterestPicker from "@/components/profile/InterestPicker";
 import { useMe } from "@/hooks/use-me";
 import { apiPatch, errorMessage, uploadImage } from "@/lib/api-client";
 import { INTEREST_MAX } from "@/lib/profile-interests";
-import { BIO_MAX } from "@/lib/profile-validation";
+import { BIO_MAX, birthDateError, earliestBirthDate, latestBirthDate } from "@/lib/profile-validation";
 import type { Me, Photo } from "@/types";
 
 // Main photo + 5 gallery photos.
@@ -40,6 +40,8 @@ function EditProfileForm({ me, onSaved }: { me: Me; onSaved: (me: Me) => void })
   // The first photo is the main (avatar) photo; the rest are the gallery.
   const [photos, setPhotos] = useState<Photo[]>(me.avatar ? [me.avatar, ...me.photos] : me.photos);
   const [interests, setInterests] = useState<string[]>(me.interests);
+  // Only for accounts from before the date of birth was asked; it can't be changed once saved.
+  const [birthDate, setBirthDate] = useState("");
   const [uploading, setUploading] = useState(0);
   const [isSaving, setIsSaving] = useState(false);
   const [submitted, setSubmitted] = useState(false);
@@ -53,6 +55,7 @@ function EditProfileForm({ me, onSaved }: { me: Me; onSaved: (me: Me) => void })
     interests: [...interests].sort().join(","),
   }));
   const isDirty =
+    birthDate !== "" ||
     bio.trim() !== initial.bio ||
     photos.map((photo) => photo.publicId).join(",") !== initial.photos ||
     [...interests].sort().join(",") !== initial.interests;
@@ -121,7 +124,7 @@ function EditProfileForm({ me, onSaved }: { me: Me; onSaved: (me: Me) => void })
   async function handleSave() {
     if (uploading > 0 || !isDirty) return;
     setSubmitted(true);
-    const problem = errors.bio ?? errors.photos ?? errors.interests;
+    const problem = errors.bio ?? errors.photos ?? errors.interests ?? (birthDate ? birthDateError(birthDate) : null);
     if (problem) {
       toast.error(problem);
       return;
@@ -129,6 +132,7 @@ function EditProfileForm({ me, onSaved }: { me: Me; onSaved: (me: Me) => void })
     setIsSaving(true);
     const result = await apiPatch<Me>("/api/me", {
       bio: bio.trim(),
+      ...(birthDate && { birthDate }),
       interests,
       avatar: photos[0] ?? null,
       photos: photos.slice(1),
@@ -173,7 +177,7 @@ function EditProfileForm({ me, onSaved }: { me: Me; onSaved: (me: Me) => void })
           className="mt-4 w-full resize-none rounded-lg border border-black/15 bg-white px-4 py-3 text-sm outline-none focus:border-[#ff6670] dark:border-white/15 dark:bg-white/[0.03]"
         />
 
-        <div className="mt-2 flex items-center justify-between gap-3 text-xs text-black/40 dark:text-white/40">
+        <div className="mt-2 flex items-center justify-between gap-3 text-xs text-black/60 dark:text-white/60">
           <span>Share what makes you unique, your passions, and what you&apos;re looking for.</span>
           <span className="shrink-0" style={bio.length > BIO_MAX ? { color: ERROR_COLOR } : undefined}>
             {bio.length}/{BIO_MAX}
@@ -181,6 +185,25 @@ function EditProfileForm({ me, onSaved }: { me: Me; onSaved: (me: Me) => void })
         </div>
         <FieldError id="bio-error" message={shown.bio} />
       </section>
+
+      {!me.birthDate && (
+        <section className="mt-6 rounded-xl border border-black/10 bg-black/[0.02] p-5 dark:border-white/10 dark:bg-[#101010]">
+          <h2 className="text-lg font-semibold">Date of birth</h2>
+          <p id="birth-date-help" className="mt-1 text-sm text-black/60 dark:text-white/60">
+            Only your age is shown to others. You can&apos;t change this once it&apos;s saved.
+          </p>
+          <input
+            type="date"
+            aria-label="Date of birth"
+            aria-describedby="birth-date-help"
+            value={birthDate}
+            min={earliestBirthDate()}
+            max={latestBirthDate()}
+            onChange={(event) => setBirthDate(event.target.value)}
+            className="mt-4 h-11 w-full max-w-xs rounded-lg border border-black/15 bg-white px-4 text-sm outline-none focus:border-[#ff6670] dark:border-white/15 dark:bg-white/[0.03] dark:[color-scheme:dark]"
+          />
+        </section>
+      )}
 
       <section className="mt-6">
         <h2 className="text-lg font-semibold">Photos</h2>
@@ -204,7 +227,7 @@ function EditProfileForm({ me, onSaved }: { me: Me; onSaved: (me: Me) => void })
                 type="button"
                 aria-label="Remove photo"
                 onClick={() => removePhoto(photo.publicId)}
-                className="absolute right-1.5 top-1.5 flex size-6 items-center justify-center rounded-full bg-black/70 text-white opacity-0 transition-opacity group-hover:opacity-100"
+                className="absolute right-1.5 top-1.5 flex size-6 items-center justify-center rounded-full bg-black/70 text-white transition-opacity focus-visible:opacity-100 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100"
               >
                 <X size={13} />
               </button>
@@ -212,7 +235,7 @@ function EditProfileForm({ me, onSaved }: { me: Me; onSaved: (me: Me) => void })
           ))}
 
           {uploading > 0 && (
-            <div className="flex aspect-square items-center justify-center rounded-lg border border-dashed border-black/25 text-black/50 dark:border-white/40 dark:text-white/60">
+            <div className="flex aspect-square items-center justify-center rounded-lg border border-dashed border-black/25 text-black/60 dark:border-white/40 dark:text-white/60">
               <Loader2 size={20} className="animate-spin" />
             </div>
           )}
@@ -221,7 +244,7 @@ function EditProfileForm({ me, onSaved }: { me: Me; onSaved: (me: Me) => void })
             <button
               type="button"
               onClick={() => fileInputRef.current?.click()}
-              className="flex aspect-square flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-black/25 text-black/50 hover:border-black/50 hover:text-black dark:border-white/40 dark:text-white/60 dark:hover:border-white/70 dark:hover:text-white"
+              className="flex aspect-square flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-black/25 text-black/60 hover:border-black/50 hover:text-black dark:border-white/40 dark:text-white/60 dark:hover:border-white/70 dark:hover:text-white"
             >
               <Plus size={20} />
               <span className="text-xs">Add Photos</span>

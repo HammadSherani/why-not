@@ -18,6 +18,32 @@ export function sanitizeName(value: string) {
     .replace(/^ /, "");
 }
 
+/** WhyNot? is for adults: people meet in person. */
+export const MIN_AGE = 18;
+const MAX_AGE = 100;
+
+/** "YYYY-MM-DD", `years` ago today: the limits of the date picker. */
+export function yearsAgo(years: number) {
+  const now = new Date();
+  return new Date(Date.UTC(now.getUTCFullYear() - years, now.getUTCMonth(), now.getUTCDate())).toISOString().slice(0, 10);
+}
+export const latestBirthDate = () => yearsAgo(MIN_AGE);
+export const earliestBirthDate = () => yearsAgo(MAX_AGE);
+
+/** Checks a date of birth written as "YYYY-MM-DD" (a time after it is ignored). */
+export function birthDateError(value: string | Date | null | undefined): string | null {
+  const day = (value instanceof Date ? value.toISOString() : (value ?? "")).slice(0, 10);
+  if (!day) return "Date of birth is required";
+  const date = new Date(`${day}T00:00:00Z`);
+  // The round trip rejects days that don't exist, such as 31 February.
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== day) {
+    return "Please enter a valid date of birth";
+  }
+  if (day > latestBirthDate()) return `You must be at least ${MIN_AGE} years old to use WhyNot?`;
+  if (day < earliestBirthDate()) return "Please enter a valid date of birth";
+  return null;
+}
+
 export function nameError(value: string, label: string): string | null {
   const name = value.trim();
   if (!name) return `${label} is required`;

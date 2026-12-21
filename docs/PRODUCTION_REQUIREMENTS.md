@@ -122,21 +122,21 @@ database** and the client **polls** for them.
 | U2 | Email OTP | 6-digit code by email; resend with cooldown timer; limited attempts; rate limited. | ✅ |
 | U3 | Log in | Email or username + password; "remember me"; rate limited per IP and per account. | ✅ |
 | U4 | Forgot / reset password | OTP to email, then new password. All old sessions are signed out. | ✅ |
-| U5 | Two-factor login | Optional OTP on every login. | ✅ |
+| U5 | Two-factor login | Optional OTP on every login. | ✅ (switch in Account Safety) |
 | U6 | Change password | Needs current password; signs out other devices. | ✅ |
 | U7 | Log out | Clears session cookie. | ✅ |
 | U8 | Delete account | Soft delete; user disappears from discover, chat and search. | ✅ |
-| U9 | Google / Apple login | Buttons are present but they don't work yet. | ❌ decide: build or remove before launch |
+| U9 | Google / Apple login | Buttons removed for launch; can be built later. | ❌ after launch |
 
 ### 3.2 Profile setup (first login)
 
 | # | Feature | Rules | Status |
 |---|---|---|---|
-| P1 | Basic info | Username (live availability check), gender, birth date (18+ only), location. | ✅ |
+| P1 | Basic info | Username (live availability check), gender, birth date (18+ only), location. | ✅ (18+ checked in the form and on the server; locked after verification) |
 | P2 | Photos | 1+ photos uploaded to Cloudinary; first one is the avatar. | ✅ |
 | P3 | Interests | At least 1. | ✅ |
-| P4 | Identity verification (KYC) | Selfie upload → PENDING → admin approves / rejects with reason → resubmit. See §2. | 🟡 upload + review exist; reason, resubmit and history missing |
-| P5 | Gate | No app access until email verified, profile complete **and KYC approved**. See §2.2. | 🟡 only the profile gate exists; KYC gate missing |
+| P4 | Identity verification (KYC) | Selfie upload → PENDING → admin approves / rejects with reason → resubmit. See §2. | ✅ |
+| P5 | Gate | No app access until email verified, profile complete **and KYC approved**. See §2.2. | ✅ |
 
 ### 3.3 Profile & settings
 
@@ -144,7 +144,7 @@ database** and the client **polls** for them.
 |---|---|---|---|
 | S1 | View own profile | Photos, bio, interests, verified badge, stats. | ✅ |
 | S2 | Edit profile | Bio ≤ 160, ≥ 1 photo, ≥ 1 interest; Save only when something changed. | ✅ |
-| S3 | Notification preferences | New matches, chat messages, marketing, push. | ✅ (saved; push not sent yet) |
+| S3 | Notification preferences | New matches, chat messages, marketing, push. | ✅ |
 | S4 | Privacy: blocked users | List and unblock. | ✅ |
 | S5 | Legal pages | Terms, Privacy Policy, Community Guidelines. | 🟡 pages exist, **real legal text needed** |
 | S6 | View another user's profile | Only users you're allowed to see (not blocked, not deleted or suspended). | ✅ |
@@ -156,7 +156,7 @@ database** and the client **polls** for them.
 | PL1 | Create a plan | Category, title, description, date/time (future), venue, city, organizer age, payment split, dress code, 1–3 photos. Same validation on client and server. | ✅ |
 | PL2 | My plans | List own plans with requests count and status. | ✅ |
 | PL3 | Plan requests | Organizer sees who asked; accepts one (→ match) or declines. | ✅ |
-| PL4 | Cancel / delete own plan | Requesters are informed (the request is closed). | ✅ |
+| PL4 | Cancel / delete own plan | Requesters are informed (the request is closed). | ✅ (also when the admin cancels, or the host's account is deactivated or deleted) |
 | PL5 | Edit a plan | Change details before anyone is matched. | ❌ decide |
 | PL6 | Plan expiry | Past plans stop showing in discover and show as "Ended". | ✅ |
 
@@ -184,16 +184,16 @@ database** and the client **polls** for them.
 
 | # | Feature | Rules | Status |
 |---|---|---|---|
-| N1 | In-app bell | Stored notifications, polling (no sockets), read / unread, full list page. See §2.4. | 🟡 bell exists but notifications are computed, not stored; no KYC notifications |
-| N2 | Email notifications | KYC approved / rejected (required). Others like "You got a match" respect preferences. | ❌ |
-| N3 | Push notifications | Browser or mobile push. | ❌ after launch |
+| N1 | In-app bell | Stored notifications, polling (no sockets), read / unread, full list page. See §2.4. | ✅ |
+| N2 | Email notifications | KYC approved / rejected (required). Others like "You got a match" respect preferences. | 🟡 KYC and account emails sent; "You got a match" email not built |
+| N3 | Push notifications | Browser or mobile push. | ✅ (browser push) |
 
 ### 3.8 Safety
 
 | # | Feature | Rules | Status |
 |---|---|---|---|
-| SF1 | Block | Blocked users can't see each other's plans or profiles, and can't chat. | ✅ |
-| SF2 | Report | Reason (harassment, fake profile, spam, …) + details; goes to the admin queue. | ✅ |
+| SF1 | Block | Blocked users can't see each other's plans or profiles, can't join, and can't chat. A matched plan's venue is hidden after a block too. | ✅ |
+| SF2 | Report | From a chat or a profile. Reason (harassment, fake profile, spam, …) + details; blocks the person and goes to the admin queue. One open report per person, rate limited. | ✅ |
 | SF3 | Suspended user | Can't log in; existing sessions stop working. | ✅ |
 
 ---
@@ -207,16 +207,16 @@ separate panel with their own sidebar.
 | # | Section | What the admin can do | Status |
 |---|---|---|---|
 | A1 | **Dashboard** | Total users, live plans, pending requests, verification queue (with trends); registrations chart (7/30/90 days); plans overview donut; recent activity. | ✅ |
-| A2 | **Users** | Search users; see status (verified, suspended, admin); suspend with a reason / unsuspend. | 🟡 works — new design coming |
-| A2a | User detail | One page per user: profile, photos, plans, matches, reports made and received, actions. | ❌ |
+| A2 | **Users** | Search users; see status (verified, suspended, admin); suspend with a reason / unsuspend. | ✅ |
+| A2a | User detail | One page per user: profile, photos, plans, matches, reports made and received, actions. | ✅ |
 | A3 | **Plans** | List and filter (Live / Matched / Ended / Cancelled), search by title or city. | ✅ |
-| A3a | Plan moderation | Open a plan, see its requests, **cancel/remove** an inappropriate plan with a reason. | ❌ |
-| A4 | **Reports & Safety** | Report queue by status; review → dismiss / warn / suspend the reported user; note the resolution. | ✅ |
-| A5 | **Verifications (KYC)** | Selfie vs. profile photos side by side, previous attempts → approve, or reject with a preset reason + note. User is notified in-app and by email. | 🟡 approve / reject exists; reason, history and notifications missing |
-| A6 | **Chats** | Admins should **not** read private chats freely. Proposal: an admin can open a conversation **only when it's attached to a report**. | ❌ decide |
-| A7 | **Category** | Today categories are fixed in code (Dinner, Coffee, Hiking, …). Making them editable needs a database table (name, icon, active, order). | ❌ decide: keep fixed or make editable |
-| A8 | **Notifications** | Send an announcement to all users or a segment (in-app; email optional). | ❌ |
-| A9 | **Audit Logs** | Today it shows app activity. Production needs a real **admin action log**: who suspended, approved or cancelled what, when and why. | 🟡 needs an AdminAction table |
+| A3a | Plan moderation | Open a plan, see its requests, **cancel/remove** an inappropriate plan with a reason. | ✅ (reason is sent to the organizer) |
+| A4 | **Reports & Safety** | Report queue by status with the chat attached; dismiss / mark reviewed / warn / suspend, with a note. Warned and suspended users are told why, in-app and/or by email. | ✅ |
+| A5 | **Verifications (KYC)** | Selfie vs. profile photos side by side, previous attempts → approve, or reject with a preset reason + note. User is notified in-app and by email. | ✅ |
+| A6 | **Chats** | Read-only, and **only** chats attached to a report. All other chats stay private. | ✅ (access is not logged yet, see A9) |
+| A7 | **Category** | Editable list of plan categories (name, icon, order, shown or hidden). | ✅ (editable: name, icon, order, show/hide) |
+| A8 | **Notifications** | Send an announcement to all users or a segment (in-app; email optional). | ✅ (in-app + push) |
+| A9 | **Audit Logs** | Member activity plus an **admin action log**: who suspended, approved or cancelled what, when and why. | ✅ (Audit Logs → Admin actions) |
 | A10 | Admin settings | Own profile and password, 2FA strongly recommended for admins. | 🟡 uses the normal profile pages |
 
 ---
@@ -225,11 +225,11 @@ separate panel with their own sidebar.
 
 ### Security
 - All permission checks on the server (proxy is only a first gate).
-- Rate limits on auth, OTP, requests, messages, reports and uploads ✅.
+- Rate limits on auth, OTP, join requests, new plans, messages, reports and uploads ✅.
 - Passwords hashed with bcrypt ✅; sessions are signed JWTs that can be revoked with `tokenVersion` ✅.
 - No private fields (password hash, OTPs, selfies, emails) in responses to other users.
 - Upload checks: type and size checked on the server; only signed Cloudinary uploads ✅.
-- Security headers (CSP, HSTS, X-Frame-Options) ❌.
+- Security headers (CSP, HSTS, X-Frame-Options, set in `next.config.ts`) ✅.
 - The single admin account: created only by the seed script, strong password + 2FA required ❌.
 
 ### Data
@@ -240,13 +240,13 @@ separate panel with their own sidebar.
 
 ### Performance
 - Images through `next/image` + Cloudinary.
-- Paginate every list (admin tables currently cap at 100) ❌ add real pagination.
+- Paginate every list ✅ (admin tables: 20 per page).
 - Polling pauses when the tab is hidden.
 
 ### Reliability & operations
 - `npm run build` passes; deploy on Vercel with production env vars.
 - Error monitoring (e.g. Sentry) ❌.
-- Health check endpoint ✅ (`/api/health`).
+- Health check endpoint ✅ (`/api/health`, 503 when the database is unreachable).
 - Email deliverability: a proper sender domain instead of personal Gmail SMTP ❌.
 
 ### Legal
@@ -257,7 +257,7 @@ separate panel with their own sidebar.
 
 ## 6. Open decisions (owner needs to answer)
 
-1. Google/Apple login: build now, or hide the buttons for launch?
+1. Google/Apple login: hidden for launch (decided).
 2. Can organizers **edit** a plan after posting?
 3. Should matches get **email** notifications?
 4. Admin **chat access**: only for reported conversations (recommended), never, or always?

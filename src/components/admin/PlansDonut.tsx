@@ -7,9 +7,9 @@ const RADIUS = (SIZE - STROKE) / 2;
 const CIRCUMFERENCE = 2 * Math.PI * RADIUS;
 
 const segments = [
-  { key: "live", label: "Live", color: "#ff8a7a", dot: "bg-[#ff8a7a]" },
-  { key: "completed", label: "Completed", color: "#fbb1ab", dot: "bg-[#fb9c93]" },
-  { key: "cancelled", label: "Cancelled", color: "#3ecf6e", dot: "bg-[#3ecf6e]" },
+  { key: "live", label: "Live", color: "#3ecf6e", dot: "bg-[#3ecf6e]" },
+  { key: "completed", label: "Completed", color: "#94a3b8", dot: "bg-[#94a3b8]" },
+  { key: "cancelled", label: "Cancelled", color: "#ff5870", dot: "bg-[#ff5870]" },
 ] as const;
 
 type Counts = { total: number; live: number; completed: number; cancelled: number };
@@ -22,7 +22,7 @@ export default function PlansDonut({ plans, loading }: { plans: Counts | undefin
   return (
     <AdminCard className="flex h-full flex-col p-6">
       <h2 className="text-lg font-semibold tracking-tight">Plans Overview</h2>
-      <p className="mt-1 text-[13px] text-black/55 dark:text-white/55">Live vs. completed vs. cancelled</p>
+      <p className="mt-1 text-[13px] text-black/60 dark:text-white/60">Live vs. completed vs. cancelled</p>
 
       <div className="relative mx-auto mt-6" style={{ width: SIZE, height: SIZE }}>
         {loading && !plans ? (
@@ -56,7 +56,7 @@ export default function PlansDonut({ plans, loading }: { plans: Counts | undefin
         )}
         <div className="absolute inset-0 flex flex-col items-center justify-center">
           <span className="text-xl font-semibold tracking-tight">{plans ? total.toLocaleString("en-US") : "–"}</span>
-          <span className="mt-0.5 text-[13px] text-black/55 dark:text-white/55">Total Plans</span>
+          <span className="mt-0.5 text-[13px] text-black/60 dark:text-white/60">Total Plans</span>
         </div>
       </div>
 

@@ -4,7 +4,7 @@ import { ShieldOff } from "lucide-react";
 import { getDeactivatedUser } from "@/server/auth/session";
 import SignOutButton from "./SignOutButton";
 
-export const metadata: Metadata = { title: "Account inactive | WhyNot?" };
+export const metadata: Metadata = { title: "Account inactive" };
 
 /**
  * Shown when an admin has deactivated the account: after signing in, or straight away to a user
@@ -31,11 +31,11 @@ export default async function AccountInactivePage() {
         </p>
         {user?.suspendedReason && (
           <div className="mt-5 rounded-xl bg-white/[0.06] p-4 text-left text-sm">
-            <p className="text-xs font-semibold uppercase tracking-wide text-white/45">Reason</p>
+            <p className="text-xs font-semibold uppercase tracking-wide text-white/60">Reason</p>
             <p className="mt-1 break-words text-white/85">{user.suspendedReason}</p>
           </div>
         )}
-        <p className="mt-5 text-xs text-white/45">
+        <p className="mt-5 text-xs text-white/60">
           Think this is a mistake? Reply to the email we sent you and our team will take a look.
         </p>
         <SignOutButton signedIn={!!user} />

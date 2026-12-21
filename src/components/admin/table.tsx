@@ -10,8 +10,8 @@ import { AdminCard, Avatar } from "@/components/admin/ui";
 
 export const tileTones = {
   coral: "bg-[#ff5870]/10 text-[#ff5870]",
-  green: "bg-[#22a559]/10 text-[#22a559]",
-  blue: "bg-[#2f6fed]/10 text-[#2f6fed]",
+  green: "bg-[#22a559]/10 text-[#15803d] dark:text-[#4ade80]",
+  blue: "bg-[#2f6fed]/10 text-[#1d5fd6] dark:text-[#8db4ff]",
   purple: "bg-[#6a4cf0]/10 text-[#6a4cf0] dark:text-[#b3a8ff]",
   gray: "bg-black/[0.06] text-black/60 dark:bg-white/10 dark:text-white/60",
 };
@@ -41,7 +41,7 @@ export function SummaryTiles({ tiles }: { tiles: SummaryTile[] }) {
                 <span className="inline-block h-5 w-8 animate-pulse rounded bg-black/[0.06] dark:bg-white/10" />
               )}
             </span>
-            <span className="block truncate text-xs text-black/50 dark:text-white/50" title={label}>
+            <span className="block truncate text-xs text-black/60 dark:text-white/60" title={label}>
               {label}
             </span>
           </span>
@@ -84,7 +84,7 @@ export function PersonCell({ person, detail }: { person: { name: string; avatarU
       <Avatar name={person.name} url={person.avatarUrl} size={32} />
       <span className="min-w-0 max-w-[200px]">
         <span className="block truncate font-medium">{person.name}</span>
-        {detail && <span className="block truncate text-xs text-black/50 dark:text-white/50">{detail}</span>}
+        {detail && <span className="block truncate text-xs text-black/60 dark:text-white/60">{detail}</span>}
       </span>
     </>
   );
@@ -168,7 +168,7 @@ export function ListTable({
       <div className={`thin-scrollbar overflow-x-auto transition-opacity ${isLoading ? "opacity-60" : ""}`} aria-busy={isLoading}>
         <table className={`w-full text-left text-[13px] ${minWidth}`}>
           <thead>
-            <tr className="border-y border-black/[0.06] bg-black/[0.02] text-[11px] uppercase tracking-wide text-black/45 dark:border-white/10 dark:bg-white/[0.02] dark:text-white/45">
+            <tr className="border-y border-black/[0.06] bg-black/[0.02] text-[11px] uppercase tracking-wide text-black/60 dark:border-white/10 dark:bg-white/[0.02] dark:text-white/60">
               {columns.map((column) => (
                 <th key={column.label} scope="col" className={`whitespace-nowrap px-3 py-2.5 font-semibold ${edge} ${column.className ?? ""}`}>
                   {column.label}

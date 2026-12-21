@@ -17,11 +17,11 @@ export function AdminCard({ className = "", children }: { className?: string; ch
 }
 
 const pillTones: Record<AdminActivityTone, string> = {
-  green: "bg-[#e9f9ef] text-[#22a559] dark:bg-[#22a559]/15 dark:text-[#4ade80]",
+  green: "bg-[#e9f9ef] text-[#15803d] dark:bg-[#22a559]/15 dark:text-[#4ade80]",
   coral: "bg-[#fff0ed] text-[#f2643f] dark:bg-[#ff7a59]/15 dark:text-[#ff9a7f]",
-  blue: "bg-[#eaf2ff] text-[#2f6fed] dark:bg-[#2f6fed]/20 dark:text-[#8db4ff]",
-  red: "bg-[#ffecef] text-[#e5364f] dark:bg-[#ff5870]/15 dark:text-[#ff7d91]",
-  gray: "bg-black/[0.05] text-black/55 dark:bg-white/10 dark:text-white/60",
+  blue: "bg-[#eaf2ff] text-[#1d5fd6] dark:bg-[#2f6fed]/20 dark:text-[#8db4ff]",
+  red: "bg-[#ffecef] text-[#c9243c] dark:bg-[#ff5870]/15 dark:text-[#ff7d91]",
+  gray: "bg-black/[0.05] text-black/60 dark:bg-white/10 dark:text-white/60",
   purple: "bg-[#f1edff] text-[#6a4cf0] dark:bg-[#6a5cff]/20 dark:text-[#b3a8ff]",
 };
 

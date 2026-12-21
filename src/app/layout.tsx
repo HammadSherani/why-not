@@ -23,7 +23,7 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "WhyNot? — Plan less. Live more.",
+  title: { default: "WhyNot? — Plan less. Live more.", template: "%s · WhyNot?" },
   description: "Find last minute plans, spontaneous events, and exciting people around you.",
 };
 

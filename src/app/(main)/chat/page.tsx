@@ -6,10 +6,10 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import toast from "react-hot-toast";
 import {
+  ArrowLeft,
   Ban,
   BadgeCheck,
   CheckCheck,
-  ChevronDown,
   Flag,
   Heart,
   Lock,
@@ -21,16 +21,16 @@ import {
   Search,
   Send,
   Share2,
-  ShieldAlert,
   Smile,
   Sparkles,
   UserRound,
   Video,
 } from "lucide-react";
 import { useMe } from "@/hooks/use-me";
+import ReportUserModal from "@/components/safety/ReportUserModal";
 import { apiDelete, apiGet, apiPost, errorMessage } from "@/lib/api-client";
 import { formatPlanDateTime } from "@/lib/plans";
-import type { ChatMessage, ChatUser, Conversation, PlanPrivate, ReportReason } from "@/types";
+import type { ChatMessage, ChatUser, Conversation, PlanPrivate } from "@/types";
 
 // Chat is polled for now; real-time can replace these later.
 const MESSAGES_POLL_MS = 4_000;
@@ -38,15 +38,6 @@ const CONVERSATIONS_POLL_MS = 10_000;
 const POLL_OVERLAP_MS = 15_000;
 const FALLBACK_PLAN_IMAGE = "/assets/sign-up.jpeg";
 const QUICK_EMOJIS = ["😊", "😂", "😍", "🥰", "😎", "🤔", "👍", "🙏", "🎉", "❤️", "🔥", "✨", "☕", "🍕", "🌄", "📍"];
-
-const reportReasons: { value: ReportReason; label: string }[] = [
-  { value: "HARASSMENT", label: "Harassment or bullying" },
-  { value: "INAPPROPRIATE_CONTENT", label: "Inappropriate messages or photos" },
-  { value: "FAKE_PROFILE", label: "Fake profile" },
-  { value: "SPAM", label: "Spam or scam" },
-  { value: "SAFETY_CONCERN", label: "Safety concern" },
-  { value: "OTHER", label: "Other" },
-];
 
 const avatarGradients = [
   "from-[#ff9472] to-[#ff5870]",
@@ -147,9 +138,6 @@ function Chat() {
   const [openPlanMenuId, setOpenPlanMenuId] = useState<string | null>(null);
   const [isHeaderMenuOpen, setIsHeaderMenuOpen] = useState(false);
   const [isReportModalOpen, setIsReportModalOpen] = useState(false);
-  const [reportReason, setReportReason] = useState<ReportReason | "">("");
-  const [reportDetails, setReportDetails] = useState("");
-  const [isReporting, setIsReporting] = useState(false);
 
   const shareMenuRef = useRef<HTMLDivElement>(null);
   const emojiMenuRef = useRef<HTMLDivElement>(null);
@@ -196,7 +184,9 @@ function Chat() {
     // The open chat is read as it arrives, so don't flash an unread badge on it.
     const list = result.data.map((item) => (item.id === selectedIdRef.current ? { ...item, unreadCount: 0 } : item));
     setConversations(list);
-    setSelectedId((current) => (current && list.some((item) => item.id === current) ? current : (list[0]?.id ?? null)));
+    // Phones show the list first; opening a chat for them there would mark it read unseen.
+    const fallback = window.matchMedia("(min-width: 768px)").matches ? (list[0]?.id ?? null) : null;
+    setSelectedId((current) => (current && list.some((item) => item.id === current) ? current : fallback));
   }, []);
 
   const markRead = useCallback(
@@ -334,32 +324,11 @@ function Chat() {
   function openReportModal() {
     setOpenPlanMenuId(null);
     setIsHeaderMenuOpen(false);
-    setReportReason("");
-    setReportDetails("");
     setIsReportModalOpen(true);
   }
 
   function closeReportModal() {
     setIsReportModalOpen(false);
-  }
-
-  async function handleSubmitReport() {
-    if (!reportReason || !selected || isReporting) return;
-    setIsReporting(true);
-    const result = await apiPost("/api/reports", {
-      userId: selected.otherUser.id,
-      matchId: selected.id,
-      reason: reportReason,
-      details: reportDetails.trim() || undefined,
-    });
-    setIsReporting(false);
-    if (!result.success) {
-      toast.error(errorMessage(result));
-      return;
-    }
-    updateConversation(selected.id, (item) => ({ ...item, blockedByMe: true }));
-    setIsReportModalOpen(false);
-    toast.success(`${fullName(selected.otherUser)} has been reported and blocked`);
   }
 
   async function handleBlock() {
@@ -404,7 +373,7 @@ function Chat() {
     return (
       <div className="w-full px-6 pb-12 sm:px-10 lg:px-16 xl:px-24">
         <h1 className="text-3xl font-semibold">Chat</h1>
-        <p className="mt-6 text-sm text-black/50 dark:text-white/50">Loading chats...</p>
+        <p className="mt-6 text-sm text-black/60 dark:text-white/60">Loading chats...</p>
       </div>
     );
   }
@@ -448,19 +417,23 @@ function Chat() {
 
   return (
     <>
-    <div className="w-full px-6 pb-12 sm:px-10 lg:px-16 xl:px-24">
-      <div className="flex h-[640px] overflow-hidden rounded-xl border border-black/10 bg-white dark:border-white/10 dark:bg-[#0d0d0d]">
-        <aside className="flex w-full max-w-[300px] shrink-0 flex-col border-r border-black/10 dark:border-white/10">
+    <div className="w-full px-3 pb-6 sm:px-10 sm:pb-12 lg:px-16 xl:px-24">
+      <div className="flex h-[calc(100dvh-9rem)] min-h-[420px] overflow-hidden md:h-[640px] rounded-xl border border-black/10 bg-white dark:border-white/10 dark:bg-[#0d0d0d]">
+        <aside
+          className={`w-full shrink-0 flex-col border-black/10 md:flex md:max-w-[300px] md:border-r dark:border-white/10 ${
+            selected ? "hidden" : "flex"
+          }`}
+        >
           <div className="p-4">
             <h2 className="text-lg font-semibold">Messages</h2>
-            <label className="mt-3 flex h-10 items-center gap-2 rounded-lg border border-black/15 bg-black/[0.03] px-3 text-black/50 dark:border-white/15 dark:bg-white/5 dark:text-white/50">
+            <label className="mt-3 flex h-10 items-center gap-2 rounded-lg border border-black/15 bg-black/[0.03] px-3 text-black/60 dark:border-white/15 dark:bg-white/5 dark:text-white/60">
               <Search size={15} />
               <input
                 type="search"
                 value={search}
                 onChange={(event) => setSearch(event.target.value)}
                 placeholder="Search"
-                className="w-full bg-transparent text-sm text-black placeholder-black/40 outline-none dark:text-white dark:placeholder-white/40"
+                className="w-full bg-transparent text-sm text-black placeholder-black/60 outline-none dark:text-white dark:placeholder-white/60"
               />
             </label>
 
@@ -492,7 +465,7 @@ function Chat() {
 
           <div className="flex-1 space-y-1 overflow-y-auto px-2 pb-2">
             {visibleConversations.length === 0 && (
-              <p className="px-2 py-6 text-center text-xs text-black/50 dark:text-white/50">No chats match.</p>
+              <p className="px-2 py-6 text-center text-xs text-black/60 dark:text-white/60">No chats match.</p>
             )}
             {visibleConversations.map((conversation) => {
               const isActive = conversation.id === selectedId;
@@ -522,12 +495,12 @@ function Chat() {
                           <BadgeCheck size={13} className="shrink-0 text-[#ff5870]" />
                         )}
                       </span>
-                      <span className="shrink-0 text-[11px] text-black/40 dark:text-white/40">
+                      <span className="shrink-0 text-[11px] text-black/60 dark:text-white/60">
                         {listTime(conversation.lastMessageAt ?? conversation.createdAt)}
                       </span>
                     </div>
                     <div className="mt-0.5 flex items-center justify-between gap-2">
-                      <p className="truncate text-xs text-black/50 dark:text-white/50">
+                      <p className="truncate text-xs text-black/60 dark:text-white/60">
                         {conversation.lastMessagePreview ?? `Matched on ${conversation.plan.title}`}
                       </p>
                       {conversation.unreadCount > 0 && (
@@ -544,32 +517,40 @@ function Chat() {
         </aside>
 
         {selected ? (
-          <section className="flex flex-1 flex-col">
-            <div className="flex items-center justify-between border-b border-black/10 p-4 dark:border-white/10">
-              <div className="flex items-center gap-3">
+          <section className="flex min-w-0 flex-1 flex-col">
+            <div className="flex items-center justify-between gap-3 border-b border-black/10 p-3 sm:p-4 dark:border-white/10">
+              <div className="flex min-w-0 items-center gap-2 sm:gap-3">
+                <button
+                  type="button"
+                  aria-label="Back to all chats"
+                  onClick={() => setSelectedId(null)}
+                  className="flex size-9 shrink-0 items-center justify-center rounded-full text-black/60 hover:bg-black/5 md:hidden dark:text-white/60 dark:hover:bg-white/10"
+                >
+                  <ArrowLeft size={19} />
+                </button>
                 <InitialAvatar
                   name={fullName(selected.otherUser)}
                   photo={selected.otherUser.avatar?.url}
                   gradient={gradientFor(selected.otherUser.id)}
-                  className="size-10 text-sm"
+                  className="size-10 shrink-0 text-sm"
                 />
-                <div>
+                <div className="min-w-0">
                   <div className="flex items-center gap-1 text-sm font-semibold">
-                    {fullName(selected.otherUser)}
+                    <span className="truncate">{fullName(selected.otherUser)}</span>
                     {selected.otherUser.verificationStatus === "VERIFIED" && (
-                      <BadgeCheck size={13} className="text-[#ff5870]" />
+                      <BadgeCheck size={13} className="shrink-0 text-[#ff5870]" />
                     )}
                   </div>
-                  <p className="text-xs text-black/50 dark:text-white/50">
+                  <p className="truncate text-xs text-black/60 dark:text-white/60">
                     {selected.plan.title} · {categories.label(selected.plan.category)}
                   </p>
                 </div>
               </div>
-              <div className="flex items-center gap-4 text-black/60 dark:text-white/60">
-                <button type="button" aria-label="Call" onClick={() => comingSoon("Voice calls")} className="hover:text-black dark:hover:text-white">
+              <div className="flex shrink-0 items-center gap-4 text-black/60 dark:text-white/60">
+                <button type="button" aria-label="Call" onClick={() => comingSoon("Voice calls")} className="hidden sm:block hover:text-black dark:hover:text-white">
                   <Phone size={18} />
                 </button>
-                <button type="button" aria-label="Video call" onClick={() => comingSoon("Video calls")} className="hover:text-black dark:hover:text-white">
+                <button type="button" aria-label="Video call" onClick={() => comingSoon("Video calls")} className="hidden sm:block hover:text-black dark:hover:text-white">
                   <Video size={18} />
                 </button>
                 <div ref={headerMenuRef} className="relative">
@@ -610,12 +591,12 @@ function Chat() {
               </div>
             </div>
 
-            <div ref={scrollRef} className="flex-1 space-y-4 overflow-y-auto p-4">
+            <div ref={scrollRef} className="flex-1 space-y-4 overflow-y-auto p-3 sm:p-4">
               {messages === undefined && (
-                <p className="py-10 text-center text-sm text-black/40 dark:text-white/40">Loading messages...</p>
+                <p className="py-10 text-center text-sm text-black/60 dark:text-white/60">Loading messages...</p>
               )}
               {messages?.length === 0 && (
-                <p className="py-10 text-center text-sm text-black/50 dark:text-white/50">
+                <p className="py-10 text-center text-sm text-black/60 dark:text-white/60">
                   You matched on {selected.plan.title}. Say hi to {selected.otherUser.firstName}!
                 </p>
               )}
@@ -631,7 +612,7 @@ function Chat() {
                   <div key={message.id} className="space-y-4">
                   {showDay && (
                     <div className="flex justify-center">
-                      <span className="rounded-full bg-black/5 px-3 py-1 text-xs text-black/50 dark:bg-white/10 dark:text-white/50">
+                      <span className="rounded-full bg-black/5 px-3 py-1 text-xs text-black/60 dark:bg-white/10 dark:text-white/60">
                         {day}
                       </span>
                     </div>
@@ -647,9 +628,9 @@ function Chat() {
                     )}
 
                     {message.kind === "TEXT" || !plan ? (
-                      <div className={`flex max-w-xs flex-col sm:max-w-sm ${isMe ? "items-end" : "items-start"}`}>
+                      <div className={`flex min-w-0 max-w-[80%] flex-col sm:max-w-sm ${isMe ? "items-end" : "items-start"}`}>
                         <div
-                          className={`rounded-2xl px-4 py-2.5 text-sm ${
+                          className={`max-w-full rounded-2xl px-4 py-2.5 text-sm break-words ${
                             isMe
                               ? "rounded-br-sm bg-gradient-to-r from-[#ff5870] to-[#ff7651] text-white"
                               : "rounded-bl-sm bg-black/5 text-black dark:bg-white/10 dark:text-white"
@@ -657,14 +638,14 @@ function Chat() {
                         >
                           {message.kind === "PLAN" ? "This plan is no longer available." : message.text}
                         </div>
-                        <span className="mt-1 flex items-center gap-1 text-[11px] text-black/40 dark:text-white/40">
+                        <span className="mt-1 flex items-center gap-1 text-[11px] text-black/60 dark:text-white/60">
                           {formatTime(message.createdAt)}
                           {isMe && <CheckCheck size={12} className="text-[#ff5870]" />}
                         </span>
                       </div>
                     ) : (
-                      <div className={`flex max-w-xs flex-col sm:max-w-sm ${isMe ? "items-end" : "items-start"}`}>
-                        <p className="mb-1 flex items-center gap-1 text-[11px] text-black/40 dark:text-white/40">
+                      <div className={`flex min-w-0 max-w-[80%] flex-col sm:max-w-sm ${isMe ? "items-end" : "items-start"}`}>
+                        <p className="mb-1 flex items-center gap-1 text-[11px] text-black/60 dark:text-white/60">
                           <Lock size={11} /> Unlocked plan details
                         </p>
                         <div className="w-72 max-w-full rounded-xl border border-black/10 bg-white p-3 dark:border-white/10 dark:bg-[#151515]">
@@ -682,7 +663,7 @@ function Chat() {
                               <div className="flex items-start justify-between gap-2">
                                 <div className="min-w-0">
                                   <p className="truncate text-sm font-semibold">{plan.title}</p>
-                                  <p className="text-[11px] text-black/40 dark:text-white/40">Plan Name</p>
+                                  <p className="text-[11px] text-black/60 dark:text-white/60">Plan Name</p>
                                 </div>
                                 {(canReport || canCancel) && (
                                 <div ref={openPlanMenuId === message.id ? planMenuRef : undefined} className="relative shrink-0">
@@ -690,7 +671,7 @@ function Chat() {
                                     type="button"
                                     aria-label="Plan options"
                                     onClick={() => setOpenPlanMenuId((current) => (current === message.id ? null : message.id))}
-                                    className="text-black/40 hover:text-black dark:text-white/40 dark:hover:text-white"
+                                    className="text-black/60 hover:text-black dark:text-white/60 dark:hover:text-white"
                                   >
                                     <MoreVertical size={16} />
                                   </button>
@@ -724,11 +705,11 @@ function Chat() {
 
                           <div className="mt-3 space-y-2 border-t border-black/10 pt-3 text-xs dark:border-white/10">
                             <div>
-                              <p className="text-black/40 dark:text-white/40">Date/Time</p>
+                              <p className="text-black/60 dark:text-white/60">Date/Time</p>
                               <p className="mt-0.5 font-medium">{formatPlanDateTime(plan.startsAt)}</p>
                             </div>
                             <div>
-                              <p className="text-black/40 dark:text-white/40">Unlocked Venue Address</p>
+                              <p className="text-black/60 dark:text-white/60">Unlocked Venue Address</p>
                               <p className="mt-0.5 flex items-start gap-1 text-black/60 dark:text-white/60">
                                 <MapPin size={12} className="mt-0.5 shrink-0" />
                                 {[plan.venueName, plan.venueAddress, plan.city].filter(Boolean).join(", ")}
@@ -742,7 +723,7 @@ function Chat() {
                             </p>
                           )}
                         </div>
-                        <span className="mt-1 flex items-center gap-1 text-[11px] text-black/40 dark:text-white/40">
+                        <span className="mt-1 flex items-center gap-1 text-[11px] text-black/60 dark:text-white/60">
                           {formatTime(message.createdAt)}
                           {isMe && <CheckCheck size={12} className="text-[#ff5870]" />}
                         </span>
@@ -779,8 +760,8 @@ function Chat() {
                 </button>
               </div>
             ) : (
-            <form onSubmit={handleSend} className="flex items-center gap-3 border-t border-black/10 p-4 dark:border-white/10">
-              <button type="button" aria-label="Attach file" onClick={() => comingSoon("Attachments")} className="text-black/50 hover:text-black dark:text-white/50 dark:hover:text-white">
+            <form onSubmit={handleSend} className="flex items-center gap-2 border-t border-black/10 p-3 sm:gap-3 sm:p-4 dark:border-white/10">
+              <button type="button" aria-label="Attach file" onClick={() => comingSoon("Attachments")} className="hidden sm:block text-black/60 hover:text-black dark:text-white/60 dark:hover:text-white">
                 <Paperclip size={19} />
               </button>
 
@@ -789,20 +770,20 @@ function Chat() {
                   type="button"
                   aria-label="Share a plan"
                   onClick={toggleShareMenu}
-                  className="text-black/50 hover:text-black dark:text-white/50 dark:hover:text-white"
+                  className="text-black/60 hover:text-black dark:text-white/60 dark:hover:text-white"
                 >
                   <Share2 size={19} />
                 </button>
                 {isShareOpen && (
                   <div className="absolute bottom-full left-0 z-10 mb-2 w-64 overflow-hidden rounded-lg border border-black/10 bg-white py-1 shadow-xl dark:border-white/15 dark:bg-[#1c1c1c]">
-                    <p className="px-3 pb-1.5 pt-2 text-[11px] font-semibold uppercase tracking-wide text-black/40 dark:text-white/40">
+                    <p className="px-3 pb-1.5 pt-2 text-[11px] font-semibold uppercase tracking-wide text-black/60 dark:text-white/60">
                       Share a plan
                     </p>
                     {shareablePlans === null && (
-                      <p className="px-3 py-2 text-xs text-black/50 dark:text-white/50">Loading your plans...</p>
+                      <p className="px-3 py-2 text-xs text-black/60 dark:text-white/60">Loading your plans...</p>
                     )}
                     {shareablePlans?.length === 0 && (
-                      <p className="px-3 py-2 text-xs text-black/50 dark:text-white/50">No active plans to share.</p>
+                      <p className="px-3 py-2 text-xs text-black/60 dark:text-white/60">No active plans to share.</p>
                     )}
                     {shareablePlans?.map((plan) => (
                       <button
@@ -812,27 +793,27 @@ function Chat() {
                         className="flex w-full items-center gap-2 px-3 py-2 text-left text-xs text-black/80 hover:bg-black/5 dark:text-white/80 dark:hover:bg-white/5"
                       >
                         <span className="truncate">{plan.title}</span>
-                        <span className="ml-auto shrink-0 text-black/40 dark:text-white/40">{categories.label(plan.category)}</span>
+                        <span className="ml-auto shrink-0 text-black/60 dark:text-white/60">{categories.label(plan.category)}</span>
                       </button>
                     ))}
                   </div>
                 )}
               </div>
 
-              <div className="flex h-11 flex-1 items-center rounded-full border border-black/15 px-4 dark:border-white/15">
+              <div className="flex h-11 min-w-0 flex-1 items-center rounded-full border border-black/15 px-4 dark:border-white/15">
                 <input
                   value={draft}
                   onChange={(event) => setDraft(event.target.value)}
                   placeholder="Type a Message..."
                   maxLength={2000}
-                  className="w-full bg-transparent text-sm text-black placeholder-black/40 outline-none dark:text-white dark:placeholder-white/40"
+                  className="w-full bg-transparent text-sm text-black placeholder-black/60 outline-none dark:text-white dark:placeholder-white/60"
                 />
                 <div ref={emojiMenuRef} className="relative flex">
                   <button
                     type="button"
                     aria-label="Emoji"
                     onClick={() => setIsEmojiOpen((open) => !open)}
-                    className="text-black/40 hover:text-black dark:text-white/40 dark:hover:text-white"
+                    className="text-black/60 hover:text-black dark:text-white/60 dark:hover:text-white"
                   >
                     <Smile size={18} />
                   </button>
@@ -856,16 +837,17 @@ function Chat() {
               <button
                 type="submit"
                 disabled={isSending || !draft.trim()}
-                className="flex h-11 items-center gap-2 disabled:opacity-60 rounded-full bg-gradient-to-r from-[#ff5870] to-[#ff7651] px-5 text-sm font-semibold text-white hover:opacity-90"
+                aria-label="Send"
+                className="flex h-11 shrink-0 items-center gap-2 disabled:opacity-60 rounded-full bg-gradient-to-r from-[#ff5870] to-[#ff7651] px-3.5 sm:px-5 text-sm font-semibold text-white hover:opacity-90"
               >
-                Send
+                <span className="hidden sm:inline">Send</span>
                 <Send size={15} />
               </button>
             </form>
             )}
           </section>
         ) : (
-          <div className="flex flex-1 items-center justify-center text-sm text-black/40 dark:text-white/40">
+          <div className="hidden flex-1 items-center justify-center text-sm md:flex text-black/60 dark:text-white/60">
             Select a conversation to start chatting.
           </div>
         )}
@@ -873,91 +855,15 @@ function Chat() {
     </div>
 
     {isReportModalOpen && selected && (
-      <div
-        role="presentation"
-        onMouseDown={(event) => {
-          if (event.target === event.currentTarget) closeReportModal();
+      <ReportUserModal
+        user={selected.otherUser}
+        matchId={selected.id}
+        onClose={closeReportModal}
+        onReported={() => {
+          updateConversation(selected.id, (item) => ({ ...item, blockedByMe: true }));
+          setIsReportModalOpen(false);
         }}
-        className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm"
-      >
-        <section
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="report-title"
-          onMouseDown={(event) => event.stopPropagation()}
-          className="w-full max-w-md rounded-2xl border border-[#ff5870]/60 bg-white p-6 text-black shadow-2xl dark:bg-[#111] dark:text-white"
-        >
-          <div className="flex flex-col items-center text-center">
-            <span className="flex size-12 items-center justify-center rounded-full border-2 border-[#ff5870]/50 bg-[#ff5870]/10 text-[#ff5870]">
-              <ShieldAlert size={22} />
-            </span>
-            <h2 id="report-title" className="mt-3 text-lg font-semibold">
-              Report &amp; Block User
-            </h2>
-            <p className="mt-1.5 text-sm text-black/60 dark:text-white/60">
-              Your report helps us keep WhyNot safe and respectful for everyone. The user will be blocked immediately.
-            </p>
-          </div>
-
-          <div className="mt-5">
-            <label className="mb-2 block text-sm font-medium">Reason for reporting</label>
-            <div className="relative">
-              <select
-                value={reportReason}
-                onChange={(event) => setReportReason(event.target.value as ReportReason)}
-                className="h-11 w-full appearance-none rounded-lg border border-black/20 bg-transparent px-3 pr-9 text-sm outline-none focus:border-[#ff6670] dark:border-white/20"
-              >
-                <option value="" disabled className="bg-white dark:bg-[#111]">
-                  Select a reason
-                </option>
-                {reportReasons.map(({ value, label }) => (
-                  <option key={value} value={value} className="bg-white dark:bg-[#111]">
-                    {label}
-                  </option>
-                ))}
-              </select>
-              <ChevronDown className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-black/50 dark:text-white/50" size={16} />
-            </div>
-          </div>
-
-          <div className="mt-4">
-            <label className="mb-2 block text-sm font-medium">
-              Additional Context <span className="font-normal text-black/40 dark:text-white/40">(Optional)</span>
-            </label>
-            <textarea
-              value={reportDetails}
-              onChange={(event) => setReportDetails(event.target.value)}
-              rows={3}
-              maxLength={1000}
-              placeholder="Provide any additional details that can help us understand the situation..."
-              className="w-full resize-none rounded-lg border border-black/20 bg-transparent px-3 py-2.5 text-sm outline-none placeholder-black/40 focus:border-[#ff6670] dark:border-white/20 dark:placeholder-white/40"
-            />
-          </div>
-
-          <div className="mt-4 flex items-start gap-2 rounded-lg bg-[#ff5870]/10 px-3 py-2.5 text-xs text-black/70 dark:text-white/70">
-            <Lock size={14} className="mt-0.5 shrink-0 text-[#ff5870]" />
-            All reports are confidential. We review every report and take action that helps keep our community safe.
-          </div>
-
-          <div className="mt-5 grid grid-cols-2 gap-3">
-            <button
-              type="button"
-              onClick={closeReportModal}
-              className="h-11 rounded-md border border-black/20 text-sm font-semibold hover:bg-black/5 dark:border-white/25 dark:hover:bg-white/10"
-            >
-              Cancel
-            </button>
-            <button
-              type="button"
-              onClick={handleSubmitReport}
-              disabled={!reportReason || isReporting}
-              className="h-11 rounded-md bg-gradient-to-r from-[#ff5870] to-[#ff7651] text-sm font-semibold text-white hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              Submit Report and report user
-            </button>
-          </div>
-        </section>
-      </div>
+      />
     )}
     </>
   );

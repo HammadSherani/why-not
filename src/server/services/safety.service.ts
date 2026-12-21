@@ -81,6 +81,14 @@ export const safetyService = {
       }
     }
 
+    const waiting = await prisma.report.findFirst({
+      where: { reporterId: userId, reportedUserId: input.userId, status: "OPEN" },
+      select: { id: true },
+    });
+    if (waiting) {
+      throw new ServiceError(HTTP_STATUS.CONFLICT, "ALREADY_REPORTED", "You've already reported this person. Our team is reviewing it.");
+    }
+
     await prisma.report.create({
       data: {
         reporterId: userId,

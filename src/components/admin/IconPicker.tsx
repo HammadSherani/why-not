@@ -41,10 +41,10 @@ export default function IconPicker({ value, onChange }: { value: string; onChang
     <div>
       <div className="flex items-center justify-between gap-3">
         <p className="text-[13px] font-medium">Icon</p>
-        <p className="truncate text-xs text-black/45 dark:text-white/45">Selected: {readable(value)}</p>
+        <p className="truncate text-xs text-black/60 dark:text-white/60">Selected: {readable(value)}</p>
       </div>
 
-      <label className="mt-2 flex h-9 items-center gap-2 rounded-lg border border-black/15 px-3 text-black/45 focus-within:border-[#ff5870] dark:border-white/15 dark:text-white/45">
+      <label className="mt-2 flex h-9 items-center gap-2 rounded-lg border border-black/15 px-3 text-black/60 focus-within:border-[#ff5870] dark:border-white/15 dark:text-white/60">
         <Search size={15} />
         <input
           type="search"
@@ -52,7 +52,7 @@ export default function IconPicker({ value, onChange }: { value: string; onChang
           onChange={(event) => setQuery(event.target.value)}
           placeholder="Search 1,600+ icons, e.g. chess, guitar, book"
           aria-label="Search icons"
-          className="w-full bg-transparent text-[13px] text-black outline-none placeholder:text-black/40 dark:text-white dark:placeholder:text-white/40 [&::-webkit-search-cancel-button]:hidden"
+          className="w-full bg-transparent text-[13px] text-black outline-none placeholder:text-black/60 dark:text-white dark:placeholder:text-white/60 [&::-webkit-search-cancel-button]:hidden"
         />
         {query && (
           <button type="button" aria-label="Clear search" onClick={() => setQuery("")} className="hover:text-black dark:hover:text-white">
@@ -61,12 +61,12 @@ export default function IconPicker({ value, onChange }: { value: string; onChang
         )}
       </label>
 
-      <p className="mt-2 text-[11px] font-semibold uppercase tracking-wide text-black/40 dark:text-white/40">
+      <p className="mt-2 text-[11px] font-semibold uppercase tracking-wide text-black/60 dark:text-white/60">
         {results ? `${results.total} result${results.total === 1 ? "" : "s"}` : "Popular"}
       </p>
 
       {list.length === 0 ? (
-        <p className="mt-2 rounded-lg bg-black/[0.03] px-3 py-6 text-center text-[13px] text-black/50 dark:bg-white/[0.04] dark:text-white/50">
+        <p className="mt-2 rounded-lg bg-black/[0.03] px-3 py-6 text-center text-[13px] text-black/60 dark:bg-white/[0.04] dark:text-white/60">
           No icons match “{query.trim()}”. Try a simpler word.
         </p>
       ) : (
@@ -95,7 +95,7 @@ export default function IconPicker({ value, onChange }: { value: string; onChang
         </div>
       )}
       {results && results.total > RESULT_LIMIT && (
-        <p className="mt-1.5 text-[11px] text-black/45 dark:text-white/45">
+        <p className="mt-1.5 text-[11px] text-black/60 dark:text-white/60">
           Showing the first {RESULT_LIMIT}. Type more of the name to narrow it down.
         </p>
       )}

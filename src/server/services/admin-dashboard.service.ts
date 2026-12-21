@@ -1,5 +1,6 @@
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
+import { REPORT_STATUS } from "@/lib/reports";
 import { notDeleted } from "@/server/services/user.service";
 import type { ActivityQuery, AdminPlansQuery } from "@/server/validations/admin.schema";
 import { containsText } from "@/server/text-match";
@@ -89,7 +90,7 @@ function planStatus(status: string, startsAt: Date): ActivityItem["status"] {
 }
 
 /** Users whose name, email or username contains `q`. */
-async function findUserIds(q: string) {
+export async function findUserIds(q: string) {
   const contains = containsText(q);
   const rows = await prisma.user.findMany({
     where: { OR: [{ firstName: contains }, { lastName: contains }, { email: contains }, { username: contains }] },
@@ -190,9 +191,9 @@ async function loadEvents(idsOf: (type: EventType) => string[]): Promise<Activit
       actor: actorOf(report.reporterId),
       action: `reported ${actorOf(report.reportedUserId).name}`,
       detail: reasonLabel(report.reason),
-      status: report.status === "OPEN" ? { label: "Open report", tone: "red" as const } : { label: "Reviewed", tone: "gray" as const },
+      status: report.status === "OPEN" ? { label: "Open report", tone: "red" as const } : REPORT_STATUS[report.status],
       at: report.createdAt,
-      href: "/admin/reports",
+      href: `/admin/reports/${report.id}`,
     })),
   ];
   return items.sort((a, b) => b.at.getTime() - a.at.getTime());

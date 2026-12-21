@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { REPORT_DETAILS_MAX } from "@/lib/reports";
 
 const objectId = z.string().regex(/^[a-f\d]{24}$/i, "Invalid id");
 
@@ -39,7 +40,7 @@ export const reportSchema = z.object({
   userId: objectId,
   matchId: objectId.optional(),
   reason: z.enum(REPORT_REASONS),
-  details: z.string().trim().max(1000).optional(),
+  details: z.string().trim().max(REPORT_DETAILS_MAX).optional(),
 });
 
 export type SendMessageInput = z.infer<typeof sendMessageSchema>;

@@ -2,6 +2,7 @@ import type { Prisma } from "@prisma/client";
 import { HTTP_STATUS } from "@/constants";
 import { prisma } from "@/lib/prisma";
 import { ServiceError, isObjectId } from "@/server/errors";
+import { schedulePush } from "@/server/push";
 import { blockState } from "@/server/services/safety.service";
 import type { MessagesQuery, SendMessageInput } from "@/server/validations/chat.schema";
 
@@ -155,7 +156,7 @@ export const chatService = {
   },
 
   async sendMessage(matchId: string, userId: string, input: SendMessageInput) {
-    const { isOrganizer, other } = await loadMatch(matchId, userId);
+    const { match, isOrganizer, other } = await loadMatch(matchId, userId);
 
     const blocks = await blockState(userId, other.id);
     if (blocks.blockedMe) throw matchNotFound();
@@ -196,6 +197,13 @@ export const chatService = {
       // Your own message means you've seen everything before it.
       [isOrganizer ? "organizerLastReadAt" : "participantLastReadAt"]: message.createdAt,
     });
+    // The text stays in the app: a push shows on lock screens. One alert per chat, replaced by the next.
+    const sender = isOrganizer ? match.organizer : match.participant;
+    schedulePush(
+      other.id,
+      { title: sender.firstName, body: "Sent you a message", link: `/chat?match=${matchId}`, tag: `chat-${matchId}` },
+      "chatMessages"
+    );
     return message;
   },
 

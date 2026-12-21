@@ -66,9 +66,9 @@ function Shell({
 }
 
 const iconButton =
-  "shrink-0 rounded text-black/40 transition-colors hover:text-[#ff5870] focus-visible:outline focus-visible:outline-1 focus-visible:outline-[#ff6670] dark:text-white/50";
+  "shrink-0 rounded text-black/60 transition-colors hover:text-[#ff5870] focus-visible:outline focus-visible:outline-1 focus-visible:outline-[#ff6670] dark:text-white/60";
 const textInput =
-  "w-full min-w-0 bg-transparent text-sm text-black outline-none placeholder:text-black/35 dark:text-white dark:placeholder:text-white/35";
+  "w-full min-w-0 bg-transparent text-sm text-black outline-none placeholder:text-black/60 dark:text-white dark:placeholder:text-white/60";
 // Kept in the layout (not display:none) so the browser can anchor its picker to it.
 const hiddenNative = "pointer-events-none absolute bottom-0 left-4 h-px w-px opacity-0";
 
@@ -225,7 +225,7 @@ export function TimeInput({ id, value, onChange, error }: TimeInputProps) {
               "px-2 py-1 transition-colors",
               period === option
                 ? "bg-gradient-to-r from-[#ff5870] to-[#ff7651] text-white"
-                : "text-black/50 hover:text-black dark:text-white/50 dark:hover:text-white"
+                : "text-black/60 hover:text-black dark:text-white/60 dark:hover:text-white"
             )}
           >
             {option}

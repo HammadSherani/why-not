@@ -147,7 +147,7 @@ export default function KycCapture({
                 <div className="absolute right-[17%] top-3 h-5 w-6 border-r-2 border-t-2 border-[#888]" />
                 <div className="absolute bottom-3 left-[17%] h-5 w-6 border-b-2 border-l-2 border-[#888]" />
                 <div className="absolute bottom-3 right-[17%] h-5 w-6 border-b-2 border-r-2 border-[#888]" />
-                <div className="z-10 flex flex-col items-center text-center text-[10px] text-[#888]">
+                <div className="z-10 flex flex-col items-center text-center text-[10px] text-[#666]">
                   <Camera size={22} strokeWidth={1.5} />
                   <span className="mt-2">Position Your Face</span>
                   <span>inside your frame</span>

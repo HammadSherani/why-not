@@ -54,10 +54,10 @@ const footerColumns = [
 ];
 
 const bottomLinks = [
-  { label: "Privacy Policy", href: "/profile/privacy" },
-  { label: "Terms of Service", href: "/profile/legal" },
+  { label: "Privacy Policy", href: "/legal/privacy" },
+  { label: "Terms of Service", href: "/legal/terms" },
   // The privacy policy has the cookies section.
-  { label: "Cookie Policy", href: "/profile/privacy" },
+  { label: "Cookie Policy", href: "/legal/privacy" },
   { label: "Support", href: comingSoonHref("help-center") },
 ];
 
@@ -96,7 +96,7 @@ export default function Footer() {
         <div className="mt-12 border-t border-[#ff5870]/40" />
 
         <div className="mt-6 flex flex-col items-center justify-between gap-4 sm:flex-row">
-          <p className="text-xs text-white/50">&copy;WhyNot 2026, All Rights Reserved</p>
+          <p className="text-xs text-white/60">&copy;WhyNot 2026, All Rights Reserved</p>
           <div className="flex flex-wrap items-center justify-center gap-5">
             {bottomLinks.map(({ label, href }) => (
               <Link key={label} href={href} className="text-xs text-white/60 hover:text-white">

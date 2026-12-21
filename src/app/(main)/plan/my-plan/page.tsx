@@ -119,7 +119,7 @@ export default function MyPlanListPage() {
                   <MapPin size={12} /> {plan.city}
                 </p>
 
-                <div className="mt-3 flex items-center justify-between border-t border-black/10 pt-2.5 text-black/50 dark:border-white/10 dark:text-white/50">
+                <div className="mt-3 flex items-center justify-between border-t border-black/10 pt-2.5 text-black/60 dark:border-white/10 dark:text-white/60">
                   <span className="flex items-center gap-1" title="Pending requests">
                     <Bell size={15} />
                     {plan.pendingRequests > 0 && (
@@ -135,7 +135,7 @@ export default function MyPlanListPage() {
         })}
 
         {(visiblePlans?.length === 0 || error) && (
-          <p className="col-span-full rounded-xl border border-black/10 bg-white p-8 text-center text-sm text-black/50 dark:border-white/10 dark:bg-[#111] dark:text-white/50">
+          <p className="col-span-full rounded-xl border border-black/10 bg-white p-8 text-center text-sm text-black/60 dark:border-white/10 dark:bg-[#111] dark:text-white/60">
             {error ??
               (tab === "active" ? (
                 <>

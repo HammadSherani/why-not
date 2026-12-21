@@ -11,7 +11,7 @@ function TrendBadge({ stat, range }: { stat: AdminStatCard; range: number }) {
   if (stat.change === null) {
     if (!stat.added) return null;
     return (
-      <span title={title} className="rounded-full bg-[#e9f9ef] px-3 py-1 text-[13px] font-medium text-[#22a559] dark:bg-[#22a559]/15 dark:text-[#4ade80]">
+      <span title={title} className="rounded-full bg-[#e9f9ef] px-3 py-1 text-[13px] font-medium text-[#15803d] dark:bg-[#22a559]/15 dark:text-[#4ade80]">
         +{format(stat.added)} new
       </span>
     );
@@ -24,10 +24,10 @@ function TrendBadge({ stat, range }: { stat: AdminStatCard; range: number }) {
       title={title}
       className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[13px] font-medium ${
         up
-          ? "bg-[#e9f9ef] text-[#22a559] dark:bg-[#22a559]/15 dark:text-[#4ade80]"
+          ? "bg-[#e9f9ef] text-[#15803d] dark:bg-[#22a559]/15 dark:text-[#4ade80]"
           : down
             ? "bg-[#ffecef] text-[#e5364f] dark:bg-[#ff5870]/15 dark:text-[#ff7d91]"
-            : "bg-black/[0.05] text-black/50 dark:bg-white/10 dark:text-white/55"
+            : "bg-black/[0.05] text-black/60 dark:bg-white/10 dark:text-white/60"
       }`}
     >
       <Icon size={15} strokeWidth={2} />

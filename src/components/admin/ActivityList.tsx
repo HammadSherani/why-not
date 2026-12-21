@@ -38,7 +38,7 @@ export default function ActivityList({
   }
 
   if (!items?.length) {
-    return <p className="py-8 text-center text-sm text-black/50 dark:text-white/50">No activity yet.</p>;
+    return <p className="py-8 text-center text-sm text-black/60 dark:text-white/60">No activity yet.</p>;
   }
 
   return (
@@ -53,12 +53,12 @@ export default function ActivityList({
                   <span className="font-medium">{item.actor.name}</span>{" "}
                   <span className="group-hover:text-[#ff5870]">{item.action}</span>
                 </span>
-                <span className="mt-1 block truncate text-[13px] text-black/55 dark:text-white/55">{item.detail}</span>
+                <span className="mt-1 block truncate text-[13px] text-black/60 dark:text-white/60">{item.detail}</span>
               </span>
             </span>
             <span className="flex shrink-0 flex-col items-end gap-2">
               <StatusPill tone={item.status.tone}>{item.status.label}</StatusPill>
-              <span className="text-[13px] text-black/55 dark:text-white/55" title={new Date(item.at).toLocaleString()}>
+              <span className="text-[13px] text-black/60 dark:text-white/60" title={new Date(item.at).toLocaleString()}>
                 {now ? timeAgo(item.at, now) : ""}
               </span>
             </span>

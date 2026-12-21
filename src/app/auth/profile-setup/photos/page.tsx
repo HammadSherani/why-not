@@ -247,7 +247,7 @@ function ProfilePhotosForm({ me, onSaved }: { me: Me; onSaved: (me: Me) => void 
             <span className="mt-2 text-sm font-semibold text-[#303030]">
               {isDragging ? "Drop your photos here" : "Drag & drop photos, or click to choose"}
             </span>
-            <span className="mt-1 text-[11px] text-[#888]">
+            <span className="mt-1 text-[11px] text-[#666]">
               Select several at once · JPG, PNG up to 5MB ·{" "}
               {slotsLeft === 0 ? "Photo limit reached" : `${plural(slotsLeft, "photo")} left`}
             </span>
@@ -271,7 +271,7 @@ function ProfilePhotosForm({ me, onSaved }: { me: Me; onSaved: (me: Me) => void 
                   {avatar ? (
                     <Image src={avatar.url} alt="Profile photo" fill sizes="80px" className="object-cover" />
                   ) : (
-                    <span className="flex size-full items-center justify-center text-[10px] text-[#888]">
+                    <span className="flex size-full items-center justify-center text-[10px] text-[#666]">
                       No photo
                     </span>
                   )}
@@ -281,7 +281,7 @@ function ProfilePhotosForm({ me, onSaved }: { me: Me; onSaved: (me: Me) => void 
                     {me.firstName} {me.lastName}
                   </p>
                   <p className="mt-0.5 text-[11px] text-[#555]">Main Profile Photo</p>
-                  <p className="mt-1 text-[10px] text-[#888]" aria-live="polite">
+                  <p className="mt-1 text-[10px] text-[#666]" aria-live="polite">
                     {pending > 0 ? `Uploading ${plural(pending, "photo")}...` : "Tap a gallery photo to make it your main photo"}
                   </p>
                 </div>
@@ -341,7 +341,7 @@ function ProfilePhotosForm({ me, onSaved }: { me: Me; onSaved: (me: Me) => void 
               {Array.from({ length: pending }).map((_, index) => (
                 <div
                   key={`pending-${index}`}
-                  className="flex aspect-square items-center justify-center rounded-lg bg-[#f2f2f2] text-[#999]"
+                  className="flex aspect-square items-center justify-center rounded-lg bg-[#f2f2f2] text-[#666]"
                   aria-label="Uploading photo"
                 >
                   <Loader2 size={20} className="animate-spin" />

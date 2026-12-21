@@ -58,7 +58,7 @@ export default function NotificationsPage() {
         <div className="flex items-end justify-between gap-4">
           <div>
             <h1 className="text-2xl font-semibold">Notifications</h1>
-            <p className="mt-1 text-sm text-black/55 dark:text-white/55">Join requests, matches and account updates.</p>
+            <p className="mt-1 text-sm text-black/60 dark:text-white/60">Join requests, matches and account updates.</p>
           </div>
           {unread > 0 && (
             <button type="button" onClick={() => markRead()} className="shrink-0 text-sm font-medium text-[#ff5870] hover:underline">
@@ -79,7 +79,7 @@ export default function NotificationsPage() {
               </div>
             ))
           ) : items.length === 0 ? (
-            <p className="px-6 py-14 text-center text-sm text-black/50 dark:text-white/50">
+            <p className="px-6 py-14 text-center text-sm text-black/60 dark:text-white/60">
               Nothing here yet. We&apos;ll let you know when something happens.
             </p>
           ) : (
@@ -98,7 +98,7 @@ export default function NotificationsPage() {
                 <span className="min-w-0 flex-1">
                   <span className="flex items-center justify-between gap-3">
                     <span className="truncate text-sm font-semibold">{item.title}</span>
-                    <span className="shrink-0 text-xs text-black/40 dark:text-white/40" title={new Date(item.createdAt).toLocaleString()}>
+                    <span className="shrink-0 text-xs text-black/60 dark:text-white/60" title={new Date(item.createdAt).toLocaleString()}>
                       {timeAgo(item.createdAt)}
                     </span>
                   </span>

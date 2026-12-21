@@ -2,6 +2,7 @@ import { HTTP_STATUS } from "@/constants";
 import { ok, parseBody } from "@/server/http";
 import { requireVerifiedUser } from "@/server/auth/access";
 import { handlePlanError } from "@/server/plans/handle";
+import { limit, rateRules } from "@/server/rate-limit";
 import { planService } from "@/server/services/plan.service";
 import { joinRequestSchema } from "@/server/validations/plan.schema";
 
@@ -15,6 +16,8 @@ export async function POST(req: Request, { params }: Params) {
 
   const { data, response } = await parseBody(req, joinRequestSchema);
   if (response) return response;
+  const limited = await limit([rateRules.joinRequest, user.id]);
+  if (limited) return limited;
 
   try {
     return ok(await planService.requestToJoin(id, user.id, data.message), HTTP_STATUS.CREATED);

@@ -1,3 +1,7 @@
+import type { Metadata } from "next";
+
+export const metadata: Metadata = { title: "Privacy Policy" };
+
 interface PolicySection {
   title: string;
   intro: string;
@@ -15,7 +19,7 @@ const sections: PolicySection[] = [
     title: "2. Information We Collect",
     intro: "We collect the following types of information:",
     items: [
-      "Personal Information: Name, email address, username, age, profile picture, and contact details.",
+      "Personal Information: Name, email address, username, date of birth, profile picture, and contact details.",
       "Plan Information: Plans you create or join, preferences, and activity within plans.",
       "Technical Information: IP address, browser type, device information, and usage data.",
       "Payment Information: If you make payments, we collect payment-related information via our secure third-party providers.",

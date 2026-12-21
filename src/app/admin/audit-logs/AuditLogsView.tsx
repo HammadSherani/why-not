@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { Suspense, useEffect, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { Suspense } from "react";
 import { CalendarDays, Flag, Handshake, History, RotateCw, Send, UserPlus, type LucideIcon } from "lucide-react";
 import AdminPageHeader from "@/components/admin/AdminPageHeader";
 import { AdminSearch, AdminSelect, AdminTabs, adminButton } from "@/components/admin/controls";
@@ -17,6 +18,9 @@ import {
 } from "@/components/admin/table";
 import { AdminCard, StatusPill, WITHIN_OPTIONS, formatDateTime, timeAgo } from "@/components/admin/ui";
 import { useAdminList } from "@/hooks/use-admin-list";
+import { useNow } from "@/hooks/use-now";
+import AdminActionsView from "./AdminActionsView";
+import AuditViewSwitch from "./AuditViewSwitch";
 import type { AdminActivityItem, AdminActivityPage, AdminActivityType } from "@/types";
 
 const TABS: { value: AdminActivityType; label: string }[] = [
@@ -45,18 +49,15 @@ export default function AuditLogsPage() {
   );
 }
 
+/** Two logs: what members did, and what the admin did (?view=admin). */
 function AuditLogs() {
+  return useSearchParams().get("view") === "admin" ? <AdminActionsView /> : <MemberActivity />;
+}
+
+function MemberActivity() {
   const list = useAdminList<AdminActivityPage, typeof FILTERS>("/api/admin/activity", FILTERS);
   const { data, values } = list;
-
-  // "5 minutes ago" is computed against a clock that ticks each minute, not during render.
-  const [now, setNow] = useState(0);
-  useEffect(() => {
-    const tick = () => setNow(Date.now());
-    tick();
-    const timer = setInterval(tick, 60_000);
-    return () => clearInterval(timer);
-  }, []);
+  const now = useNow();
 
   return (
     <>
@@ -69,6 +70,8 @@ function AuditLogs() {
           </button>
         }
       />
+
+      <AuditViewSwitch current="members" />
 
       <SummaryTiles
         tiles={[
@@ -136,7 +139,7 @@ function AuditLogs() {
                 <td className={`max-w-[340px] ${cell}`}>
                   <Link href={item.href} className="group block">
                     <span className="block truncate font-medium first-letter:uppercase group-hover:text-[#ff5870]">{item.action}</span>
-                    <span className="mt-0.5 block truncate text-xs text-black/50 dark:text-white/50">{item.detail}</span>
+                    <span className="mt-0.5 block truncate text-xs text-black/60 dark:text-white/60">{item.detail}</span>
                   </Link>
                 </td>
                 <td className={cell}>
@@ -144,7 +147,7 @@ function AuditLogs() {
                 </td>
                 <td className={`whitespace-nowrap text-right ${cell}`}>
                   <span className="block">{now ? timeAgo(item.at, now) : ""}</span>
-                  <span className="mt-0.5 block text-xs text-black/50 dark:text-white/50">{formatDateTime(item.at)}</span>
+                  <span className="mt-0.5 block text-xs text-black/60 dark:text-white/60">{formatDateTime(item.at)}</span>
                 </td>
               </tr>
             );

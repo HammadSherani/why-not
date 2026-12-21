@@ -6,7 +6,8 @@ import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import toast from "react-hot-toast";
-import { ArrowLeft, BadgeCheck, Ban, CalendarDays, Link2, MapPin, MessageCircle } from "lucide-react";
+import { ArrowLeft, BadgeCheck, Ban, CalendarDays, Flag, Link2, MapPin, MessageCircle } from "lucide-react";
+import ReportUserModal from "@/components/safety/ReportUserModal";
 import { apiGet, apiPost, errorMessage } from "@/lib/api-client";
 import { formatPlanWhen, planImage } from "@/lib/plans";
 import type { UserProfile } from "@/types";
@@ -28,6 +29,7 @@ export default function UserProfilePage() {
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [notFound, setNotFound] = useState(false);
   const [isBlocking, setIsBlocking] = useState(false);
+  const [isReporting, setIsReporting] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -78,7 +80,7 @@ export default function UserProfilePage() {
     return (
       <div className="w-full px-6 pb-12 sm:px-10 lg:px-16 xl:px-24">
         {backLink}
-        <p className="mt-6 text-sm text-black/50 dark:text-white/50">Loading profile...</p>
+        <p className="mt-6 text-sm text-black/60 dark:text-white/60">Loading profile...</p>
       </div>
     );
   }
@@ -110,9 +112,9 @@ export default function UserProfilePage() {
                 {profile.age !== null && <span className="font-normal text-black/60 dark:text-white/60">, {profile.age}</span>}
                 {profile.verificationStatus === "VERIFIED" && <BadgeCheck size={17} className="text-[#ff5870]" />}
               </h1>
-              {profile.username && <p className="text-xs text-black/50 dark:text-white/50">@{profile.username}</p>}
+              {profile.username && <p className="text-xs text-black/60 dark:text-white/60">@{profile.username}</p>}
               {profile.bio && <p className="mt-1 max-w-md text-sm text-black/60 [overflow-wrap:anywhere] dark:text-white/60">{profile.bio}</p>}
-              <div className="mt-2 flex flex-wrap items-center gap-4 text-xs text-black/50 dark:text-white/50">
+              <div className="mt-2 flex flex-wrap items-center gap-4 text-xs text-black/60 dark:text-white/60">
                 {profile.location && (
                   <span className="flex items-center gap-1">
                     <MapPin size={12} /> {profile.location}
@@ -125,7 +127,7 @@ export default function UserProfilePage() {
             </div>
           </div>
 
-          <div className="flex gap-3">
+          <div className="flex flex-wrap gap-3">
             {profile.matchId && (
               <Link
                 href={`/chat?match=${profile.matchId}`}
@@ -141,6 +143,13 @@ export default function UserProfilePage() {
               className="flex h-10 items-center gap-2 rounded-md border border-black/20 px-4 text-sm font-semibold hover:bg-black/5 disabled:opacity-60 dark:border-white/25 dark:hover:bg-white/10"
             >
               <Ban size={15} /> Block
+            </button>
+            <button
+              type="button"
+              onClick={() => setIsReporting(true)}
+              className="flex h-10 items-center gap-2 rounded-md border border-black/20 px-4 text-sm font-semibold hover:bg-black/5 dark:border-white/25 dark:hover:bg-white/10"
+            >
+              <Flag size={15} /> Report
             </button>
           </div>
         </div>
@@ -196,7 +205,7 @@ export default function UserProfilePage() {
 
       <h2 className="mt-8 text-lg font-semibold">Upcoming plans</h2>
       {profile.plans.length === 0 ? (
-        <p className="mt-3 text-sm text-black/50 dark:text-white/50">{profile.firstName} has no open plans right now.</p>
+        <p className="mt-3 text-sm text-black/60 dark:text-white/60">{profile.firstName} has no open plans right now.</p>
       ) : (
         <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {profile.plans.map((plan) => {
@@ -215,7 +224,7 @@ export default function UserProfilePage() {
                     <Icon size={12} /> {categories.label(plan.category)}
                   </span>
                   <p className="mt-2 truncate text-sm font-semibold">{plan.title}</p>
-                  <p className="mt-1 flex items-center gap-3 text-xs text-black/50 dark:text-white/50">
+                  <p className="mt-1 flex items-center gap-3 text-xs text-black/60 dark:text-white/60">
                     <span>{formatPlanWhen(plan.startsAt)}</span>
                     <span className="flex items-center gap-1">
                       <MapPin size={11} /> {plan.city}
@@ -226,6 +235,15 @@ export default function UserProfilePage() {
             );
           })}
         </div>
+      )}
+
+      {isReporting && (
+        <ReportUserModal
+          user={profile}
+          matchId={profile.matchId}
+          onClose={() => setIsReporting(false)}
+          onReported={() => router.replace("/discover")}
+        />
       )}
     </div>
   );

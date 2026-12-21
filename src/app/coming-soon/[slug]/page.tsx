@@ -20,7 +20,7 @@ function pageFor(slug: string) {
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const page = pageFor((await params).slug);
-  return page ? { title: `${page.title} - Coming soon | WhyNot`, description: page.description } : {};
+  return page ? { title: `${page.title}: coming soon`, description: page.description } : {};
 }
 
 export default async function ComingSoonPage({ params }: Props) {

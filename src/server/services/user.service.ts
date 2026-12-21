@@ -9,6 +9,7 @@ import type { PhotoInput, UpdateUserInput } from "@/server/validations/user.sche
 import { ageFrom } from "@/server/age";
 import { onboardingStep } from "@/server/auth/access";
 import { isProfileReadyForKyc } from "@/lib/kyc";
+import { notifyPlansClosed, waitingRequests } from "@/server/services/plan-closing";
 import { equalsText } from "@/server/text-match";
 
 /** Fields other signed-in users may see: never email, phone, passwordHash or settings. */
@@ -49,6 +50,12 @@ export class UsernameTakenError extends Error {
 }
 
 export class KycNotAllowedError extends Error { }
+
+export class BirthDateLockedError extends Error {
+  constructor() {
+    super("Your date of birth can't be changed after verification.");
+  }
+}
 
 export class InvalidPhotoError extends Error {
   constructor() {
@@ -148,7 +155,18 @@ export const userService = {
     const newPhotos = [...(avatar ? [avatar] : []), ...(photos ?? [])];
     assertOwnImages(newPhotos, id, "profile");
 
-    const before = await prisma.user.findUniqueOrThrow({ where: { id }, select: { avatar: true, photos: true } });
+    const before = await prisma.user.findUniqueOrThrow({
+      where: { id },
+      select: { avatar: true, photos: true, birthDate: true, verificationStatus: true },
+    });
+    // The admin checked the age together with the selfie, so it can't change afterwards.
+    const isReviewed = before.verificationStatus === "VERIFIED" || before.verificationStatus === "PENDING";
+    if (rest.birthDate && before.birthDate && isReviewed) {
+      if (rest.birthDate.getTime() !== before.birthDate.getTime()) {
+        throw new BirthDateLockedError();
+      }
+      delete rest.birthDate;
+    }
 
     const data: Prisma.UserUpdateInput = { ...rest };
     if (avatar !== undefined) data.avatar = avatar ? { set: avatar } : { unset: true };
@@ -186,6 +204,7 @@ export const userService = {
         location: true,
         avatar: true,
         interests: true,
+        birthDate: true,
       },
     });
     if (before.verificationStatus === "PENDING") throw new KycNotAllowedError("Your verification is already under review.");
@@ -245,6 +264,7 @@ export const userService = {
 
     const openPlans = await prisma.plan.findMany({ where: { organizerId: id, status: "ACTIVE" }, select: { id: true } });
     const planIds = openPlans.map((plan) => plan.id);
+    const waiting = await waitingRequests(planIds);
     await prisma.$transaction([
       prisma.user.update({
         where: { id },
@@ -261,5 +281,6 @@ export const userService = {
       prisma.otpCode.deleteMany({ where: { email: user.email } }),
       prisma.pushDevice.deleteMany({ where: { userId: id } }),
     ]);
+    await notifyPlansClosed(waiting);
   },
 };

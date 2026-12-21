@@ -114,7 +114,7 @@ function StatusView({ firstName, initial }: { firstName: string; initial: Verifi
                   <p className="mt-1 whitespace-pre-line break-words text-sm text-[#444]">{state.rejectNote}</p>
                 </>
               )}
-              {state.reviewedAt && <p className="mt-3 text-[11px] text-[#888]">Reviewed {formatDate(state.reviewedAt)}</p>}
+              {state.reviewedAt && <p className="mt-3 text-[11px] text-[#666]">Reviewed {formatDate(state.reviewedAt)}</p>}
             </div>
 
             {resubmitting ? (
@@ -203,13 +203,13 @@ function Timeline({ submittedAt }: { submittedAt: string | null }) {
                 ? "bg-[#1f9d55] text-white"
                 : step.state === "current"
                   ? "bg-[#ff5870] text-white"
-                  : "bg-black/10 text-black/50"
+                  : "bg-black/10 text-black/60"
             }`}
           >
             {step.state === "done" ? <Check size={13} /> : step.state === "current" ? <Clock3 size={12} /> : "3"}
           </span>
           <p className="mt-2 text-xs font-semibold">{step.label}</p>
-          <p className="mt-0.5 text-[11px] text-[#888]">{step.detail}</p>
+          <p className="mt-0.5 text-[11px] text-[#666]">{step.detail}</p>
         </li>
       ))}
     </ol>

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { BIO_MAX, LOCATION_MAX, nameError } from "@/lib/profile-validation";
+import { BIO_MAX, birthDateError, LOCATION_MAX, nameError } from "@/lib/profile-validation";
 import { interestNameError, INTEREST_MAX, INTEREST_NAME_MAX } from "@/lib/profile-interests";
 import { usernameError } from "@/lib/username";
 
@@ -45,7 +45,14 @@ export const updateUserSchema = z
     username: usernameSchema,
     phone: z.string().trim().max(20),
     gender: z.enum(["MALE", "FEMALE", "OTHER", "PREFER_NOT_TO_SAY"]),
-    birthDate: z.coerce.date(),
+    /** "YYYY-MM-DD"; stored as midnight UTC so the day never shifts with the time zone. */
+    birthDate: z
+      .string({ error: "Date of birth is required" })
+      .superRefine((value, context) => {
+        const message = birthDateError(value);
+        if (message) context.addIssue({ code: "custom", message });
+      })
+      .transform((value) => new Date(`${value.slice(0, 10)}T00:00:00Z`)),
     bio: z.string().trim().max(BIO_MAX, `Bio must be at most ${BIO_MAX} characters`),
     location: z.string().trim().max(LOCATION_MAX, `Location must be at most ${LOCATION_MAX} characters`),
     interests: z

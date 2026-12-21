@@ -5,8 +5,9 @@ import { useEffect, useState, type FormEvent } from "react";
 import toast from "react-hot-toast";
 import { KeyRound, ShieldCheck, UserX } from "lucide-react";
 import SettingToggleRow from "@/components/ui/SettingToggleRow";
-import { apiDelete, apiGet, apiPost, errorMessage } from "@/lib/api-client";
-import type { BlockedUser } from "@/types";
+import { useMe } from "@/hooks/use-me";
+import { apiDelete, apiGet, apiPatch, apiPost, errorMessage } from "@/lib/api-client";
+import type { BlockedUser, Me } from "@/types";
 
 const fullName = (user: BlockedUser) => `${user.firstName} ${user.lastName}`.trim();
 
@@ -14,7 +15,8 @@ export default function AccountSafetyPage() {
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
-  const [twoFactorEnabled, setTwoFactorEnabled] = useState(false);
+  const { me, setMe } = useMe();
+  const [isSavingTwoFactor, setIsSavingTwoFactor] = useState(false);
   const [blockedUsers, setBlockedUsers] = useState<BlockedUser[] | null>(null);
   const [unblockingId, setUnblockingId] = useState<string | null>(null);
 
@@ -57,6 +59,19 @@ export default function AccountSafetyPage() {
     setNewPassword("");
     setConfirmPassword("");
     toast.success("Password updated. Other devices have been signed out.");
+  }
+
+  async function handleTwoFactor(enabled: boolean) {
+    if (!me || isSavingTwoFactor) return;
+    setIsSavingTwoFactor(true);
+    const result = await apiPatch<Me>("/api/me", { twoFactorEnabled: enabled });
+    setIsSavingTwoFactor(false);
+    if (!result.success) {
+      toast.error(errorMessage(result));
+      return;
+    }
+    setMe({ ...me, ...result.data });
+    toast.success(enabled ? "Two-factor authentication is on" : "Two-factor authentication is off");
   }
 
   async function handleUnblock(user: BlockedUser) {
@@ -124,25 +139,25 @@ export default function AccountSafetyPage() {
         </form>
       </section>
 
-      {/* <h2 className="mt-8 flex items-center gap-2 text-sm font-semibold text-[#ff5870]">
+      <h2 className="mt-8 flex items-center gap-2 text-sm font-semibold text-[#ff5870]">
         <ShieldCheck size={15} /> Security
       </h2>
       <div className="mt-3">
         <SettingToggleRow
           icon={ShieldCheck}
           title="Two-Factor Authentication"
-          description="Add an extra layer of security by requiring a verification code at login."
-          checked={twoFactorEnabled}
-          onChange={setTwoFactorEnabled}
+          description="Add an extra layer of security by requiring a code from your email at login."
+          checked={me?.twoFactorEnabled ?? false}
+          onChange={(enabled) => void handleTwoFactor(enabled)}
         />
-      </div> */}
+      </div>
 
       <h2 className="mt-8 flex items-center gap-2 text-sm font-semibold text-[#ff5870]">
         <UserX size={15} /> Blocked Users
       </h2>
       <div className="mt-3 space-y-3">
         {blockedUsers === null && (
-          <p className="text-sm text-black/50 dark:text-white/50">Loading...</p>
+          <p className="text-sm text-black/60 dark:text-white/60">Loading...</p>
         )}
         {blockedUsers?.map((user) => (
           <div
@@ -171,7 +186,7 @@ export default function AccountSafetyPage() {
         ))}
 
         {blockedUsers?.length === 0 && (
-          <p className="rounded-xl border border-black/10 bg-white p-6 text-center text-sm text-black/50 dark:border-white/10 dark:bg-[#111] dark:text-white/50">
+          <p className="rounded-xl border border-black/10 bg-white p-6 text-center text-sm text-black/60 dark:border-white/10 dark:bg-[#111] dark:text-white/60">
             You haven&apos;t blocked anyone.
           </p>
         )}

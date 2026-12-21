@@ -26,8 +26,8 @@ const NOTIFICATIONS_POLL_MS = 30_000;
 
 const profileMenuItems = [
   { label: "My profile", href: "/profile", icon: UserRound },
-  { label: "Terms of Service", href: "/profile/legal", icon: FileText },
-  { label: "Privacy Policy", href: "/profile/privacy", icon: Shield },
+  { label: "Terms of Service", href: "/legal/terms", icon: FileText },
+  { label: "Privacy Policy", href: "/legal/privacy", icon: Shield },
 ];
 
 export function timeAgo(iso: string) {
@@ -76,7 +76,9 @@ export function useNotifications() {
     // A push that arrives while the tab is open refreshes the bell at once and alerts the user.
     const stopPush = onPushMessage((payload) => {
       void load();
-      if (payload?.title) {
+      // The open chat page already shows new messages.
+      const isOpenChat = payload?.link?.startsWith("/chat") && window.location.pathname === "/chat";
+      if (payload?.title && !isOpenChat) {
         toast(payload.body ? `${payload.title}: ${payload.body}` : payload.title);
       }
     });
@@ -171,7 +173,7 @@ function PushPrompt() {
   const { status, isBusy, error, enable } = usePushStatus();
   if (status === "denied") {
     return (
-      <p className="border-b border-black/10 px-4 py-2.5 text-[11px] text-black/55 dark:border-white/10 dark:text-white/55">
+      <p className="border-b border-black/10 px-4 py-2.5 text-[11px] text-black/60 dark:border-white/10 dark:text-white/60">
         Notifications are blocked for this site. Allow them in your browser settings to get alerts.
       </p>
     );
@@ -303,11 +305,11 @@ export default function HeaderActions({
             <div className="thin-scrollbar max-h-96 overflow-y-auto border-t border-black/[0.07] py-1 dark:border-white/10">
               {!notifications || notifications.items.length === 0 ? (
                 <div className="flex flex-col items-center px-6 py-8 text-center">
-                  <span className="flex size-11 items-center justify-center rounded-full bg-black/[0.04] text-black/40 dark:bg-white/[0.06] dark:text-white/40">
+                  <span className="flex size-11 items-center justify-center rounded-full bg-black/[0.04] text-black/60 dark:bg-white/[0.06] dark:text-white/60">
                     <Bell size={20} />
                   </span>
                   <p className="mt-3 text-sm font-medium">You&apos;re all caught up</p>
-                  <p className="mt-1 text-xs text-black/50 dark:text-white/50">Join requests, matches and account updates show up here.</p>
+                  <p className="mt-1 text-xs text-black/60 dark:text-white/60">Join requests, matches and account updates show up here.</p>
                 </div>
               ) : (
                 notifications.items.map((item) => (
@@ -326,7 +328,7 @@ export default function HeaderActions({
                     <span className="min-w-0 flex-1">
                       <span className="block text-sm font-medium text-black/85 dark:text-white/90">{item.title}</span>
                       <span className="mt-0.5 line-clamp-2 block text-xs text-black/60 dark:text-white/65">{item.body}</span>
-                      <span className="text-[11px] text-black/40 dark:text-white/40">{timeAgo(item.createdAt)}</span>
+                      <span className="text-[11px] text-black/60 dark:text-white/60">{timeAgo(item.createdAt)}</span>
                     </span>
                     {!item.readAt && <span className="mt-1.5 size-2 shrink-0 rounded-full bg-[#ff5870]" aria-label="Unread" />}
                   </Link>
@@ -383,7 +385,7 @@ export default function HeaderActions({
                   <AccountAvatar url={me.avatar?.url ?? null} name={fullName} size={40} />
                   <div className="min-w-0">
                     <p className="truncate text-sm font-semibold">{fullName}</p>
-                    <p className="truncate text-xs text-black/50 dark:text-white/50">{me.username ? `@${me.username}` : me.email}</p>
+                    <p className="truncate text-xs text-black/60 dark:text-white/60">{me.username ? `@${me.username}` : me.email}</p>
                   </div>
                 </div>
                 <div className="mx-1 my-1 h-px bg-black/[0.07] dark:bg-white/10" />

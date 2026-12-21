@@ -127,7 +127,7 @@ export default function MultiSelect({
         // Inline: .profile-input is unlayered CSS and would beat a Tailwind border class.
         style={invalid || open ? { borderColor: invalid ? "#ff5870" : "#ff6670" } : undefined}
       >
-        <span className={cn("truncate", value.length === 0 && "text-[#999]")}>
+        <span className={cn("truncate", value.length === 0 && "text-[#666]")}>
           {value.length === 0 ? placeholder : `${value.length} selected`}
         </span>
         <ChevronDown size={16} className={cn("shrink-0 text-[#555] transition-transform", open && "rotate-180")} />
@@ -196,7 +196,7 @@ export default function MultiSelect({
                 // This button hides itself next render; keep focus inside so the panel stays open.
                 listRef.current?.focus({ preventScroll: true });
               }}
-              className={cn("px-1 text-[11px] text-[#777] hover:text-[#e0435a]", value.length === 0 && "invisible")}
+              className={cn("px-1 text-[11px] text-[#666] hover:text-[#e0435a]", value.length === 0 && "invisible")}
             >
               Clear all
             </button>

@@ -79,6 +79,7 @@ prisma/
 | `Message` | Chat message: text, or a shared plan |
 | `Block` | User blocks another user |
 | `Report` | User reports another user |
+| `AdminAction` | What the admin did, to whom, when and why (Audit Logs → Admin actions) |
 | `RateLimit` | Request counters for rate limiting |
 
 Images are stored on Cloudinary; the DB keeps `{ url, publicId }` (`Photo` type).
@@ -105,7 +106,7 @@ no way to promote a user.
 In-app notifications are stored and polled (no sockets on Vercel). Web push is added on top with Firebase Cloud Messaging and stays off until these `.env` values are set:
 
 - **Server** (from the service-account JSON: `project_id`, `client_email`, `private_key`): `FIREBASE_PROJECT_ID`, `FIREBASE_CLIENT_EMAIL`, `FIREBASE_PRIVATE_KEY` (keep the `\n` escapes, in quotes).
-- **Browser** (Firebase console → Project settings → General → Your apps → Web app config, and Cloud Messaging → Web Push certificates): `NEXT_PUBLIC_FIREBASE_API_KEY`, `NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN`, `NEXT_PUBLIC_FIREBASE_PROJECT_ID`, `NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID`, `NEXT_PUBLIC_FIREBASE_APP_ID`, `NEXT_PUBLIC_FIREBASE_VAPID_KEY`.
+- **Browser**: nothing to set. The web app config is public by design and lives in `src/config/firebase-web.ts`.
 
 Users turn push on from the bell menu (the browser asks for permission). The service worker is `public/push-sw.js`; devices are stored in `PushDevice` and removed on log out or when Firebase reports them gone. Never commit the service-account JSON (`*firebase-adminsdk*.json` is git-ignored).
 

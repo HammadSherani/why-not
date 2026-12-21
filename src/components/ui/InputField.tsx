@@ -25,13 +25,13 @@ function InputField({ icon, error, type = "text", className, ...inputProps }: In
           error ? "border-[#ff6670] focus-within:border-[#ff6670]" : "border-white/35"
         )}
       >
-        <span className="shrink-0 text-white/50">{icon}</span>
+        <span className="shrink-0 text-white/60">{icon}</span>
         <input
           type={isPassword && visible ? "text" : type}
           aria-invalid={error ? true : undefined}
           aria-describedby={error ? errorId : undefined}
           {...inputProps}
-          className="w-full bg-transparent text-sm text-white placeholder-white/50 outline-none"
+          className="w-full bg-transparent text-sm text-white placeholder-white/60 outline-none"
         />
         {isPassword && (
           <button

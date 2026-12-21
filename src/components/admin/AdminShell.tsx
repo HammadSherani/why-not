@@ -9,6 +9,7 @@ import {
   Bell,
   ChevronDown,
   ChevronRight,
+  Flag,
   LogOut,
   Menu,
   Moon,
@@ -20,7 +21,7 @@ import {
 } from "lucide-react";
 import { useLogOut } from "@/components/layout/HeaderActions";
 import { useTheme } from "@/components/theme/ThemeProvider";
-import { activeNavItem, adminNavGroups, type AdminNavItem } from "@/components/admin/admin-nav";
+import { activeNavItem, adminNavGroups, type AdminNavItem, type AdminPending } from "@/components/admin/admin-nav";
 import { AdminMenu, iconButton, menuDanger, menuDivider, menuItem, menuLabel, menuPanel, useDismiss } from "@/components/admin/controls";
 import { ADMIN_GRADIENT, Avatar } from "@/components/admin/ui";
 
@@ -35,7 +36,7 @@ function isActive(pathname: string, item: AdminNavItem) {
   return pathname === item.href || pathname.startsWith(`${item.href}/`);
 }
 
-function Sidebar({ pendingKyc, onNavigate }: { pendingKyc: number; onNavigate?: () => void }) {
+function Sidebar({ pending, onNavigate }: { pending: AdminPending; onNavigate?: () => void }) {
   const pathname = usePathname() ?? "";
 
   return (
@@ -45,21 +46,21 @@ function Sidebar({ pendingKyc, onNavigate }: { pendingKyc: number; onNavigate?: 
         <Image src="/assets/logo.png" alt="" width={64} height={41} className="hidden h-auto w-12 shrink-0 dark:block" />
         <span className="min-w-0">
           <span className="block truncate text-[13px] font-semibold leading-tight">WhyNot? Admin</span>
-          <span className="block truncate text-[11px] text-black/45 dark:text-white/45">Control panel</span>
+          <span className="block truncate text-[11px] text-black/60 dark:text-white/60">Control panel</span>
         </span>
       </Link>
 
       <nav aria-label="Admin" className="thin-scrollbar flex-1 space-y-5 overflow-y-auto px-3 py-4">
         {adminNavGroups.map((group) => (
           <div key={group.label}>
-            <p className="px-3 pb-1.5 text-[11px] font-semibold uppercase tracking-wider text-black/35 dark:text-white/35">
+            <p className="px-3 pb-1.5 text-[11px] font-semibold uppercase tracking-wider text-black/60 dark:text-white/60">
               {group.label}
             </p>
             <ul className="space-y-0.5">
               {group.items.map((item) => {
                 const active = isActive(pathname, item);
                 const Icon = item.icon;
-                const badge = item.pendingBadge && pendingKyc > 0 ? pendingKyc : null;
+                const badge = item.badge && pending[item.badge] > 0 ? pending[item.badge] : null;
                 return (
                   <li key={item.href}>
                     <Link
@@ -69,9 +70,7 @@ function Sidebar({ pendingKyc, onNavigate }: { pendingKyc: number; onNavigate?: 
                       className={`flex h-9 items-center gap-3 rounded-lg px-3 text-[13px] transition-colors ${
                         active
                           ? `${ADMIN_GRADIENT} font-medium text-white shadow-[0_4px_12px_rgba(255,104,112,0.28)]`
-                          : item.soon
-                            ? "text-black/45 hover:bg-black/[0.04] hover:text-black/70 dark:text-white/40 dark:hover:bg-white/[0.05] dark:hover:text-white/70"
-                            : "text-black/70 hover:bg-black/[0.04] hover:text-black dark:text-white/70 dark:hover:bg-white/[0.06] dark:hover:text-white"
+                          : "text-black/70 hover:bg-black/[0.04] hover:text-black dark:text-white/70 dark:hover:bg-white/[0.06] dark:hover:text-white"
                       }`}
                     >
                       <Icon size={17} strokeWidth={1.8} className="shrink-0" />
@@ -83,15 +82,6 @@ function Sidebar({ pendingKyc, onNavigate }: { pendingKyc: number; onNavigate?: 
                           }`}
                         >
                           {badge > 99 ? "99+" : badge}
-                        </span>
-                      )}
-                      {item.soon && (
-                        <span
-                          className={`rounded-md px-1.5 py-px text-[10px] font-semibold uppercase tracking-wide ${
-                            active ? "bg-white/25 text-white" : "bg-black/[0.05] text-black/40 dark:bg-white/[0.08] dark:text-white/40"
-                          }`}
-                        >
-                          Soon
                         </span>
                       )}
                     </Link>
@@ -138,41 +128,57 @@ function ThemeMenu() {
 }
 
 /** Bell: what is waiting for the admin. */
-function AttentionBell({ pendingKyc }: { pendingKyc: number }) {
+function AttentionBell({ pending }: { pending: AdminPending }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   useDismiss(ref, open, () => setOpen(false));
+  const total = pending.kyc + pending.reports;
+  const plural = (count: number) => (count === 1 ? "" : "s");
+  const items = [
+    {
+      label: "KYC verifications",
+      href: "/admin/users?status=PENDING",
+      icon: ShieldCheck,
+      text: pending.kyc ? `${pending.kyc} selfie${plural(pending.kyc)} waiting for review` : "You're all caught up",
+    },
+    {
+      label: "User reports",
+      href: "/admin/reports",
+      icon: Flag,
+      text: pending.reports ? `${pending.reports} report${plural(pending.reports)} waiting for review` : "You're all caught up",
+    },
+  ];
 
   return (
     <div ref={ref} className="relative">
       <button
         type="button"
-        aria-label={pendingKyc ? `${pendingKyc} verifications waiting` : "Nothing needs attention"}
+        aria-label={total ? `${total} item${plural(total)} waiting for review` : "Nothing needs attention"}
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={() => setOpen((current) => !current)}
         className={`relative ${iconButton}`}
       >
         <Bell size={18} strokeWidth={1.8} />
-        {pendingKyc > 0 && (
+        {total > 0 && (
           <span className="absolute right-2 top-2 size-2 rounded-full bg-[#ff4d67] ring-2 ring-white dark:ring-[#0f0f0f]" />
         )}
       </button>
       {open && (
         <div role="menu" className={`${menuPanel} right-0 top-full w-72`}>
           <p className={menuLabel}>Needs attention</p>
-          <Link href="/admin/users?status=PENDING" role="menuitem" onClick={() => setOpen(false)} className={menuItem}>
-            <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-[#ff5870]/10 text-[#ff5870]">
-              <ShieldCheck size={16} />
-            </span>
-            <span className="min-w-0 flex-1">
-              <span className="block font-medium text-black dark:text-white">KYC verifications</span>
-              <span className="block text-xs text-black/50 dark:text-white/50">
-                {pendingKyc ? `${pendingKyc} selfie${pendingKyc === 1 ? "" : "s"} waiting for review` : "You're all caught up"}
+          {items.map(({ label, href, icon: Icon, text }) => (
+            <Link key={href} href={href} role="menuitem" onClick={() => setOpen(false)} className={menuItem}>
+              <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-[#ff5870]/10 text-[#ff5870]">
+                <Icon size={16} />
               </span>
-            </span>
-            <ChevronRight size={15} className="text-black/30 dark:text-white/30" />
-          </Link>
+              <span className="min-w-0 flex-1">
+                <span className="block font-medium text-black dark:text-white">{label}</span>
+                <span className="block text-xs text-black/60 dark:text-white/60">{text}</span>
+              </span>
+              <ChevronRight size={15} className="text-black/30 dark:text-white/30" />
+            </Link>
+          ))}
         </div>
       )}
     </div>
@@ -197,15 +203,15 @@ function ProfileMenu({ user }: { user: AdminShellUser }) {
         <Avatar name={user.name} url={user.avatarUrl} size={30} />
         <span className="hidden min-w-0 text-left sm:block">
           <span className="block max-w-36 truncate text-[13px] font-medium leading-tight">{user.name}</span>
-          <span className="block text-[11px] leading-tight text-black/45 dark:text-white/45">Administrator</span>
+          <span className="block text-[11px] leading-tight text-black/60 dark:text-white/60">Administrator</span>
         </span>
-        <ChevronDown size={15} className={`text-black/45 transition-transform dark:text-white/45 ${open ? "rotate-180" : ""}`} />
+        <ChevronDown size={15} className={`text-black/60 transition-transform dark:text-white/60 ${open ? "rotate-180" : ""}`} />
       </button>
       {open && (
         <div role="menu" className={`${menuPanel} right-0 top-full w-60`}>
           <div className="px-3 py-2">
             <p className="truncate text-[13px] font-medium">{user.name}</p>
-            <p className="truncate text-xs text-black/50 dark:text-white/50">{user.email}</p>
+            <p className="truncate text-xs text-black/60 dark:text-white/60">{user.email}</p>
           </div>
           <div className={menuDivider} />
           {[
@@ -235,11 +241,11 @@ function ProfileMenu({ user }: { user: AdminShellUser }) {
  */
 export default function AdminShell({
   user,
-  pendingKyc,
+  pending,
   children,
 }: {
   user: AdminShellUser;
-  pendingKyc: number;
+  pending: AdminPending;
   children: ReactNode;
 }) {
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -265,7 +271,7 @@ export default function AdminShell({
   return (
     <div className="min-h-screen bg-[#f7f7f8] text-[#111] dark:bg-[#0a0a0a] dark:text-white">
       <aside className={`fixed inset-y-0 left-0 z-30 hidden w-60 lg:block ${sidebarClass}`}>
-        <Sidebar pendingKyc={pendingKyc} />
+        <Sidebar pending={pending} />
       </aside>
 
       {drawerOpen && (
@@ -285,7 +291,7 @@ export default function AdminShell({
             >
               <X size={18} />
             </button>
-            <Sidebar pendingKyc={pendingKyc} onNavigate={() => setDrawerOpen(false)} />
+            <Sidebar pending={pending} onNavigate={() => setDrawerOpen(false)} />
           </aside>
         </div>
       )}
@@ -303,21 +309,16 @@ export default function AdminShell({
           </button>
 
           <nav aria-label="Breadcrumb" className="flex min-w-0 flex-1 items-center gap-1.5 text-[13px]">
-            <Link href="/admin" className="hidden text-black/45 hover:text-black dark:text-white/45 dark:hover:text-white sm:inline">
+            <Link href="/admin" className="hidden text-black/60 hover:text-black dark:text-white/60 dark:hover:text-white sm:inline">
               Admin
             </Link>
             <ChevronRight size={14} className="hidden shrink-0 text-black/25 dark:text-white/25 sm:inline" />
             <span className="truncate font-medium">{current?.label ?? "Dashboard"}</span>
-            {current?.soon && (
-              <span className="rounded-md bg-[#ff5870]/10 px-1.5 py-px text-[10px] font-semibold uppercase tracking-wide text-[#ff5870]">
-                Soon
-              </span>
-            )}
           </nav>
 
           <div className="flex items-center gap-1">
             <ThemeMenu />
-            <AttentionBell pendingKyc={pendingKyc} />
+            <AttentionBell pending={pending} />
             <span className="mx-1.5 hidden h-6 w-px bg-black/10 dark:bg-white/10 sm:block" aria-hidden="true" />
             <ProfileMenu user={user} />
           </div>

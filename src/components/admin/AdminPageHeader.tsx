@@ -14,7 +14,7 @@ export default function AdminPageHeader({
     <header className="mb-6 flex flex-wrap items-end justify-between gap-4">
       <div className="min-w-0">
         <h1 className="text-[22px] font-semibold tracking-tight">{title}</h1>
-        {description && <p className="mt-1 text-[13px] text-black/55 dark:text-white/55">{description}</p>}
+        {description && <p className="mt-1 text-[13px] text-black/60 dark:text-white/60">{description}</p>}
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2.5">{actions}</div>}
     </header>

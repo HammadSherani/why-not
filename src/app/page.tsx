@@ -98,7 +98,7 @@ const communityStats = [
 const highlights = [
   {
     icon: "si:lightning-fill",
-    title: "Spontaneus Plans",
+    title: "Spontaneous Plans",
     description: "Discover and join exciting plans at the last minute.",
   },
   {
@@ -114,7 +114,7 @@ const highlights = [
   {
     icon: "ic:baseline-shield",
     title: "Safe & Trusted",
-    description: "Verified users and secure community environment..",
+    description: "Verified users and secure community environment.",
   },
 ];
 

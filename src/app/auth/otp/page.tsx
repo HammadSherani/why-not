@@ -327,7 +327,7 @@ export default function OtpPage() {
                   {isResending ? "Sending..." : "Resend code"}
                 </button>
               )}
-              <p className="mt-1 text-[11px] text-white/55">Check your spam folder too.</p>
+              <p className="mt-1 text-[11px] text-white/60">Check your spam folder too.</p>
             </div>
           </div>
         </div>

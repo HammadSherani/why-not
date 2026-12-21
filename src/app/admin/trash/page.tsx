@@ -114,12 +114,12 @@ function TrashTable() {
                     <Avatar name={name} url={user.avatar?.url ?? null} size={36} />
                     <div className="min-w-0 max-w-[300px]">
                       <p className="truncate font-medium">{name}</p>
-                      <p className="truncate text-xs text-black/50 dark:text-white/50">
+                      <p className="truncate text-xs text-black/60 dark:text-white/60">
                         {user.email}
                         {user.username && ` · @${user.username}`}
                       </p>
                       {user.location && (
-                        <p className="mt-0.5 flex items-center gap-1 text-[11px] text-black/40 dark:text-white/40">
+                        <p className="mt-0.5 flex items-center gap-1 text-[11px] text-black/60 dark:text-white/60">
                           <MapPin size={11} className="shrink-0" /> <span className="truncate">{user.location}</span>
                         </p>
                       )}
@@ -143,7 +143,7 @@ function TrashTable() {
                       aria-label={`Restore ${name}`}
                       title="Restore account"
                       onClick={() => setRestoring(user)}
-                      className={`${iconButton} hover:!bg-[#22a559]/10 hover:!text-[#22a559]`}
+                      className={`${iconButton} hover:!bg-[#22a559]/10 hover:!text-[#15803d] dark:hover:!text-[#4ade80]`}
                     >
                       <RotateCcw size={17} strokeWidth={1.8} />
                     </button>

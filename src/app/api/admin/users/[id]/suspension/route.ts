@@ -23,11 +23,11 @@ export async function POST(req: Request, { params }: Params) {
 
 /** Lift a suspension. */
 export async function DELETE(_req: Request, { params }: Params) {
-  const { response } = await requireAdmin();
+  const { admin, response } = await requireAdmin();
   if (response) return response;
   const { id } = await params;
   try {
-    await adminService.unsuspendUser(id);
+    await adminService.unsuspendUser(id, admin.id);
     return ok({ suspended: false });
   } catch (error) {
     return handleServiceError(error);

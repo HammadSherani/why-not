@@ -6,7 +6,7 @@ import { onboardingStep } from "@/server/auth/access";
 import { getCurrentUser, signedOutPath } from "@/server/auth/session";
 import { userService } from "@/server/services/user.service";
 
-export const metadata: Metadata = { title: "Verification · WhyNot?" };
+export const metadata: Metadata = { title: "Verification" };
 
 /** KYC status: pending review, rejected (with the reason and a resubmit form) or approved. */
 export default async function VerificationPage() {

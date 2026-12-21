@@ -1,6 +1,7 @@
 import "server-only";
 import { cert, getApps, initializeApp, type App } from "firebase-admin/app";
 import { getMessaging } from "firebase-admin/messaging";
+import { after } from "next/server";
 import { env } from "@/config/env";
 import { prisma } from "@/lib/prisma";
 
@@ -37,6 +38,26 @@ function firebaseApp(): App | null {
 }
 
 export const pushEnabled = () => firebaseApp() !== null;
+
+/** Pushes to the user's browsers if their settings allow it. `setting` is the extra toggle for this kind of alert. */
+async function pushIfWanted(userId: string, message: PushMessage, setting?: "newMatches" | "chatMessages") {
+  if (!pushEnabled()) return;
+  const user = await prisma.user.findUnique({ where: { id: userId }, select: { notifications: true } });
+  const settings = user?.notifications;
+  if (!settings?.push || (setting && !settings[setting])) return;
+  await sendPush(userId, message);
+}
+
+/** Runs the push after the response is sent, so a slow push never delays the action. */
+export function schedulePush(userId: string, message: PushMessage, setting?: "newMatches" | "chatMessages") {
+  const task = () =>
+    pushIfWanted(userId, message, setting).catch((error) => console.error("Could not send push", error));
+  try {
+    after(task);
+  } catch {
+    void task(); // outside a request (scripts): just send it
+  }
+}
 
 /**
  * Sends a web push to every browser the user turned notifications on in.

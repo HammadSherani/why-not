@@ -125,7 +125,7 @@ function PlansTable() {
                     >
                       {plan.title}
                     </Link>
-                    <p className="truncate text-xs text-black/50 dark:text-white/50">
+                    <p className="truncate text-xs text-black/60 dark:text-white/60">
                       {categories.label(plan.category)} · {plan.city}
                     </p>
                   </div>

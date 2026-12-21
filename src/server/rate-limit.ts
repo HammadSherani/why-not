@@ -35,6 +35,12 @@ export const rateRules = {
   usernameCheck: { name: "username-check", limit: 60, windowMs: MINUTE, message: "Too many username checks" },
   /** KYC selfie submissions (first try and resubmissions after a rejection). */
   kycSubmit: { name: "kyc-submit", limit: 5, windowMs: 60 * MINUTE, message: "Too many verification attempts" },
+  /** Reports against other users. */
+  reports: { name: "reports", limit: 10, windowMs: 60 * MINUTE, message: "Too many reports" },
+  planCreate: { name: "plan-create", limit: 10, windowMs: 60 * MINUTE, message: "You're creating plans too fast" },
+  joinRequest: { name: "join-request", limit: 40, windowMs: 60 * MINUTE, message: "You're sending requests too fast" },
+  /** Upload signatures: one per photo. */
+  uploadSign: { name: "upload-sign", limit: 40, windowMs: 60 * MINUTE, message: "Too many uploads" },
   /** Turning push notifications on/off for a browser. */
   pushDevice: { name: "push-device", limit: 20, windowMs: 15 * MINUTE, message: "Too many notification changes" },
 } satisfies Record<string, RateRule>;

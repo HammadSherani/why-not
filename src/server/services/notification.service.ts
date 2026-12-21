@@ -1,7 +1,6 @@
 import type { NotificationType, Prisma } from "@prisma/client";
-import { after } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { pushEnabled, sendPush } from "@/server/push";
+import { schedulePush } from "@/server/push";
 import { chatService } from "@/server/services/chat.service";
 
 const LIST_SIZE = 20;
@@ -28,26 +27,6 @@ export interface NewNotification {
 /** Unread = readAt is null or was never set (MongoDB leaves unset optional fields out). */
 const unread = { OR: [{ readAt: null }, { readAt: { isSet: false } }] } satisfies Prisma.NotificationWhereInput;
 
-/** Pushes the notification to the user's browsers if their settings allow it. */
-async function pushIfWanted(input: NewNotification) {
-  if (!pushEnabled()) return;
-  const user = await prisma.user.findUnique({ where: { id: input.userId }, select: { notifications: true } });
-  const settings = user?.notifications;
-  if (!settings?.push) return;
-  if (input.type === "REQUEST_ACCEPTED" && !settings.newMatches) return;
-  await sendPush(input.userId, { title: input.title, body: input.body, link: input.link, tag: input.type });
-}
-
-/** Runs the push after the response is sent, so a slow push never delays the action. */
-function schedulePush(input: NewNotification) {
-  const task = () => pushIfWanted(input).catch((error) => console.error("Could not send push", error));
-  try {
-    after(task);
-  } catch {
-    void task(); // outside a request (scripts): just send it
-  }
-}
-
 /**
  * Stored in-app notifications. They are created by the service that performs the action
  * (KYC decision, join request, accept, decline) and delivered by polling — no sockets on Vercel — plus a web push (Firebase) when enabled.
@@ -55,7 +34,11 @@ function schedulePush(input: NewNotification) {
 export const notificationService = {
   async create(input: NewNotification) {
     await prisma.notification.create({ data: input });
-    schedulePush(input);
+    schedulePush(
+      input.userId,
+      { title: input.title, body: input.body, link: input.link, tag: input.type },
+      input.type === "REQUEST_ACCEPTED" ? "newMatches" : undefined
+    );
   },
 
   /** Notifying must never break the action that caused it. */

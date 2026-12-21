@@ -33,7 +33,7 @@ export const menuItem =
   "flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-black/75 transition-colors hover:bg-black/[0.05] hover:text-black disabled:pointer-events-none disabled:opacity-40 dark:text-white/75 dark:hover:bg-white/[0.07] dark:hover:text-white";
 export const menuDanger =
   "flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-[#e5364f] transition-colors hover:bg-[#ff5870]/10 disabled:pointer-events-none disabled:opacity-40 dark:text-[#ff7d91]";
-export const menuLabel = "px-3 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-wide text-black/40 dark:text-white/40";
+export const menuLabel = "px-3 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-wide text-black/60 dark:text-white/60";
 export const menuDivider = "my-1 h-px bg-black/[0.07] dark:bg-white/10";
 
 export interface MenuAction {
@@ -164,14 +164,14 @@ export function AdminTabs<T extends string>({
             className={`-mb-px flex shrink-0 items-center gap-2 border-b-2 px-3 pb-2.5 text-[13px] transition-colors ${
               active
                 ? "border-[#ff5870] font-medium text-[#ff5870]"
-                : "border-transparent text-black/55 hover:text-black dark:text-white/55 dark:hover:text-white"
+                : "border-transparent text-black/60 hover:text-black dark:text-white/60 dark:hover:text-white"
             }`}
           >
             {tab.label}
             {tab.count !== undefined && (
               <span
                 className={`rounded-full px-1.5 py-px text-[11px] font-medium ${
-                  active ? "bg-[#ff5870]/12 text-[#ff5870]" : "bg-black/[0.06] text-black/50 dark:bg-white/10 dark:text-white/55"
+                  active ? "bg-[#ff5870]/12 text-[#ff5870]" : "bg-black/[0.06] text-black/60 dark:bg-white/10 dark:text-white/60"
                 }`}
               >
                 {tab.count}
@@ -194,7 +194,7 @@ export function AdminSearch({
   placeholder: string;
 }) {
   return (
-    <label className="flex h-9 w-full items-center gap-2 rounded-lg border border-black/15 bg-white px-3 text-black/45 focus-within:border-[#ff5870] dark:border-white/15 dark:bg-transparent dark:text-white/45">
+    <label className="flex h-9 w-full items-center gap-2 rounded-lg border border-black/15 bg-white px-3 text-black/60 focus-within:border-[#ff5870] dark:border-white/15 dark:bg-transparent dark:text-white/60">
       <Search size={15} />
       <input
         type="search"
@@ -202,7 +202,7 @@ export function AdminSearch({
         onChange={(event) => onChange(event.target.value)}
         placeholder={placeholder}
         aria-label={placeholder}
-        className="w-full bg-transparent text-[13px] text-black outline-none placeholder:text-black/40 dark:text-white dark:placeholder:text-white/40"
+        className="w-full bg-transparent text-[13px] text-black outline-none placeholder:text-black/60 dark:text-white dark:placeholder:text-white/60"
       />
     </label>
   );
@@ -224,7 +224,7 @@ export function AdminPagination({
   const from = (page - 1) * pageSize + 1;
   const to = Math.min(total, page * pageSize);
   return (
-    <div className="flex items-center justify-between gap-3 px-1 pt-4 text-[13px] text-black/55 dark:text-white/55">
+    <div className="flex items-center justify-between gap-3 px-1 pt-4 text-[13px] text-black/60 dark:text-white/60">
       <span>
         {from}–{to} of {total}
       </span>
@@ -306,7 +306,7 @@ export function AdminModal({
             <h2 id={titleId} className="text-base font-semibold">
               {title}
             </h2>
-            {description && <p className="mt-0.5 text-[13px] text-black/55 dark:text-white/55">{description}</p>}
+            {description && <p className="mt-0.5 text-[13px] text-black/60 dark:text-white/60">{description}</p>}
           </div>
           <button
             type="button"
@@ -349,7 +349,7 @@ export function AdminEmpty({
     <div className="flex flex-col items-center px-6 py-14 text-center">
       <span className="flex size-12 items-center justify-center rounded-2xl bg-[#ff5870]/10 text-[#ff5870]">{icon}</span>
       <p className="mt-4 text-sm font-semibold">{title}</p>
-      {description && <p className="mt-1 max-w-sm text-[13px] text-black/50 dark:text-white/50">{description}</p>}
+      {description && <p className="mt-1 max-w-sm text-[13px] text-black/60 dark:text-white/60">{description}</p>}
       {action && <div className="mt-4">{action}</div>}
     </div>
   );
@@ -395,10 +395,10 @@ export function AdminSelect<T extends string>({
           onClick={toggle}
           className="flex h-9 items-center gap-2 rounded-lg border border-black/15 bg-white px-3 text-[13px] transition-colors hover:bg-black/[0.03] aria-expanded:border-[#ff5870] dark:border-white/15 dark:bg-transparent dark:hover:bg-white/[0.05]"
         >
-          {Icon && <Icon size={15} strokeWidth={1.8} className="text-black/45 dark:text-white/45" />}
-          <span className="text-black/50 dark:text-white/50">{label}:</span>
+          {Icon && <Icon size={15} strokeWidth={1.8} className="text-black/60 dark:text-white/60" />}
+          <span className="text-black/60 dark:text-white/60">{label}:</span>
           <span className="font-medium">{current.label}</span>
-          <ChevronDown size={14} className={`text-black/40 transition-transform dark:text-white/40 ${open ? "rotate-180" : ""}`} />
+          <ChevronDown size={14} className={`text-black/60 transition-transform dark:text-white/60 ${open ? "rotate-180" : ""}`} />
         </button>
       )}
     />

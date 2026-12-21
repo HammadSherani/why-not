@@ -3,6 +3,7 @@ import { HTTP_STATUS } from "@/constants";
 import { fail, ok, parseBody, unauthorized } from "@/server/http";
 import { getCurrentUser } from "@/server/auth/session";
 import { onboardingStep } from "@/server/auth/access";
+import { limit, rateRules } from "@/server/rate-limit";
 import { CloudinaryNotConfiguredError, createUploadSignature } from "@/server/cloudinary";
 
 const signSchema = z.object({ kind: z.enum(["profile", "selfie", "plan"]) });
@@ -26,6 +27,9 @@ export async function POST(req: Request) {
   if (data.kind === "selfie" && (step === "PENDING" || step === "DONE")) {
     return fail(HTTP_STATUS.CONFLICT, "Your verification has already been submitted.", { code: "KYC_ALREADY_SUBMITTED" });
   }
+
+  const limited = await limit([rateRules.uploadSign, user.id]);
+  if (limited) return limited;
 
   try {
     return ok(createUploadSignature(user.id, data.kind));

@@ -3,9 +3,13 @@ import { sendMail } from "@/server/mail";
 const escapeHtml = (value: string) =>
   value.replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]!);
 
-type AccountEvent = "DEACTIVATED" | "REACTIVATED" | "DELETED";
+type AccountEvent = "WARNED" | "DEACTIVATED" | "REACTIVATED" | "DELETED";
 
 const copy: Record<AccountEvent, { subject: string; line: string }> = {
+  WARNED: {
+    subject: "A warning about your account - Why Not?",
+    line: "Our team reviewed activity on your Why Not? account and is sending you a warning. Another violation can get your account deactivated.",
+  },
   DEACTIVATED: {
     subject: "Your account has been deactivated - Why Not?",
     line: "Our team has deactivated your Why Not? account. You can't sign in, and your plans are hidden from other users for now.",

@@ -19,12 +19,17 @@ const REASON_MAX = 500;
 
 const fullName = (user: TargetUser) => `${user.firstName} ${user.lastName}`.trim();
 
+export interface Consequence {
+  tone: "remove" | "keep" | "info";
+  text: ReactNode;
+}
+
 /** "What happens" list: each line with a tone icon. */
-function Consequences({ items }: { items: { tone: "remove" | "keep" | "info"; text: ReactNode }[] }) {
+export function Consequences({ items }: { items: Consequence[] }) {
   const icon = {
     remove: <XCircle size={15} className="mt-px shrink-0 text-[#e5364f]" />,
-    keep: <MinusCircle size={15} className="mt-px shrink-0 text-black/40 dark:text-white/40" />,
-    info: <CheckCircle2 size={15} className="mt-px shrink-0 text-[#22a559]" />,
+    keep: <MinusCircle size={15} className="mt-px shrink-0 text-black/60 dark:text-white/60" />,
+    info: <CheckCircle2 size={15} className="mt-px shrink-0 text-[#15803d] dark:text-[#4ade80]" />,
   };
   return (
     <ul className="space-y-2 rounded-xl bg-black/[0.03] p-3.5 text-[13px] text-black/70 dark:bg-white/[0.04] dark:text-white/70">
@@ -38,25 +43,29 @@ function Consequences({ items }: { items: { tone: "remove" | "keep" | "info"; te
   );
 }
 
-function ReasonField({
+export function ReasonField({
   id,
+  label = "Reason",
   value,
   onChange,
   error,
   required,
   hint,
+  placeholder = "e.g. Repeated harassment reports",
 }: {
   id: string;
+  label?: string;
   value: string;
   onChange: (value: string) => void;
   error: string | null;
   required: boolean;
   hint: string;
+  placeholder?: string;
 }) {
   return (
     <div className="mt-4">
       <label className="block text-[13px] font-medium" htmlFor={id}>
-        Reason <span className="font-normal text-black/45 dark:text-white/45">({required ? "required" : "optional"} · {hint})</span>
+        {label} <span className="font-normal text-black/60 dark:text-white/60">({required ? "required" : "optional"} · {hint})</span>
       </label>
       <textarea
         id={id}
@@ -64,7 +73,7 @@ function ReasonField({
         value={value}
         onChange={(event) => onChange(event.target.value)}
         maxLength={REASON_MAX + 50}
-        placeholder="e.g. Repeated harassment reports"
+        placeholder={placeholder}
         aria-invalid={!!error}
         className={`mt-1.5 w-full resize-none rounded-lg border bg-transparent px-3 py-2 text-[13px] outline-none focus:border-[#ff5870] ${
           error ? "border-[#ff5870]" : "border-black/15 dark:border-white/15"
@@ -72,7 +81,7 @@ function ReasonField({
       />
       <div className="mt-1 flex justify-between text-[11px]">
         <span className="text-[#e5364f]">{error}</span>
-        <span className="text-black/40 dark:text-white/40">
+        <span className="text-black/60 dark:text-white/60">
           {value.trim().length} / {REASON_MAX}
         </span>
       </div>

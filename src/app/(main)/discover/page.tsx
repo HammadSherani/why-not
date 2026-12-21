@@ -407,14 +407,14 @@ export default function DiscoverPage() {
     <>
       <div className="w-full px-6 pb-6 sm:px-10 sm:pb-8 lg:px-16 xl:px-24">
         <div className="flex flex-col gap-4 sm:flex-row">
-          <label className="flex h-12 flex-1 items-center gap-3 rounded-md border border-black/30 px-4 text-black/70 dark:border-white/50 dark:text-white/70">
+          <label className="flex h-12 shrink-0 items-center gap-3 rounded-md border border-black/30 sm:flex-1 px-4 text-black/70 dark:border-white/50 dark:text-white/70">
             <Search size={19} />
             <input
               type="search"
               value={search}
               onChange={(event) => setSearch(event.target.value)}
               placeholder="Search plans, places or cities"
-              className="w-full bg-transparent text-base text-black placeholder-black/40 outline-none dark:text-white dark:placeholder-white/60"
+              className="w-full bg-transparent text-base text-black placeholder-black/60 outline-none dark:text-white dark:placeholder-white/60"
             />
           </label>
           <button
@@ -473,8 +473,9 @@ export default function DiscoverPage() {
           </div>
         )}
 
-        <div id="discover" className="mt-10 grid gap-12 lg:min-h-[calc(100vh-15rem)] lg:grid-cols-[0.85fr_1.15fr] lg:items-center xl:gap-20">
-          <section>
+        <div id="discover" className="mt-4 grid gap-10 lg:mt-10 lg:gap-12 lg:min-h-[calc(100vh-15rem)] lg:grid-cols-[0.85fr_1.15fr] lg:items-center xl:gap-20">
+          {/* Phones: the plans come first, the how-to below them. */}
+          <section className="order-2 lg:order-1">
             <h1 className="text-3xl font-semibold sm:text-4xl">Simple Swipe-Based Discovery</h1>
             <p className="mt-3 max-w-xl text-base text-black/60 dark:text-white/60">
               Find plans that match your interests, one swipe at a time.
@@ -503,7 +504,7 @@ export default function DiscoverPage() {
               setIsDragging(false);
               setDragOffset(0);
             }}
-            className={`relative mx-auto h-[460px] w-full max-w-[720px] touch-pan-y select-none overflow-hidden ${
+            className={`relative order-1 mx-auto h-[460px] w-full max-w-[720px] touch-pan-y lg:order-2 select-none overflow-hidden ${
               plans === null || isFetching || isExhausted || !restingPlan ? "" : "cursor-grab active:cursor-grabbing"
             }`}
           >
@@ -621,7 +622,7 @@ export default function DiscoverPage() {
             <div className="flex items-start justify-between gap-4 border-b border-black/10 px-5 py-4 dark:border-white/10 sm:px-6">
               <div>
                 <h2 id="filter-title" className="text-xl font-semibold">Find the perfect plan</h2>
-                <p className="mt-0.5 text-sm text-black/55 dark:text-white/55">Filter plans that match your vibe</p>
+                <p className="mt-0.5 text-sm text-black/60 dark:text-white/60">Filter plans that match your vibe</p>
               </div>
               <button
                 type="button"
@@ -761,7 +762,7 @@ function FilterSection({ title, hint, children }: { title: string; hint?: string
     <section>
       <div className="mb-2.5 flex items-baseline justify-between gap-3">
         <h3 className="text-sm font-semibold text-black dark:text-white">{title}</h3>
-        {hint && <span className="text-xs text-black/45 dark:text-white/45">{hint}</span>}
+        {hint && <span className="text-xs text-black/60 dark:text-white/60">{hint}</span>}
       </div>
       {children}
     </section>
@@ -849,7 +850,7 @@ function PlanDetailsModal({ plan, onClose }: { plan: PlanSummary; onClose: () =>
         </div>
 
         <p className="mt-5 text-sm leading-6 text-black/70 dark:text-white/80">{plan.description}</p>
-        <p className="mt-2 text-xs text-black/50 dark:text-white/50">
+        <p className="mt-2 text-xs text-black/60 dark:text-white/60">
           Hosted by {plan.organizer.firstName}, {plan.organizerAge}
         </p>
 
@@ -908,7 +909,7 @@ function EmptyDeck({
           Create a plan
         </Link>
       )}
-      <p className="mt-1 text-[11px] leading-4 text-black/40 dark:text-white/40">
+      <p className="mt-1 text-[11px] leading-4 text-black/60 dark:text-white/60">
         Your own plans and plans you&apos;ve asked to join don&apos;t appear here.{" "}
         <Link href="/plan/my-plan" className="underline underline-offset-2 hover:text-black dark:hover:text-white">
           See My Plans

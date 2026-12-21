@@ -233,5 +233,6 @@ export const taxonomyService = {
       );
     }
     await model(kind).delete({ where: { id } });
+    return item;
   },
 };

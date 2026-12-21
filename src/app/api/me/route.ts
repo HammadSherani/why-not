@@ -1,7 +1,7 @@
 import { HTTP_STATUS } from "@/constants";
 import { fail, ok, parseBody, unauthorized } from "@/server/http";
 import { deleteSession, getCurrentUser } from "@/server/auth/session";
-import { InvalidPhotoError, UsernameTakenError, userService } from "@/server/services/user.service";
+import { BirthDateLockedError, InvalidPhotoError, UsernameTakenError, userService } from "@/server/services/user.service";
 import { updateUserSchema } from "@/server/validations/user.schema";
 
 /** The signed-in user, with profile stats. */
@@ -24,6 +24,9 @@ export async function PATCH(req: Request) {
   } catch (error) {
     if (error instanceof UsernameTakenError) {
       return fail(HTTP_STATUS.CONFLICT, error.message, { code: "USERNAME_TAKEN", issues: { username: [error.message] } });
+    }
+    if (error instanceof BirthDateLockedError) {
+      return fail(HTTP_STATUS.CONFLICT, error.message, { code: "BIRTH_DATE_LOCKED", issues: { birthDate: [error.message] } });
     }
     if (error instanceof InvalidPhotoError) {
       return fail(HTTP_STATUS.BAD_REQUEST, error.message, { code: "INVALID_PHOTO" });

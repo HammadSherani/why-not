@@ -1,6 +1,7 @@
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { taxonomyService } from "@/server/services/taxonomy.service";
+import { notifyPlansClosed, waitingRequests } from "@/server/services/plan-closing";
 import { notificationService } from "@/server/services/notification.service";
 import { destroyImages, isOwnImage } from "@/server/cloudinary";
 import { ageFrom } from "@/server/age";
@@ -29,7 +30,7 @@ const organizerSelect = {
 } satisfies Prisma.UserSelect;
 
 /** What anyone browsing may see. Venue fields are private until a match. */
-export const publicPlanSelect = {
+const planCardSelect = {
   id: true,
   category: true,
   title: true,
@@ -43,6 +44,10 @@ export const publicPlanSelect = {
   photos: true,
   status: true,
   createdAt: true,
+} satisfies Prisma.PlanSelect;
+
+export const publicPlanSelect = {
+  ...planCardSelect,
   organizer: { select: organizerSelect },
 } satisfies Prisma.PlanSelect;
 
@@ -153,13 +158,15 @@ export const planService = {
       };
     }
 
+    // Checked before the match: after a block, the venue is hidden from a matched participant too.
+    if ((await blockedUserIds(viewerId)).includes(organizerId)) throw notFound();
+
     const match = await prisma.match.findFirst({ where: { planId, participantId: viewerId }, select: { id: true } });
     if (match) {
       return { role: "participant" as const, plan: { ...publicPlan, venueName, venueAddress }, matchId: match.id };
     }
 
-    const blocked = await blockedUserIds(viewerId);
-    if (plan.status !== "ACTIVE" || blocked.includes(organizerId) || !(await taxonomyService.isActiveCategory(plan.category))) {
+    if (plan.status !== "ACTIVE" || !(await taxonomyService.isActiveCategory(plan.category))) {
       throw notFound();
     }
     const myRequest = await prisma.planRequest.findUnique({
@@ -211,12 +218,23 @@ export const planService = {
         }),
       };
 
-      const plans = await prisma.plan.findMany({
+      const rows = await prisma.plan.findMany({
         where,
-        select: publicPlanSelect,
+        select: { ...planCardSelect, organizerId: true },
         orderBy: { startsAt: "asc" },
         // Time-of-day is filtered below in the viewer's timezone, so fetch extra when it's set.
         take: hourFilter ? 200 : query.limit,
+      });
+
+      // Looked up by id, not included: one plan whose organizer is gone would make the whole feed fail.
+      const organizers = await prisma.user.findMany({
+        where: { id: { in: [...new Set(rows.map((row) => row.organizerId))] } },
+        select: organizerSelect,
+      });
+      const organizerOf = new Map(organizers.map((organizer) => [organizer.id, organizer]));
+      const plans = rows.flatMap(({ organizerId, ...plan }) => {
+        const organizer = organizerOf.get(organizerId);
+        return organizer ? [{ ...plan, organizer }] : [];
       });
 
       if (!hourFilter) return plans;
@@ -307,13 +325,30 @@ export const planService = {
   /** Organizer cancels their plan; pending requests are declined. */
   async cancel(planId: string, organizerId: string) {
     if (!isObjectId(planId)) throw notFound();
-    const plan = await prisma.plan.findUnique({ where: { id: planId }, select: { organizerId: true, photos: true } });
+    const plan = await prisma.plan.findUnique({ where: { id: planId }, select: { organizerId: true, photos: true, status: true, title: true } });
     if (!plan || plan.organizerId !== organizerId) throw notFound();
+    if (plan.status === "CANCELLED") return;
+    const [waiting, matches] = await Promise.all([
+      waitingRequests([planId]),
+      plan.status === "MATCHED" ? prisma.match.findMany({ where: { planId }, select: { id: true, participantId: true } }) : [],
+    ]);
 
     await prisma.$transaction([
       prisma.plan.update({ where: { id: planId }, data: { status: "CANCELLED" } }),
       prisma.planRequest.updateMany({ where: { planId, status: "PENDING" }, data: { status: "REJECTED" } }),
     ]);
+    await notifyPlansClosed(waiting);
+    await Promise.all(
+      matches.map((match) =>
+        notificationService.createSafely({
+          userId: match.participantId,
+          type: "REQUEST_DECLINED",
+          title: "Plan cancelled",
+          body: `"${plan.title}" was cancelled by the host. You can still chat about a new one.`,
+          link: `/chat?match=${match.id}`,
+        })
+      )
+    );
     await destroyImages(plan.photos.map((photo) => photo.publicId), "plan");
   },
 
@@ -351,7 +386,9 @@ export const planService = {
       } catch (error) {
         const conflict = error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2034";
         if (!conflict) throw error;
-        if (attempt === 3) throw new PlanError(409, "TRY_AGAIN", "Something changed while accepting. Please try again.");
+        if (attempt === 5) throw new PlanError(409, "TRY_AGAIN", "Something changed while accepting. Please try again.");
+        // A random pause, so two calls that collided don't collide again in step.
+        await new Promise((resolve) => setTimeout(resolve, attempt * (20 + Math.random() * 60)));
       }
     }
   },

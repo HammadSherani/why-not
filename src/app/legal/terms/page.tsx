@@ -1,4 +1,7 @@
+import type { Metadata } from "next";
 import Link from "next/link";
+
+export const metadata: Metadata = { title: "Terms of Service" };
 
 const sections = [
   {
@@ -44,7 +47,7 @@ export default function LegalInfoPage() {
           <p className="mt-1.5 text-sm leading-6 text-black/60 dark:text-white/60">
             Your privacy is important to us, and we are committed to protecting your personal information and
             maintaining transparency about how your data is used. Please review our{" "}
-            <Link href="/profile/privacy" className="font-medium text-[#ff5870] hover:underline">
+            <Link href="/legal/privacy" className="font-medium text-[#ff5870] hover:underline">
               Privacy Policy
             </Link>{" "}
             for more details, or contact our support team if you have any questions or concerns.

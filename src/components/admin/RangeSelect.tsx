@@ -25,9 +25,9 @@ export default function RangeSelect({ value, onChange }: { value: AdminRange; on
           onClick={toggle}
           className="flex h-9 items-center gap-2 rounded-lg border border-black/15 bg-white px-3.5 text-[13px] font-medium transition-colors hover:bg-black/[0.03] dark:border-white/15 dark:bg-white/[0.03] dark:hover:bg-white/[0.06]"
         >
-          <CalendarCheck size={16} strokeWidth={1.8} className="text-black/55 dark:text-white/55" />
+          <CalendarCheck size={16} strokeWidth={1.8} className="text-black/60 dark:text-white/60" />
           Last {value} days
-          <ChevronDown size={15} className={`text-black/45 transition-transform dark:text-white/45 ${open ? "rotate-180" : ""}`} />
+          <ChevronDown size={15} className={`text-black/60 transition-transform dark:text-white/60 ${open ? "rotate-180" : ""}`} />
         </button>
       )}
     />

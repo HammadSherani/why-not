@@ -17,7 +17,7 @@ export default function SettingToggleRow({ icon: Icon, title, description, check
       </span>
       <div className="min-w-0 flex-1">
         <p className="text-sm font-semibold">{title}</p>
-        <p className="mt-0.5 text-xs text-black/50 dark:text-white/50">{description}</p>
+        <p className="mt-0.5 text-xs text-black/60 dark:text-white/60">{description}</p>
       </div>
       <Switch checked={checked} onChange={onChange} ariaLabel={title} />
     </div>

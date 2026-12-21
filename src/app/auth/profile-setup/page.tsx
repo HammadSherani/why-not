@@ -10,7 +10,17 @@ import { useMe } from "@/hooks/use-me";
 import { useUsernameCheck } from "@/hooks/use-username-check";
 import { apiPatch, errorMessage } from "@/lib/api-client";
 import { INTEREST_MAX } from "@/lib/profile-interests";
-import { BIO_MAX, LOCATION_MAX, NAME_MAX, nameError, sanitizeName } from "@/lib/profile-validation";
+import {
+  BIO_MAX,
+  birthDateError,
+  earliestBirthDate,
+  latestBirthDate,
+  LOCATION_MAX,
+  MIN_AGE,
+  NAME_MAX,
+  nameError,
+  sanitizeName,
+} from "@/lib/profile-validation";
 import { USERNAME_MAX, USERNAME_MIN } from "@/lib/username";
 import { cn } from "@/lib/utils";
 import type { Me } from "@/types";
@@ -26,6 +36,7 @@ interface Values {
   firstName: string;
   lastName: string;
   gender: string;
+  birthDate: string;
   username: string;
   bio: string;
   location: string;
@@ -41,6 +52,8 @@ function validate(values: Values, interests: string[]): Errors {
   const last = nameError(values.lastName, "Last name");
   if (last) errors.lastName = last;
   if (!values.gender) errors.gender = "Please select your gender";
+  const birth = birthDateError(values.birthDate);
+  if (birth) errors.birthDate = birth;
   if (values.bio.trim().length > BIO_MAX) errors.bio = `Bio must be at most ${BIO_MAX} characters`;
   const location = values.location.trim();
   if (!location) errors.location = "Location is required";
@@ -81,16 +94,16 @@ function ProfileSetupForm({ me, onSaved }: { me: Me; onSaved: (me: Me) => void }
   const router = useRouter();
   const formRef = useRef<HTMLFormElement>(null);
   const [initialDraft] = useState(() => readStep1Draft(me.id));
-  const [values, setValues] = useState<Values>(() =>
-    initialDraft?.values ?? {
-      firstName: me.firstName,
-      lastName: me.lastName,
-      gender: me.gender ?? "",
-      username: me.username ?? "",
-      bio: me.bio ?? "",
-      location: me.location ?? "",
-    }
-  );
+  const [values, setValues] = useState<Values>(() => ({
+    firstName: me.firstName,
+    lastName: me.lastName,
+    gender: me.gender ?? "",
+    birthDate: me.birthDate?.slice(0, 10) ?? "",
+    username: me.username ?? "",
+    bio: me.bio ?? "",
+    location: me.location ?? "",
+    ...initialDraft?.values,
+  }));
   const [interests, setInterests] = useState<string[]>(() => initialDraft?.interests ?? me.interests);
   const [touched, setTouched] = useState<Partial<Record<FieldName, boolean>>>({});
   const [submitted, setSubmitted] = useState(false);
@@ -145,6 +158,7 @@ function ProfileSetupForm({ me, onSaved }: { me: Me; onSaved: (me: Me) => void }
       firstName: values.firstName.trim(),
       lastName: values.lastName.trim(),
       gender: values.gender,
+      birthDate: values.birthDate,
       username: values.username.trim(),
       bio: values.bio.trim(),
       location: values.location.trim(),
@@ -244,6 +258,25 @@ function ProfileSetupForm({ me, onSaved }: { me: Me; onSaved: (me: Me) => void }
               </select>
             </Field>
 
+            <Field label="Date of birth" error={shown("birthDate")}>
+              <input
+                type="date"
+                value={values.birthDate}
+                onChange={(event) => set("birthDate", event.target.value)}
+                onBlur={() => touch("birthDate")}
+                autoComplete="bday"
+                min={earliestBirthDate()}
+                max={latestBirthDate()}
+                aria-invalid={!!shown("birthDate")}
+                className="profile-input [color-scheme:light]"
+              />
+              {!shown("birthDate") && (
+                <span className="mt-1 block text-[10px] text-[#666]">
+                  You must be {MIN_AGE} or older. Only your age is shown to others.
+                </span>
+              )}
+            </Field>
+
             <Field label="User Name">
               <div className="relative">
                 <input
@@ -261,7 +294,7 @@ function ProfileSetupForm({ me, onSaved }: { me: Me; onSaved: (me: Me) => void }
                   className="profile-input pr-9"
                 />
                 <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2">
-                  {usernameStatus.state === "checking" && <Loader2 size={15} className="animate-spin text-[#999]" />}
+                  {usernameStatus.state === "checking" && <Loader2 size={15} className="animate-spin text-[#666]" />}
                   {usernameStatus.state === "available" && <CheckCircle2 size={15} className="text-emerald-500" />}
                   {usernameInvalid && <XCircle size={15} className="text-[#ff5870]" />}
                 </span>
@@ -309,7 +342,7 @@ function ProfileSetupForm({ me, onSaved }: { me: Me; onSaved: (me: Me) => void }
           {/* Not a <label> (unlike Field): a label would forward clicks on the options to the trigger. */}
           <div>
             <span className="block text-[10px] font-medium text-[#303030]">Interests</span>
-            <span className="mt-0.5 block text-[9px] text-[#999]">Choose up to {INTEREST_MAX} things you are interested in.</span>
+            <span className="mt-0.5 block text-[9px] text-[#666]">Choose up to {INTEREST_MAX} things you are interested in.</span>
             <div className="mt-1">
               <InterestPicker
                 surface="light"
@@ -361,7 +394,7 @@ function UsernameMessage({
   showRequired: boolean;
 }) {
   let content: ReactNode;
-  let tone = "text-[#999]";
+  let tone = "text-[#666]";
 
   switch (status.state) {
     case "idle":
@@ -421,9 +454,9 @@ function Field({
     <label className="block">
       <span className="flex items-center justify-between text-[10px] font-medium text-[#303030]">
         <span>{label}</span>
-        {hint && <span className="font-normal text-[#888]">{hint}</span>}
+        {hint && <span className="font-normal text-[#666]">{hint}</span>}
       </span>
-      {description && <span className="mt-0.5 block text-[9px] text-[#999]">{description}</span>}
+      {description && <span className="mt-0.5 block text-[9px] text-[#666]">{description}</span>}
       <span className="mt-1 block">{children}</span>
       <FieldError message={error} />
     </label>

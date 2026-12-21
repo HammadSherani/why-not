@@ -8,7 +8,7 @@ import toast from "react-hot-toast";
 import { User, Mail, Phone, Lock, Check, Circle } from "lucide-react";
 import InputField from "@/components/ui/InputField";
 import { apiPost, errorMessage, otpSentTimers, saveAuthFlow } from "@/lib/api-client";
-import { NAME_MAX, nameError, sanitizeName } from "@/lib/profile-validation";
+import { MIN_AGE, NAME_MAX, nameError, sanitizeName } from "@/lib/profile-validation";
 import { cn } from "@/lib/utils";
 
 // Mirrors the server's password rules (auth.schema.ts) so users see them before submitting.
@@ -110,7 +110,7 @@ export default function SignupCard() {
             Create an Account
           </h1>
           <p className="mt-1 text-center text-sm text-white/75">
-            Create your account to control your dashboard and menu
+            Join WhyNot? and find plans happening near you
           </p>
 
           {/* Form */}
@@ -178,7 +178,7 @@ export default function SignupCard() {
                 return (
                   <li
                     key={rule.label}
-                    className={cn("flex items-center gap-1 transition-colors", met ? "text-emerald-300" : "text-white/55")}
+                    className={cn("flex items-center gap-1 transition-colors", met ? "text-emerald-300" : "text-white/60")}
                   >
                     {met ? <Check size={12} aria-hidden /> : <Circle size={8} aria-hidden />}
                     {rule.label}
@@ -202,6 +202,18 @@ export default function SignupCard() {
               {isSubmitting ? "Creating account..." : "Sign Up"}
             </button>
           </form>
+
+          <p className="mt-3 text-center text-xs text-white/75">
+            By signing up you confirm you are {MIN_AGE} or older and agree to our{" "}
+            <Link href="/legal/terms" className="font-semibold text-white underline">
+              Terms
+            </Link>{" "}
+            and{" "}
+            <Link href="/legal/privacy" className="font-semibold text-white underline">
+              Privacy Policy
+            </Link>
+            .
+          </p>
 
           {/* Footer */}
           <p className="mt-3 text-center text-sm text-white/70">

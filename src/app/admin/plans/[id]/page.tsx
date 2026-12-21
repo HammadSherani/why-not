@@ -134,7 +134,7 @@ export default function AdminPlanDetailPage() {
 
         {plan.photos.length > 0 && (
           <div className="mt-5 border-t border-black/[0.06] pt-4 dark:border-white/10">
-            <p className="mb-2.5 text-xs font-semibold uppercase tracking-wide text-black/45 dark:text-white/45">
+            <p className="mb-2.5 text-xs font-semibold uppercase tracking-wide text-black/60 dark:text-white/60">
               Plan photos ({plan.photos.length})
             </p>
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 md:grid-cols-6">
@@ -173,7 +173,7 @@ export default function AdminPlanDetailPage() {
               <PersonRow person={plan.match.participant} />
             </div>
             <div className="mt-4 rounded-xl bg-black/[0.03] px-3.5 py-2.5 text-xs dark:bg-white/[0.04]">
-              <div className="flex items-center justify-between text-black/55 dark:text-white/55">
+              <div className="flex items-center justify-between text-black/60 dark:text-white/60">
                 <span className="flex items-center gap-1.5 font-medium">
                   <MessageSquare size={13} /> {plan.match.messagesCount} chat message{plan.match.messagesCount === 1 ? "" : "s"}
                 </span>
@@ -187,10 +187,10 @@ export default function AdminPlanDetailPage() {
         ) : (
           <AdminCard className="p-5">
             <div className="flex items-center gap-2">
-              <Handshake size={16} className="text-black/45 dark:text-white/45" />
+              <Handshake size={16} className="text-black/60 dark:text-white/60" />
               <h2 className="text-sm font-semibold">Match status</h2>
             </div>
-            <p className="mt-3 text-[13px] text-black/55 dark:text-white/55">
+            <p className="mt-3 text-[13px] text-black/60 dark:text-white/60">
               No participant has been matched with this plan yet.
             </p>
           </AdminCard>
@@ -202,7 +202,7 @@ export default function AdminPlanDetailPage() {
         <div className="flex items-center justify-between border-b border-black/[0.06] px-5 py-4 dark:border-white/10">
           <div>
             <h2 className="text-base font-semibold">Join requests ({plan.requests.length})</h2>
-            <p className="text-xs text-black/50 dark:text-white/50">Every user who asked to join this plan</p>
+            <p className="text-xs text-black/60 dark:text-white/60">Every user who asked to join this plan</p>
           </div>
         </div>
 
@@ -216,7 +216,7 @@ export default function AdminPlanDetailPage() {
           <div className="thin-scrollbar overflow-x-auto">
             <table className="w-full min-w-[640px] text-left text-[13px]">
               <thead>
-                <tr className="border-b border-black/[0.06] bg-black/[0.02] text-[11px] uppercase tracking-wide text-black/45 dark:border-white/10 dark:bg-white/[0.02] dark:text-white/45">
+                <tr className="border-b border-black/[0.06] bg-black/[0.02] text-[11px] uppercase tracking-wide text-black/60 dark:border-white/10 dark:bg-white/[0.02] dark:text-white/60">
                   <th className="px-5 py-2.5 font-semibold">Requester</th>
                   <th className="px-3 py-2.5 font-semibold">KYC</th>
                   <th className="px-3 py-2.5 font-semibold">Message</th>
@@ -237,7 +237,7 @@ export default function AdminPlanDetailPage() {
                           <Avatar name={request.requester.name} url={request.requester.avatarUrl} size={34} />
                           <div className="min-w-0">
                             <p className="truncate font-medium">{request.requester.name}</p>
-                            <p className="truncate text-xs text-black/50 dark:text-white/50">
+                            <p className="truncate text-xs text-black/60 dark:text-white/60">
                               {request.requester.username ? `@${request.requester.username} · ` : ""}
                               {request.requester.email}
                             </p>
@@ -251,13 +251,13 @@ export default function AdminPlanDetailPage() {
                         {request.message ? (
                           <span className="line-clamp-2">{request.message}</span>
                         ) : (
-                          <span className="text-black/35 dark:text-white/35">No message</span>
+                          <span className="text-black/60 dark:text-white/60">No message</span>
                         )}
                       </td>
                       <td className="px-3 py-3">
                         <StatusPill tone={pill.tone}>{pill.label}</StatusPill>
                       </td>
-                      <td className="whitespace-nowrap px-5 py-3 text-right text-xs text-black/55 dark:text-white/55">
+                      <td className="whitespace-nowrap px-5 py-3 text-right text-xs text-black/60 dark:text-white/60">
                         {formatDateTime(request.createdAt)}
                       </td>
                     </tr>
@@ -287,7 +287,7 @@ function BackLink() {
   return (
     <Link
       href="/admin/plans"
-      className="mb-4 inline-flex items-center gap-1.5 text-[13px] font-medium text-black/55 hover:text-black dark:text-white/55 dark:hover:text-white"
+      className="mb-4 inline-flex items-center gap-1.5 text-[13px] font-medium text-black/60 hover:text-black dark:text-white/60 dark:hover:text-white"
     >
       <ArrowLeft size={15} /> Back to Plans
     </Link>
@@ -299,7 +299,7 @@ function MetaItem({ icon: Icon, label, value }: { icon: typeof CalendarDays; lab
     <div className="flex items-start gap-2.5 rounded-xl bg-black/[0.025] px-3.5 py-2.5 dark:bg-white/[0.03]">
       <Icon size={15} className="mt-0.5 shrink-0 text-[#ff5870]" />
       <div className="min-w-0">
-        <p className="text-[11px] font-medium uppercase tracking-wide text-black/45 dark:text-white/45">{label}</p>
+        <p className="text-[11px] font-medium uppercase tracking-wide text-black/60 dark:text-white/60">{label}</p>
         <p className="mt-0.5 break-words font-medium text-black/85 dark:text-white/90">{value}</p>
       </div>
     </div>
@@ -314,7 +314,7 @@ function StatTile({ icon: Icon, label, value }: { icon: typeof Eye; label: strin
       </span>
       <div>
         <p className="text-xl font-semibold tabular-nums leading-tight">{value}</p>
-        <p className="text-xs text-black/50 dark:text-white/50">{label}</p>
+        <p className="text-xs text-black/60 dark:text-white/60">{label}</p>
       </div>
     </div>
   );
@@ -328,7 +328,7 @@ function PersonCard({ title, subtitle, person }: { title: string; subtitle: stri
           <UserRound size={16} className="text-[#ff5870]" />
           <h2 className="text-sm font-semibold">{title}</h2>
         </div>
-        <span className="text-xs text-black/45 dark:text-white/45">{subtitle}</span>
+        <span className="text-xs text-black/60 dark:text-white/60">{subtitle}</span>
       </div>
       <div className="mt-4">
         <PersonRow person={person} />
@@ -344,7 +344,7 @@ function PersonRow({ person }: { person: AdminPlanPerson }) {
         <Avatar name={person.name} url={person.avatarUrl} size={42} />
         <div className="min-w-0">
           <p className="truncate text-sm font-semibold">{person.name}</p>
-          <p className="truncate text-xs text-black/55 dark:text-white/55">
+          <p className="truncate text-xs text-black/60 dark:text-white/60">
             {person.username ? `@${person.username} · ` : ""}
             {person.email}
           </p>

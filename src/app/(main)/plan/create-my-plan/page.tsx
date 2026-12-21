@@ -314,7 +314,7 @@ export default function CreateMyPlanPage() {
             onBlur={touch("title")}
             placeholder="Dinner at Casa Bella Madrid"
             {...describedBy("title")}
-            className={`h-12 w-full rounded-md border bg-transparent px-4 text-sm text-black placeholder-black/40 outline-none dark:text-white dark:placeholder-white/50 ${borderClass(!!shownError("title"))}`}
+            className={`h-12 w-full rounded-md border bg-transparent px-4 text-sm text-black placeholder-black/60 outline-none dark:text-white dark:placeholder-white/60 ${borderClass(!!shownError("title"))}`}
           />
         </Field>
 
@@ -333,7 +333,7 @@ export default function CreateMyPlanPage() {
             placeholder="Looking for company to enjoy authentic Italian cuisine together in a cozy and romantic setting."
             rows={4}
             {...describedBy("description")}
-            className={`block w-full resize-none rounded-md border bg-transparent px-4 py-3 text-sm text-black placeholder-black/40 outline-none dark:text-white dark:placeholder-white/50 ${borderClass(!!shownError("description"))}`}
+            className={`block w-full resize-none rounded-md border bg-transparent px-4 py-3 text-sm text-black placeholder-black/60 outline-none dark:text-white dark:placeholder-white/60 ${borderClass(!!shownError("description"))}`}
           />
         </Field>
 
@@ -364,7 +364,7 @@ export default function CreateMyPlanPage() {
                 onBlur={touch("venue")}
                 placeholder="Casa Bella Madrid"
                 {...describedBy("venue")}
-                className="w-full bg-transparent text-sm text-black placeholder-black/40 outline-none dark:text-white dark:placeholder-white/50"
+                className="w-full bg-transparent text-sm text-black placeholder-black/60 outline-none dark:text-white dark:placeholder-white/60"
               />
             </IconField>
           </Field>
@@ -384,7 +384,7 @@ export default function CreateMyPlanPage() {
                 onBlur={touch("city")}
                 placeholder="Madrid"
                 {...describedBy("city")}
-                className="w-full bg-transparent text-sm text-black placeholder-black/40 outline-none dark:text-white dark:placeholder-white/50"
+                className="w-full bg-transparent text-sm text-black placeholder-black/60 outline-none dark:text-white dark:placeholder-white/60"
               />
             </IconField>
           </Field>
@@ -405,7 +405,7 @@ export default function CreateMyPlanPage() {
               onBlur={touch("age")}
               placeholder="Your Age"
               {...describedBy("age")}
-              className="w-full bg-transparent text-sm text-black placeholder-black/40 outline-none dark:text-white dark:placeholder-white/50"
+              className="w-full bg-transparent text-sm text-black placeholder-black/60 outline-none dark:text-white dark:placeholder-white/60"
             />
           </IconField>
         </Field>
@@ -436,7 +436,7 @@ export default function CreateMyPlanPage() {
           error={photoError}
           counter={`${photos.length} / ${PLAN_LIMITS.PHOTOS_MAX}`}
         >
-          <p className="-mt-1 mb-3 text-xs text-black/50 dark:text-white/50">
+          <p className="-mt-1 mb-3 text-xs text-black/60 dark:text-white/60">
             The first photo is the cover people see while swiping. JPG, PNG or WebP, up to 5MB each.
           </p>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
@@ -465,7 +465,7 @@ export default function CreateMyPlanPage() {
             {Array.from({ length: uploading }, (_, index) => (
               <div
                 key={`uploading-${index}`}
-                className="flex aspect-square items-center justify-center rounded-lg border border-dashed border-black/25 text-black/50 dark:border-white/40 dark:text-white/60"
+                className="flex aspect-square items-center justify-center rounded-lg border border-dashed border-black/25 text-black/60 dark:border-white/40 dark:text-white/60"
               >
                 <Loader2 size={20} className="animate-spin" />
               </div>
@@ -489,13 +489,13 @@ export default function CreateMyPlanPage() {
                   className={`flex h-full w-full flex-col items-center justify-center gap-2 rounded-lg border border-dashed px-2 text-center transition-colors ${
                     isDragging
                       ? "border-[#ff5870] bg-[#ff5870]/10 text-[#ff5870]"
-                      : "border-black/25 text-black/50 hover:border-black/50 hover:text-black dark:border-white/40 dark:text-white/60 dark:hover:border-white/70 dark:hover:text-white"
+                      : "border-black/25 text-black/60 hover:border-black/50 hover:text-black dark:border-white/40 dark:text-white/60 dark:hover:border-white/70 dark:hover:text-white"
                   }`}
                 >
                   <ImagePlus size={20} />
                   <span className="text-xs">
                     {photos.length === 0 ? "Add photos" : "Add more"}
-                    <span className="block text-[10px] opacity-70">or drop them here</span>
+                    <span className="block text-[10px]">or drop them here</span>
                   </span>
                 </button>
               </div>
@@ -594,7 +594,7 @@ function ReviewModal({
           </span>
           <div>
             <p className="text-sm font-medium">Public Card Preview</p>
-            <p className="text-xs text-black/50 dark:text-white/50">This information will be visible to other users.</p>
+            <p className="text-xs text-black/60 dark:text-white/60">This information will be visible to other users.</p>
           </div>
         </div>
 
@@ -629,7 +629,7 @@ function ReviewModal({
           </span>
           <div className="flex-1">
             <p className="text-sm font-medium">Your privacy is protected</p>
-            <p className="mt-0.5 text-xs text-black/50 dark:text-white/50">
+            <p className="mt-0.5 text-xs text-black/60 dark:text-white/60">
               Your exact address and contact details stay hidden until you both agree to meet.
             </p>
           </div>
@@ -679,7 +679,7 @@ function Field({
         <label htmlFor={htmlFor} className="block text-sm font-medium text-black dark:text-white">
           {label}
         </label>
-        {counter && <span className="text-[11px] text-black/40 dark:text-white/40">{counter}</span>}
+        {counter && <span className="text-[11px] text-black/60 dark:text-white/60">{counter}</span>}
       </div>
       {children}
       {error && htmlFor && (
@@ -705,7 +705,7 @@ function IconField({ icon, invalid, children }: { icon: ReactNode; invalid?: boo
         invalid ? "border-[#e0435a]" : "border-black/30 focus-within:border-[#ff6670] dark:border-white/50"
       }`}
     >
-      <span className="text-black/40 dark:text-white/50">{icon}</span>
+      <span className="text-black/60 dark:text-white/60">{icon}</span>
       {children}
     </div>
   );

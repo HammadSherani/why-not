@@ -9,12 +9,13 @@ import { SELF_DELETED_REASON, notDeleted, userService } from "@/server/services/
 import type {
   AdminAnnouncementInput,
   AdminNotificationsQuery,
-  ResolveReportInput,
   TrashQuery,
   UsersQuery,
   VerificationDecisionInput,
 } from "@/server/validations/admin.schema";
 import { adminUserHref } from "@/server/services/admin-dashboard.service";
+import { adminLogService } from "@/server/services/admin-log.service";
+import { notifyPlansClosed, waitingRequests } from "@/server/services/plan-closing";
 import { notificationService } from "@/server/services/notification.service";
 import { sendKycDecisionEmail } from "@/server/mail/kyc";
 import { sendAccountStatusEmail } from "@/server/mail/account";
@@ -29,6 +30,8 @@ const DAY = 24 * 60 * 60 * 1000;
 const daysAgo = (days: number) => new Date(Date.now() - days * DAY);
 
 const userNotFound = () => new ServiceError(HTTP_STATUS.NOT_FOUND, "USER_NOT_FOUND", "This user could not be found");
+
+const fullName = (user: { firstName: string; lastName: string }) => `${user.firstName} ${user.lastName}`.trim();
 
 /** Any real date: matches set dates only (null and missing fields never compare greater). */
 const isSetDate = { gt: new Date(0) };
@@ -53,8 +56,6 @@ const adminUserSelect = {
   createdAt: true,
 } satisfies Prisma.UserSelect;
 
-const CONTEXT_MESSAGES = 20;
-
 export const adminService = {
   async stats() {
     const now = new Date();
@@ -67,87 +68,6 @@ export const adminService = {
       prisma.match.count(),
     ]);
     return { openReports, pendingVerifications, users, suspended, activePlans, matches };
-  },
-
-  /** Reports by status, newest first, with the chat they came from (last messages) for context. */
-  async listReports(status: "OPEN" | "REVIEWED" | "ACTIONED" | "DISMISSED") {
-    const reports = await prisma.report.findMany({
-      where: { status },
-      select: {
-        id: true,
-        reason: true,
-        details: true,
-        status: true,
-        createdAt: true,
-        reviewedAt: true,
-        resolutionNote: true,
-        matchId: true,
-        reporter: { select: adminUserSelect },
-        reportedUser: { select: adminUserSelect },
-        match: { select: { plan: { select: { id: true, title: true } } } },
-      },
-      orderBy: { createdAt: "desc" },
-      take: 50,
-    });
-
-    const reportedIds = [...new Set(reports.map((report) => report.reportedUser.id))];
-    const counts = await prisma.report.groupBy({
-      by: ["reportedUserId"],
-      where: { reportedUserId: { in: reportedIds } },
-      _count: { _all: true },
-    });
-
-    return Promise.all(
-      reports.map(async ({ match, ...report }) => ({
-        ...report,
-        plan: match?.plan ?? null,
-        reportsAgainstUser: counts.find((row) => row.reportedUserId === report.reportedUser.id)?._count._all ?? 1,
-        messages: report.matchId
-          ? (
-              await prisma.message.findMany({
-                where: { matchId: report.matchId },
-                select: { id: true, senderId: true, kind: true, text: true, createdAt: true },
-                orderBy: { createdAt: "desc" },
-                take: CONTEXT_MESSAGES,
-              })
-            ).reverse()
-          : [],
-      }))
-    );
-  },
-
-  async resolveReport(reportId: string, adminId: string, input: ResolveReportInput) {
-    const notFound = new ServiceError(HTTP_STATUS.NOT_FOUND, "REPORT_NOT_FOUND", "This report could not be found");
-    if (!isObjectId(reportId)) throw notFound;
-    const report = await prisma.report.findUnique({
-      where: { id: reportId },
-      select: { status: true, reason: true, reportedUserId: true },
-    });
-    if (!report) throw notFound;
-    if (report.status !== "OPEN") {
-      throw new ServiceError(HTTP_STATUS.CONFLICT, "REPORT_CLOSED", "This report has already been handled");
-    }
-
-    const review = { reviewedById: adminId, reviewedAt: new Date(), resolutionNote: input.note || null };
-
-    if (input.action === "SUSPEND") {
-      // Already suspended (e.g. from another report): just close the reports, keep the first reason.
-      const target = await prisma.user.findUnique({ where: { id: report.reportedUserId }, select: { suspendedAt: true } });
-      if (!target?.suspendedAt) {
-        await this.suspendUser(report.reportedUserId, adminId, input.note || `Reported: ${report.reason}`);
-      }
-      // One decision closes every open report about this person.
-      await prisma.report.updateMany({
-        where: { reportedUserId: report.reportedUserId, status: "OPEN" },
-        data: { ...review, status: "ACTIONED" },
-      });
-      return;
-    }
-
-    await prisma.report.update({
-      where: { id: reportId },
-      data: { ...review, status: input.action === "DISMISS" ? "DISMISSED" : "REVIEWED" },
-    });
   },
 
   /**
@@ -202,7 +122,7 @@ export const adminService = {
     const user = await prisma.$transaction(async (tx) => {
       const found = await tx.user.findUnique({
         where: { id: userId },
-        select: { email: true, firstName: true, selfie: true, verificationStatus: true, deletedAt: true },
+        select: { email: true, firstName: true, lastName: true, selfie: true, verificationStatus: true, deletedAt: true },
       });
       if (!found || found.deletedAt) throw userNotFound();
       if (found.verificationStatus !== "PENDING") {
@@ -224,6 +144,14 @@ export const adminService = {
         await tx.kycSubmission.create({ data: { userId, selfie: found.selfie, ...decision } });
       }
       return found;
+    });
+    await adminLogService.record({
+      adminId,
+      action: approved ? "KYC_APPROVED" : "KYC_REJECTED",
+      target: fullName(user),
+      targetId: userId,
+      href: `/admin/users/${userId}`,
+      note: approved ? null : `${kycReasonLabel(reason)}${note ? `: ${note}` : ""}`,
     });
 
     await notificationService.createSafely(
@@ -321,7 +249,7 @@ export const adminService = {
     }
     const user = await prisma.user.findUnique({
       where: { id: userId },
-      select: { role: true, deletedAt: true, suspendedAt: true, email: true, firstName: true },
+      select: { role: true, deletedAt: true, suspendedAt: true, email: true, firstName: true, lastName: true },
     });
     if (!user || user.deletedAt) throw userNotFound();
     if (user.suspendedAt) {
@@ -336,6 +264,7 @@ export const adminService = {
       select: { id: true },
     });
     const planIds = openPlans.map((plan) => plan.id);
+    const waiting = await waitingRequests(planIds);
 
     await prisma.$transaction([
       prisma.user.update({
@@ -354,6 +283,15 @@ export const adminService = {
         data: { status: "CANCELLED" },
       }),
     ]);
+    await adminLogService.record({
+      adminId,
+      action: "USER_SUSPENDED",
+      target: fullName(user),
+      targetId: userId,
+      href: `/admin/users/${userId}`,
+      note: reason,
+    });
+    await notifyPlansClosed(waiting);
     await sendAccountStatusEmail({ to: user.email, firstName: user.firstName, event: "DEACTIVATED", reason }).catch((error) =>
       console.error("Deactivation email failed", error)
     );
@@ -435,7 +373,7 @@ export const adminService = {
     }
     const user = await prisma.user.findUnique({
       where: { id: userId },
-      select: { role: true, deletedAt: true, email: true, firstName: true },
+      select: { role: true, deletedAt: true, email: true, firstName: true, lastName: true },
     });
     if (!user || user.deletedAt) throw userNotFound();
     if (user.role === "ADMIN") {
@@ -443,6 +381,14 @@ export const adminService = {
     }
 
     await userService.deleteAccount(userId, reason?.trim() || "Deleted by admin");
+    await adminLogService.record({
+      adminId,
+      action: "USER_DELETED",
+      target: fullName(user),
+      targetId: userId,
+      href: "/admin/trash",
+      note: reason,
+    });
     await sendAccountStatusEmail({ to: user.email, firstName: user.firstName, event: "DELETED", reason }).catch((error) =>
       console.error("Deletion email failed", error)
     );
@@ -506,11 +452,11 @@ export const adminService = {
   },
 
   /** Restores a soft-deleted account from Trash and brings back its upcoming cancelled plans. */
-  async restoreUser(userId: string) {
+  async restoreUser(userId: string, adminId: string) {
     if (!isObjectId(userId)) throw userNotFound();
     const user = await prisma.user.findFirst({
       where: { AND: [{ id: userId }, inTrash, { role: "USER" }] },
-      select: { deletedAt: true, email: true, firstName: true },
+      select: { deletedAt: true, email: true, firstName: true, lastName: true },
     });
     if (!user || !user.deletedAt) throw userNotFound();
 
@@ -522,6 +468,13 @@ export const adminService = {
       }),
       prisma.user.update({ where: { id: userId }, data: { deletedAt: null, deletedReason: null } }),
     ]);
+    await adminLogService.record({
+      adminId,
+      action: "USER_RESTORED",
+      target: fullName(user),
+      targetId: userId,
+      href: `/admin/users/${userId}`,
+    });
 
     await sendAccountStatusEmail({ to: user.email, firstName: user.firstName, event: "REACTIVATED" }).catch((error) =>
       console.error("Restore email failed", error)
@@ -533,7 +486,7 @@ export const adminService = {
    * message, report or block, the user stub is anonymized and marked purged so chat/report history
    * keeps valid references; otherwise the user record is removed completely.
    */
-  async permanentlyDeleteUser(userId: string) {
+  async permanentlyDeleteUser(userId: string, adminId: string) {
     if (!isObjectId(userId)) throw userNotFound();
     const user = await prisma.user.findFirst({
       where: { AND: [{ id: userId }, inTrash, { role: "USER" }] },
@@ -617,6 +570,9 @@ export const adminService = {
       await prisma.user.delete({ where: { id: userId } });
     }
 
+    await adminLogService.forgetUser(userId);
+    await adminLogService.record({ adminId, action: "USER_PURGED", target: "Deleted user", targetId: userId });
+
     const profileIds = [user.avatar, ...user.photos].filter((p): p is { url: string; publicId: string } => !!p).map((p) => p.publicId);
     const selfieIds = [user.selfie?.publicId, ...selfies.map((submission) => submission.selfie.publicId)].filter(
       (id): id is string => !!id
@@ -630,11 +586,11 @@ export const adminService = {
    * Lets the user sign in again. Upcoming plans that were switched off by the deactivation come
    * back live; plans whose time has passed stay cancelled. The user is told by email.
    */
-  async unsuspendUser(userId: string) {
+  async unsuspendUser(userId: string, adminId: string) {
     if (!isObjectId(userId)) throw userNotFound();
     const user = await prisma.user.findUnique({
       where: { id: userId },
-      select: { suspendedAt: true, deletedAt: true, email: true, firstName: true },
+      select: { suspendedAt: true, deletedAt: true, email: true, firstName: true, lastName: true },
     });
     if (!user || user.deletedAt) throw userNotFound();
     if (!user.suspendedAt) {
@@ -650,6 +606,13 @@ export const adminService = {
       }),
       prisma.user.update({ where: { id: userId }, data: { suspendedAt: null, suspendedReason: null } }),
     ]);
+    await adminLogService.record({
+      adminId,
+      action: "USER_REACTIVATED",
+      target: fullName(user),
+      targetId: userId,
+      href: `/admin/users/${userId}`,
+    });
     await sendAccountStatusEmail({ to: user.email, firstName: user.firstName, event: "REACTIVATED" }).catch((error) =>
       console.error("Reactivation email failed", error)
     );
@@ -785,7 +748,7 @@ export const adminService = {
   },
 
   /** Cancels a live plan for moderation, declines its pending requests, and informs the organizer. */
-  async cancelPlan(planId: string) {
+  async cancelPlan(planId: string, adminId: string, reason: string) {
     if (!isObjectId(planId)) throw new ServiceError(HTTP_STATUS.NOT_FOUND, "PLAN_NOT_FOUND", "This plan could not be found");
     const plan = await prisma.plan.findUnique({
       where: { id: planId },
@@ -795,6 +758,7 @@ export const adminService = {
     if (plan.status !== "ACTIVE" || plan.startsAt <= new Date()) {
       throw new ServiceError(HTTP_STATUS.CONFLICT, "PLAN_NOT_ACTIVE", "Only live plans can be cancelled here");
     }
+    const waiting = await waitingRequests([planId]);
 
     await prisma.$transaction([
       prisma.plan.update({ where: { id: planId }, data: { status: "CANCELLED" } }),
@@ -805,8 +769,17 @@ export const adminService = {
       userId: plan.organizerId,
       type: "ANNOUNCEMENT",
       title: "Plan removed by moderation",
-      body: `Your plan "${plan.title}" was cancelled by our team.`,
+      body: `Your plan "${plan.title}" was cancelled by our team. Reason: ${reason}`,
       link: `/plan/my-plan/${plan.id}`,
+    });
+    await notifyPlansClosed(waiting);
+    await adminLogService.record({
+      adminId,
+      action: "PLAN_CANCELLED",
+      target: plan.title,
+      targetId: plan.id,
+      href: `/admin/plans/${plan.id}`,
+      note: reason,
     });
   },
 
@@ -908,7 +881,7 @@ export const adminService = {
   },
 
   /** Sends an announcement to the chosen user audience (in-app + web push when enabled). */
-  async sendAnnouncement(input: AdminAnnouncementInput) {
+  async sendAnnouncement(input: AdminAnnouncementInput, adminId: string) {
     const activeAccount: Prisma.UserWhereInput = { OR: [{ suspendedAt: null }, { suspendedAt: { isSet: false } }] };
     const audienceWhere: Prisma.UserWhereInput =
       input.audience === "VERIFIED"
@@ -934,6 +907,14 @@ export const adminService = {
         link,
         createdAt: sentAt,
       })),
+    });
+
+    await adminLogService.record({
+      adminId,
+      action: "ANNOUNCEMENT_SENT",
+      target: input.title,
+      href: "/admin/notifications",
+      note: `Sent to ${recipients.length} ${recipients.length === 1 ? "person" : "people"}`,
     });
 
     const pushUserIds = recipients.filter((user) => user.notifications.push).map((user) => user.id);

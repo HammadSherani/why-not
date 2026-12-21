@@ -104,7 +104,7 @@ export default function PreferencesPage() {
         Manage how you receive updates and control your account experience.
       </p>
 
-      <SectionHeading icon={Mail}>Email Notification</SectionHeading>
+      <SectionHeading icon={Bell}>What You Get Notified About</SectionHeading>
       <div className="mt-3 space-y-3">
         <SettingToggleRow
           icon={Mail}

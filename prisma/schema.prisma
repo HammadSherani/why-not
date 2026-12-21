@@ -45,6 +45,8 @@ enum NotificationType {
   REQUEST_ACCEPTED
   REQUEST_DECLINED
   ANNOUNCEMENT
+  /// An admin warned the user after a report.
+  ACCOUNT_WARNING
 }
 
 enum PaymentSplit {
@@ -84,7 +86,11 @@ enum ReportReason {
 
 enum ReportStatus {
   OPEN
+  /// Looked at, no action needed.
   REVIEWED
+  /// The reported user got a warning.
+  WARNED
+  /// The reported user was suspended.
   ACTIONED
   DISMISSED
 }
@@ -409,6 +415,25 @@ model Interest {
   updatedAt DateTime @updatedAt
 
   @@map("interests")
+}
+
+/// What the admin did (approve, deactivate, cancel...), to whom and why. Written once, never edited.
+model AdminAction {
+  id        String   @id @default(auto()) @map("_id") @db.ObjectId
+  adminId   String   @db.ObjectId
+  /// A key of ADMIN_ACTIONS in src/lib/admin-actions.ts.
+  action    String
+  /// Name or title at the time, so the entry still reads well once the record is gone.
+  target    String
+  targetId  String?  @db.ObjectId
+  href      String?
+  note      String?
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([action, createdAt])
+  @@index([targetId])
+  @@map("admin_actions")
 }
 
 /// A browser that turned on push notifications (Firebase Cloud Messaging installation ID).

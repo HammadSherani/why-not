@@ -12,6 +12,7 @@ type StepFields = Pick<
   | "firstName"
   | "lastName"
   | "gender"
+  | "birthDate"
   | "username"
   | "location"
   | "avatar"
@@ -30,7 +31,8 @@ export function onboardingStep(user: StepFields): OnboardingStep {
     case "PENDING":
       return "PENDING";
     case "REJECTED":
-      return "REJECTED";
+      // Missing basics (e.g. no date of birth yet) come first: a new selfie isn't accepted without them.
+      return isProfileReadyForKyc(user) ? "REJECTED" : "PROFILE";
     default:
       // Once Steps 1 & 2 (basics + main photo) are saved, send the user straight to Step 3 (KYC)
       // on refresh/login instead of restarting the wizard from Step 1.

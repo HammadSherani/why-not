@@ -11,16 +11,18 @@ import {
   type LucideIcon,
 } from "lucide-react";
 
-export type SoonSection = "reports" | "chats";
+/** Work waiting for the admin, shown as sidebar badges and in the bell. */
+export interface AdminPending {
+  kyc: number;
+  reports: number;
+}
 
 export interface AdminNavItem {
   label: string;
   href: string;
   icon: LucideIcon;
-  /** Planned section: the page shows "Coming soon". */
-  soon?: SoonSection;
-  /** Shows the number of KYC submissions waiting. */
-  pendingBadge?: boolean;
+  /** Shows how much of this is waiting. */
+  badge?: keyof AdminPending;
 }
 
 export const adminNavGroups: { label: string; items: AdminNavItem[] }[] = [
@@ -31,7 +33,7 @@ export const adminNavGroups: { label: string; items: AdminNavItem[] }[] = [
   {
     label: "Manage",
     items: [
-      { label: "Users", href: "/admin/users", icon: UserRound, pendingBadge: true },
+      { label: "Users", href: "/admin/users", icon: UserRound, badge: "kyc" },
       { label: "Categories", href: "/admin/categories", icon: LayoutGrid },
       { label: "Plans", href: "/admin/plans", icon: CalendarDays },
       { label: "Notifications", href: "/admin/notifications", icon: Bell },
@@ -40,31 +42,15 @@ export const adminNavGroups: { label: string; items: AdminNavItem[] }[] = [
     ],
   },
   {
-    label: "Coming soon",
+    label: "Safety",
     items: [
-      { label: "Reports & Safety", href: "/admin/reports", icon: Flag, soon: "reports" },
-      { label: "Chats", href: "/admin/chats", icon: MessageSquare, soon: "chats" },
+      { label: "Reports & Safety", href: "/admin/reports", icon: Flag, badge: "reports" },
+      { label: "Chats", href: "/admin/chats", icon: MessageSquare },
     ],
   },
 ];
 
 export const adminNavItems = adminNavGroups.flatMap((group) => group.items);
-
-/** What each planned section will do, shown on its "Coming soon" page. */
-export const soonSections: Record<SoonSection, { title: string; icon: LucideIcon; description: string; points: string[] }> = {
-  reports: {
-    title: "Reports & Safety",
-    icon: Flag,
-    description: "Review what users report and keep the community safe.",
-    points: ["Open, reviewed and dismissed reports", "Recent chat context for each report", "Suspend accounts straight from a report"],
-  },
-  chats: {
-    title: "Chats",
-    icon: MessageSquare,
-    description: "Chat moderation for matched users.",
-    points: ["Look up a conversation from a report", "Spot spam and abuse patterns", "Read-only, with every access logged"],
-  },
-};
 
 export function activeNavItem(pathname: string) {
   return adminNavItems.find((item) =>

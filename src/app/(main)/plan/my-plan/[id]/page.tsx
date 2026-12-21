@@ -221,7 +221,7 @@ export default function MyPlanDetailPage() {
                       : "This plan is no longer taking requests."}
                 </p>
               )}
-              <p className="mt-2 text-xs text-black/40 dark:text-white/40">The exact venue is shared after you match.</p>
+              <p className="mt-2 text-xs text-black/60 dark:text-white/60">The exact venue is shared after you match.</p>
             </div>
           )}
 
@@ -246,7 +246,7 @@ export default function MyPlanDetailPage() {
                   </span>
                   <div>
                     <p className="text-base font-semibold leading-tight">{value}</p>
-                    <p className="text-xs text-black/50 dark:text-white/50">{label}</p>
+                    <p className="text-xs text-black/60 dark:text-white/60">{label}</p>
                   </div>
                 </div>
               ))}
@@ -254,7 +254,7 @@ export default function MyPlanDetailPage() {
           )}
         </div>
 
-        <div className="mt-5 border-t border-black/10 pt-4 text-xs text-black/40 dark:border-white/10 dark:text-white/40">
+        <div className="mt-5 border-t border-black/10 pt-4 text-xs text-black/60 dark:border-white/10 dark:text-white/60">
           Published on:{" "}
           {new Date(plan.createdAt).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })}
         </div>
@@ -289,7 +289,7 @@ export default function MyPlanDetailPage() {
                           <BadgeCheck size={14} className="text-[#ff5870]" />
                         )}
                         {request.requester.location && (
-                          <span className="ml-1 text-xs font-normal text-black/40 dark:text-white/40">
+                          <span className="ml-1 text-xs font-normal text-black/60 dark:text-white/60">
                             {request.requester.location}
                           </span>
                         )}
@@ -323,7 +323,7 @@ export default function MyPlanDetailPage() {
             })}
 
             {detail.requests.length === 0 && (
-              <p className="rounded-xl border border-black/10 bg-white p-6 text-center text-sm text-black/50 dark:border-white/10 dark:bg-[#111] dark:text-white/50">
+              <p className="rounded-xl border border-black/10 bg-white p-6 text-center text-sm text-black/60 dark:border-white/10 dark:bg-[#111] dark:text-white/60">
                 {plan.status === "MATCHED" ? "You've matched for this plan." : "No pending responses."}
               </p>
             )}
@@ -423,7 +423,7 @@ function MatchModal({
         ))}
 
         <h2 id="match-title" className={`${scriptFont.className} text-5xl leading-tight`}>
-          Its a match
+          It&apos;s a match
         </h2>
 
         <div className="mt-6 flex justify-center">

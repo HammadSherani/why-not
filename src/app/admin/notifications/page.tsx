@@ -38,6 +38,7 @@ const TYPE_LABEL: Record<NotificationType, string> = {
   REQUEST_ACCEPTED: "Match accepted",
   REQUEST_DECLINED: "Request declined",
   ANNOUNCEMENT: "Announcement",
+  ACCOUNT_WARNING: "Warning",
 };
 
 const AUDIENCES: { value: AdminAnnouncementAudience; label: string; hint: string }[] = [
@@ -149,7 +150,7 @@ function NotificationsTable() {
               </td>
               <td className={`max-w-[340px] ${cell}`} title={item.link ? `Opens ${item.link}` : undefined}>
                 <p className="truncate font-medium">{item.title}</p>
-                <p className="mt-0.5 line-clamp-2 break-words text-xs text-black/55 dark:text-white/55">{item.body}</p>
+                <p className="mt-0.5 line-clamp-2 break-words text-xs text-black/60 dark:text-white/60">{item.body}</p>
               </td>
               <td className={cell}>
                 {item.readAt ? <StatusPill tone="green">Read</StatusPill> : <StatusPill tone="blue">Unread</StatusPill>}
@@ -242,7 +243,7 @@ function SendAnnouncementModal({ onClose, onSent }: { onClose: () => void; onSen
                   }`}
                 >
                   <p className="text-[12px] font-semibold">{option.label}</p>
-                  <p className="mt-0.5 text-[11px] text-black/50 dark:text-white/50">{option.hint}</p>
+                  <p className="mt-0.5 text-[11px] text-black/60 dark:text-white/60">{option.hint}</p>
                 </button>
               );
             })}
@@ -267,7 +268,7 @@ function SendAnnouncementModal({ onClose, onSent }: { onClose: () => void; onSen
           />
           <div className="mt-1 flex justify-between text-[11px]">
             <span className="text-[#e5364f]">{tried && titleError}</span>
-            <span className="text-black/40 dark:text-white/40">
+            <span className="text-black/60 dark:text-white/60">
               {trimmedTitle.length} / {TITLE_MAX}
             </span>
           </div>
@@ -291,7 +292,7 @@ function SendAnnouncementModal({ onClose, onSent }: { onClose: () => void; onSen
           />
           <div className="mt-1 flex justify-between text-[11px]">
             <span className="text-[#e5364f]">{tried && bodyError}</span>
-            <span className="text-black/40 dark:text-white/40">
+            <span className="text-black/60 dark:text-white/60">
               {trimmedBody.length} / {BODY_MAX}
             </span>
           </div>
@@ -299,7 +300,7 @@ function SendAnnouncementModal({ onClose, onSent }: { onClose: () => void; onSen
 
         <div>
           <label htmlFor="announcement-link" className="block text-[13px] font-medium">
-            Target link <span className="font-normal text-black/45 dark:text-white/45">(optional, defaults to /notifications)</span>
+            Target link <span className="font-normal text-black/60 dark:text-white/60">(optional, defaults to /notifications)</span>
           </label>
           <input
             id="announcement-link"
@@ -316,7 +317,7 @@ function SendAnnouncementModal({ onClose, onSent }: { onClose: () => void; onSen
         </div>
 
         <div className="rounded-xl border border-black/[0.07] bg-black/[0.02] p-3.5 dark:border-white/10 dark:bg-white/[0.03]">
-          <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-black/45 dark:text-white/45">Preview</p>
+          <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-black/60 dark:text-white/60">Preview</p>
           <div className="flex items-start gap-3">
             <NotificationIcon type="ANNOUNCEMENT" />
             <div className="min-w-0 flex-1">

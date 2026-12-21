@@ -1,3 +1,4 @@
+import type { AdminActionGroup } from "@/lib/admin-actions";
 import type { OnboardingStep } from "@/lib/kyc";
 
 export type ApiSuccess<T> = {
@@ -212,7 +213,8 @@ export type NotificationType =
   | "REQUEST_RECEIVED"
   | "REQUEST_ACCEPTED"
   | "REQUEST_DECLINED"
-  | "ANNOUNCEMENT";
+  | "ANNOUNCEMENT"
+  | "ACCOUNT_WARNING";
 
 export interface NotificationItem {
   id: string;
@@ -263,22 +265,101 @@ export interface AdminUser {
   createdAt: string;
 }
 
-export type ReportStatus = "OPEN" | "REVIEWED" | "ACTIONED" | "DISMISSED";
+export type ReportStatus = "OPEN" | "REVIEWED" | "WARNED" | "ACTIONED" | "DISMISSED";
 
-export interface AdminReport {
+/** A person on the reports and chats screens. `href` is null when they have no admin page (deleted, or the admin). */
+export interface AdminPerson {
+  id: string;
+  name: string;
+  email: string;
+  avatarUrl: string | null;
+  href: string | null;
+  role: "USER" | "ADMIN";
+  verificationStatus: VerificationStatus;
+  suspendedAt: string | null;
+  deletedAt: string | null;
+}
+
+export type AdminReportStatus = ReportStatus | "ALL";
+
+/** GET /api/admin/reports */
+export interface AdminReportsPage {
+  reports: {
+    id: string;
+    reason: ReportReason;
+    details: string | null;
+    status: ReportStatus;
+    createdAt: string;
+    reporter: AdminPerson;
+    reportedUser: AdminPerson;
+    reportsAgainstUser: number;
+  }[];
+  total: number;
+  page: number;
+  pageSize: number;
+  counts: Record<AdminReportStatus, number>;
+}
+
+export interface AdminChatMessage {
+  id: string;
+  senderId: string;
+  kind: "TEXT" | "PLAN";
+  text: string | null;
+  sharedPlan: { id: string; title: string } | null;
+  createdAt: string;
+}
+
+interface ReportSummary {
   id: string;
   reason: ReportReason;
-  details: string | null;
   status: ReportStatus;
   createdAt: string;
+}
+
+/** GET /api/admin/reports/[id] */
+export interface AdminReportDetail extends ReportSummary {
+  details: string | null;
   reviewedAt: string | null;
   resolutionNote: string | null;
-  matchId: string | null;
-  reporter: AdminUser;
-  reportedUser: AdminUser;
+  reporter: AdminPerson & { reportsFiled: number };
+  reportedUser: AdminPerson;
+  /** Other reports about the same person: how many, and the latest few. */
+  otherReports: { total: number; items: ReportSummary[] };
+  chat: { matchId: string; plan: { id: string; title: string } | null; messages: AdminChatMessage[]; hasOlder: boolean } | null;
+}
+
+export type AdminReportAction = "DISMISS" | "REVIEWED" | "WARN" | "SUSPEND";
+export type AdminChatStatus = "ALL" | "OPEN";
+
+/** GET /api/admin/chats: only chats attached to a report. */
+export interface AdminChatsPage {
+  chats: {
+    id: string;
+    plan: { id: string; title: string } | null;
+    organizer: AdminPerson;
+    participant: AdminPerson;
+    messages: number;
+    lastMessageAt: string | null;
+    reports: number;
+    openReports: number;
+    lastReportAt: string;
+  }[];
+  total: number;
+  page: number;
+  pageSize: number;
+  counts: Record<AdminChatStatus, number>;
+}
+
+/** GET /api/admin/chats/[id] */
+export interface AdminChatDetail {
+  id: string;
+  createdAt: string;
   plan: { id: string; title: string } | null;
-  reportsAgainstUser: number;
-  messages: { id: string; senderId: string; kind: "TEXT" | "PLAN"; text: string | null; createdAt: string }[];
+  organizer: AdminPerson;
+  participant: AdminPerson;
+  reports: (ReportSummary & { reportedUserId: string })[];
+  messages: AdminChatMessage[];
+  hasOlder: boolean;
 }
 
 export interface AdminKycSubmission {
@@ -349,6 +430,24 @@ export interface AdminTrashPage {
   counts: Record<AdminTrashBy, number>;
   /** Deleted in the last 7 days. */
   recent: number;
+}
+
+/** GET /api/admin/actions */
+export interface AdminActionsPage {
+  items: {
+    id: string;
+    action: string;
+    target: string;
+    targetId: string | null;
+    href: string | null;
+    note: string | null;
+    admin: string;
+    createdAt: string;
+  }[];
+  total: number;
+  page: number;
+  pageSize: number;
+  counts: Record<"ALL" | AdminActionGroup, number>;
 }
 
 /** GET /api/admin/users/:id */

@@ -124,11 +124,11 @@ export default function AdminUserPage() {
               <KycPill status={user.verificationStatus} />
               {inactive ? <StatusPill tone="red">Inactive</StatusPill> : <StatusPill tone="green">Active</StatusPill>}
             </div>
-            <p className="mt-1 truncate text-[13px] text-black/55 dark:text-white/55">
+            <p className="mt-1 truncate text-[13px] text-black/60 dark:text-white/60">
               {user.username ? `@${user.username} · ` : ""}
               {user.email}
             </p>
-            <div className="mt-2.5 flex flex-wrap gap-x-4 gap-y-1 text-xs text-black/50 dark:text-white/50">
+            <div className="mt-2.5 flex flex-wrap gap-x-4 gap-y-1 text-xs text-black/60 dark:text-white/60">
               <span className="flex items-center gap-1.5">
                 <CalendarDays size={13} /> Joined {date(user.createdAt)}
               </span>
@@ -180,7 +180,7 @@ export default function AdminUserPage() {
         </div>
 
         {pending && (
-          <div className="mt-5 flex gap-3 rounded-xl bg-[#2f6fed]/[0.07] p-3.5 text-[13px] text-[#2f6fed] dark:text-[#8db4ff]">
+          <div className="mt-5 flex gap-3 rounded-xl bg-[#2f6fed]/[0.07] p-3.5 text-[13px] text-[#1d5fd6] dark:text-[#8db4ff]">
             <ShieldCheck size={18} className="shrink-0" />
             <p>Waiting for KYC review. Compare the selfie below with the profile photo, then approve or reject.</p>
           </div>
@@ -191,7 +191,7 @@ export default function AdminUserPage() {
             <div>
               <p className="font-medium text-[#e5364f]">Deactivated on {dateTime(user.suspendedAt!)}</p>
               {user.suspendedReason && <p className="mt-0.5 break-words text-black/65 dark:text-white/65">{user.suspendedReason}</p>}
-              <p className="mt-0.5 text-xs text-black/45 dark:text-white/45">The user sees an “account inactive” screen and their plans are hidden.</p>
+              <p className="mt-0.5 text-xs text-black/60 dark:text-white/60">The user sees an “account inactive” screen and their plans are hidden.</p>
             </div>
           </div>
         )}
@@ -219,7 +219,7 @@ export default function AdminUserPage() {
                     ))}
                   </div>
                 ) : (
-                  <p className="mt-3 flex aspect-[3/4] w-36 items-center justify-center rounded-xl border border-dashed border-black/15 px-3 text-center text-xs text-black/40 dark:border-white/15 dark:text-white/40">
+                  <p className="mt-3 flex aspect-[3/4] w-36 items-center justify-center rounded-xl border border-dashed border-black/15 px-3 text-center text-xs text-black/60 dark:border-white/15 dark:text-white/60">
                     No gallery photos
                   </p>
                 )}
@@ -230,9 +230,9 @@ export default function AdminUserPage() {
           <AdminCard className="p-5">
             <SectionTitle title="About" />
             <p className="mt-3 whitespace-pre-line break-words text-[13px] text-black/70 dark:text-white/70">
-              {user.bio || <span className="text-black/40 dark:text-white/40">No bio added.</span>}
+              {user.bio || <span className="text-black/60 dark:text-white/60">No bio added.</span>}
             </p>
-            <p className="mt-5 text-xs font-semibold uppercase tracking-wide text-black/40 dark:text-white/40">Interests</p>
+            <p className="mt-5 text-xs font-semibold uppercase tracking-wide text-black/60 dark:text-white/60">Interests</p>
             {user.interests.length ? (
               <div className="mt-2 flex flex-wrap gap-1.5">
                 {user.interests.map((interest) => (
@@ -242,7 +242,7 @@ export default function AdminUserPage() {
                 ))}
               </div>
             ) : (
-              <p className="mt-2 text-[13px] text-black/40 dark:text-white/40">No interests picked.</p>
+              <p className="mt-2 text-[13px] text-black/60 dark:text-white/60">No interests picked.</p>
             )}
           </AdminCard>
         </div>
@@ -256,7 +256,15 @@ export default function AdminUserPage() {
               <Stat icon={Handshake} label="Matches" value={user.counts.matches} />
               <Stat icon={Flag} label="Times reported" value={user.counts.reportsReceived} alert={user.counts.reportsReceived > 0} />
             </div>
-            <p className="mt-3 text-xs text-black/45 dark:text-white/45">Reported others {user.counts.reportsMade} times.</p>
+            <p className="mt-3 text-xs text-black/60 dark:text-white/60">Reported others {user.counts.reportsMade} times.</p>
+            {user.counts.reportsReceived + user.counts.reportsMade > 0 && (
+              <Link
+                href={`/admin/reports?status=ALL&q=${encodeURIComponent(user.email)}`}
+                className="mt-2 inline-block text-xs font-medium text-[#ff5870] hover:underline"
+              >
+                View reports
+              </Link>
+            )}
           </AdminCard>
 
           <AdminCard className="p-5">
@@ -264,7 +272,7 @@ export default function AdminUserPage() {
             <dl className="mt-3 divide-y divide-black/[0.06] text-[13px] dark:divide-white/10">
               <Detail icon={Mail} label="Email">
                 <span className="break-all">{user.email}</span>
-                {user.emailVerified && <BadgeCheck size={14} className="ml-1 inline text-[#22a559]" aria-label="Verified email" />}
+                {user.emailVerified && <BadgeCheck size={14} className="ml-1 inline text-[#15803d] dark:text-[#4ade80]" aria-label="Verified email" />}
               </Detail>
               <Detail icon={Phone} label="Phone">{user.phone || "—"}</Detail>
               <Detail icon={UserRound} label="Profile">{user.profileCompleted ? "Completed" : "Not finished"}</Detail>
@@ -313,7 +321,7 @@ function SelfieCard({
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <SectionTitle icon={ScanFace} title="Selfie verification" />
-          <p className="mt-1 text-xs text-black/50 dark:text-white/50">
+          <p className="mt-1 text-xs text-black/60 dark:text-white/60">
             {latest
               ? `Submitted ${dateTime(latest.createdAt)}${latest.reviewedAt ? ` · Reviewed ${dateTime(latest.reviewedAt)}` : ""}`
               : user.selfie
@@ -327,11 +335,11 @@ function SelfieCard({
       {user.selfie ? (
         <div className="mt-4 flex flex-wrap items-center gap-4">
           <PhotoTile photo={user.selfie} label="KYC selfie" highlight privateImage />
-          <span className="text-xs font-medium uppercase tracking-wide text-black/35 dark:text-white/35">vs</span>
+          <span className="text-xs font-medium uppercase tracking-wide text-black/60 dark:text-white/60">vs</span>
           <PhotoTile photo={user.avatar} label="Profile photo" />
         </div>
       ) : (
-        <p className="mt-4 rounded-xl bg-black/[0.03] p-4 text-[13px] text-black/50 dark:bg-white/[0.04] dark:text-white/50">
+        <p className="mt-4 rounded-xl bg-black/[0.03] p-4 text-[13px] text-black/60 dark:bg-white/[0.04] dark:text-white/60">
           The user hasn&apos;t sent a verification selfie yet.
         </p>
       )}
@@ -340,7 +348,7 @@ function SelfieCard({
         <div className="mt-4 rounded-xl bg-[#ff5870]/[0.06] p-3 text-[13px]">
           <p className="font-medium text-[#e5364f]">Rejected: {kycReasonLabel(latest.rejectReason)}</p>
           {latest.rejectNote && <p className="mt-1 break-words text-black/65 dark:text-white/65">{latest.rejectNote}</p>}
-          <p className="mt-1 text-xs text-black/45 dark:text-white/45">Waiting for the user to submit a new selfie.</p>
+          <p className="mt-1 text-xs text-black/60 dark:text-white/60">Waiting for the user to submit a new selfie.</p>
         </div>
       )}
 
@@ -358,7 +366,7 @@ function SelfieCard({
       {earlier.length > 0 && (
         <details className="mt-4 rounded-xl border border-black/[0.06] dark:border-white/10">
           <summary className="flex cursor-pointer list-none items-center gap-2 px-3 py-2.5 text-[13px] font-medium">
-            <History size={14} className="text-black/45 dark:text-white/45" />
+            <History size={14} className="text-black/60 dark:text-white/60" />
             {earlier.length} earlier submission{earlier.length === 1 ? "" : "s"}
           </summary>
           <ul className="space-y-3 border-t border-black/[0.06] p-3 dark:border-white/10">
@@ -367,7 +375,7 @@ function SelfieCard({
                 <PhotoTile photo={submission.selfie} label="" small privateImage />
                 <div className="min-w-0 text-[13px]">
                   <KycPill status={submission.status} />
-                  <p className="mt-1 text-xs text-black/50 dark:text-white/50">Submitted {dateTime(submission.createdAt)}</p>
+                  <p className="mt-1 text-xs text-black/60 dark:text-white/60">Submitted {dateTime(submission.createdAt)}</p>
                   {submission.rejectReason && <p className="mt-1 font-medium">{kycReasonLabel(submission.rejectReason)}</p>}
                   {submission.rejectNote && <p className="mt-0.5 break-words text-black/60 dark:text-white/60">{submission.rejectNote}</p>}
                 </div>
@@ -384,7 +392,7 @@ function SelfieCard({
 function PhotoBox({ photo, alt }: { photo: Photo | null; alt: string }) {
   if (!photo) {
     return (
-      <div className="flex aspect-[3/4] w-full items-center justify-center rounded-xl bg-black/[0.04] text-xs text-black/40 dark:bg-white/5 dark:text-white/40">
+      <div className="flex aspect-[3/4] w-full items-center justify-center rounded-xl bg-black/[0.04] text-xs text-black/60 dark:bg-white/5 dark:text-white/60">
         No photo
       </div>
     );
@@ -407,14 +415,14 @@ function RecentPlans({ plans }: { plans: AdminUserDetail["recentPlans"] }) {
     <AdminCard className="p-5">
       <SectionTitle title="Recent plans" />
       {plans.length === 0 ? (
-        <p className="mt-3 text-[13px] text-black/40 dark:text-white/40">No plans created yet.</p>
+        <p className="mt-3 text-[13px] text-black/60 dark:text-white/60">No plans created yet.</p>
       ) : (
         <ul className="mt-2 divide-y divide-black/[0.06] dark:divide-white/10">
           {plans.map((plan) => (
             <li key={plan.id} className="flex items-center gap-3 py-2.5">
               <div className="min-w-0 flex-1">
                 <p className="truncate text-[13px] font-medium">{plan.title}</p>
-                <p className="truncate text-xs text-black/45 dark:text-white/45">
+                <p className="truncate text-xs text-black/60 dark:text-white/60">
                   {categories.label(plan.category)} · {date(plan.startsAt)}
                 </p>
               </div>
@@ -431,7 +439,7 @@ function BackLink() {
   return (
     <Link
       href="/admin/users"
-      className="mb-4 inline-flex items-center gap-1.5 text-[13px] text-black/55 hover:text-black dark:text-white/55 dark:hover:text-white"
+      className="mb-4 inline-flex items-center gap-1.5 text-[13px] text-black/60 hover:text-black dark:text-white/60 dark:hover:text-white"
     >
       <ArrowLeft size={15} /> All users
     </Link>
@@ -444,7 +452,7 @@ function SectionTitle({ title, icon: Icon, count }: { title: string; icon?: Luci
       {Icon && <Icon size={16} className="text-[#ff5870]" />}
       {title}
       {count !== undefined && (
-        <span className="rounded-full bg-black/[0.06] px-1.5 py-px text-[11px] font-medium text-black/50 dark:bg-white/10 dark:text-white/55">
+        <span className="rounded-full bg-black/[0.06] px-1.5 py-px text-[11px] font-medium text-black/60 dark:bg-white/10 dark:text-white/60">
           {count}
         </span>
       )}
@@ -455,9 +463,9 @@ function SectionTitle({ title, icon: Icon, count }: { title: string; icon?: Luci
 function Stat({ icon: Icon, label, value, alert = false }: { icon: LucideIcon; label: string; value: number; alert?: boolean }) {
   return (
     <div className="rounded-xl border border-black/[0.06] p-3 dark:border-white/10">
-      <Icon size={15} className={alert ? "text-[#e5364f]" : "text-black/40 dark:text-white/40"} />
+      <Icon size={15} className={alert ? "text-[#e5364f]" : "text-black/60 dark:text-white/60"} />
       <p className={`mt-2 text-lg font-semibold tabular-nums leading-none ${alert ? "text-[#e5364f]" : ""}`}>{value}</p>
-      <p className="mt-1 text-xs text-black/50 dark:text-white/50">{label}</p>
+      <p className="mt-1 text-xs text-black/60 dark:text-white/60">{label}</p>
     </div>
   );
 }
@@ -465,8 +473,8 @@ function Stat({ icon: Icon, label, value, alert = false }: { icon: LucideIcon; l
 function Detail({ icon: Icon, label, children }: { icon: LucideIcon; label: string; children: ReactNode }) {
   return (
     <div className="flex items-start gap-3 py-2.5">
-      <Icon size={15} className="mt-0.5 shrink-0 text-black/35 dark:text-white/35" />
-      <dt className="w-24 shrink-0 text-black/50 dark:text-white/50">{label}</dt>
+      <Icon size={15} className="mt-0.5 shrink-0 text-black/60 dark:text-white/60" />
+      <dt className="w-24 shrink-0 text-black/60 dark:text-white/60">{label}</dt>
       <dd className="min-w-0 flex-1">{children}</dd>
     </div>
   );

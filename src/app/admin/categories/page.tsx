@@ -252,7 +252,7 @@ export default function AdminCategoriesPage() {
               <div className="w-full sm:w-80">
                 <AdminSearch value={search} onChange={setSearch} placeholder="Search categories" />
               </div>
-              <p className="flex items-center gap-1.5 text-xs text-black/45 dark:text-white/45">
+              <p className="flex items-center gap-1.5 text-xs text-black/60 dark:text-white/60">
                 <Info size={13} />
                 {canReorder ? "Drag the handle to set the order users see." : "Clear the filter and search to reorder."}
               </p>
@@ -312,17 +312,17 @@ export default function AdminCategoriesPage() {
 
                       <span
                         className={`flex size-10 shrink-0 items-center justify-center rounded-xl transition-colors duration-200 ${
-                          item.active ? "bg-[#ff5870]/10 text-[#ff5870]" : "bg-black/[0.05] text-black/35 dark:bg-white/10 dark:text-white/35"
+                          item.active ? "bg-[#ff5870]/10 text-[#ff5870]" : "bg-black/[0.05] text-black/60 dark:bg-white/10 dark:text-white/60"
                         }`}
                       >
                         <Icon size={18} />
                       </span>
 
                       <div className="min-w-0 flex-1">
-                        <p className={`truncate text-[13px] font-medium transition-colors duration-200 ${item.active ? "" : "text-black/45 dark:text-white/45"}`}>
+                        <p className={`truncate text-[13px] font-medium transition-colors duration-200 ${item.active ? "" : "text-black/60 dark:text-white/60"}`}>
                           {item.name}
                         </p>
-                        <p className="mt-0.5 text-xs text-black/45 dark:text-white/45">
+                        <p className="mt-0.5 text-xs text-black/60 dark:text-white/60">
                           {item.usage === 0 ? "Not used yet" : `Used by ${item.usage} plan${item.usage === 1 ? "" : "s"}`}
                         </p>
                       </div>
@@ -487,7 +487,7 @@ function EditModal({
         />
         <div className="mt-1 flex justify-between text-[11px]">
           <span className="text-[#e5364f]">{tried && nameError}</span>
-          <span className="text-black/40 dark:text-white/40">
+          <span className="text-black/60 dark:text-white/60">
             {name.trim().length} / {TAXONOMY_NAME_MAX}
           </span>
         </div>

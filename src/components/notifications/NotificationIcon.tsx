@@ -1,4 +1,4 @@
-import { BadgeCheck, CalendarX2, Heart, Megaphone, ShieldAlert, UserPlus, type LucideIcon } from "lucide-react";
+import { BadgeCheck, CalendarX2, Heart, Megaphone, ShieldAlert, TriangleAlert, UserPlus, type LucideIcon } from "lucide-react";
 import type { NotificationType } from "@/types";
 
 const STYLE: Record<NotificationType, { icon: LucideIcon; className: string }> = {
@@ -6,7 +6,8 @@ const STYLE: Record<NotificationType, { icon: LucideIcon; className: string }> =
   KYC_REJECTED: { icon: ShieldAlert, className: "bg-[#fff0ee] text-[#ff5870]" },
   REQUEST_RECEIVED: { icon: UserPlus, className: "bg-[#eef2ff] text-[#4f46e5]" },
   REQUEST_ACCEPTED: { icon: Heart, className: "bg-[#fff0ee] text-[#ff5870]" },
-  REQUEST_DECLINED: { icon: CalendarX2, className: "bg-black/[0.06] text-black/55 dark:bg-white/10 dark:text-white/60" },
+  REQUEST_DECLINED: { icon: CalendarX2, className: "bg-black/[0.06] text-black/60 dark:bg-white/10 dark:text-white/60" },
+  ACCOUNT_WARNING: { icon: TriangleAlert, className: "bg-[#fff0ee] text-[#e5364f]" },
   ANNOUNCEMENT: { icon: Megaphone, className: "bg-[#fff4e5] text-[#d97706]" },
 };
 

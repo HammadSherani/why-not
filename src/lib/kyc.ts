@@ -1,3 +1,5 @@
+import { birthDateError } from "@/lib/profile-validation";
+
 /** Identity verification (KYC): shared by the user screens, the admin review and the server. */
 
 export const KYC_REJECT_REASONS = [
@@ -31,6 +33,7 @@ export interface ProfileProgressFields {
   firstName?: string | null;
   lastName?: string | null;
   gender?: string | null;
+  birthDate?: string | Date | null;
   username?: string | null;
   location?: string | null;
   avatar?: unknown;
@@ -43,6 +46,7 @@ export function isProfileBasicsComplete(user: ProfileProgressFields) {
     user.firstName?.trim() &&
       user.lastName?.trim() &&
       user.gender &&
+      !birthDateError(user.birthDate) &&
       user.username?.trim() &&
       user.location?.trim() &&
       user.interests &&

@@ -20,12 +20,12 @@ export async function GET(req: Request) {
 
 /** Sends an announcement to all active users or a KYC segment. */
 export async function POST(req: Request) {
-  const { response } = await requireAdmin();
+  const { admin, response } = await requireAdmin();
   if (response) return response;
   const body = await parseBody(req, adminAnnouncementSchema);
   if (body.response) return body.response;
   try {
-    return ok(await adminService.sendAnnouncement(body.data), HTTP_STATUS.CREATED);
+    return ok(await adminService.sendAnnouncement(body.data, admin.id), HTTP_STATUS.CREATED);
   } catch (error) {
     return handleServiceError(error);
   }

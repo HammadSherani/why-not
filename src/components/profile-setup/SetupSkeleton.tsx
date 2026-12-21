@@ -36,7 +36,7 @@ export default function SetupSkeleton({ wide = false }: { wide?: boolean }) {
         <Bar className="mt-4 h-2.5 w-24" />
         <Bar className="mt-2 h-10 w-full" />
 
-        <div className="mt-6 flex items-center justify-center gap-2 text-xs text-[#888]" role="status">
+        <div className="mt-6 flex items-center justify-center gap-2 text-xs text-[#666]" role="status">
           <Loader2 size={14} className="animate-spin text-[#ff5870]" />
           Loading your profile...
         </div>

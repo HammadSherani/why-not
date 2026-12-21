@@ -77,7 +77,7 @@ export default function RegistrationChart({
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <h2 className="text-lg font-semibold tracking-tight">User Registration</h2>
-          <p className="mt-1 text-[13px] text-black/55 dark:text-white/55">
+          <p className="mt-1 text-[13px] text-black/60 dark:text-white/60">
             New sign-ups over time{points ? ` · ${total.toLocaleString("en-US")} in the last ${days} days` : ""}
           </p>
         </div>

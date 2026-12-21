@@ -46,7 +46,7 @@ const settingsRows = [
     icon: FileText,
     title: "Legal Info",
     description: "View terms of service, privacy policy, and other legal documents",
-    href: "/profile/legal",
+    href: "/legal/terms",
   },
 ];
 
@@ -104,7 +104,7 @@ export default function ProfilePage() {
                   {me.bio}
                 </p>
               )}
-              <div className="mt-2 flex flex-wrap items-center gap-4 text-xs text-black/50 dark:text-white/50">
+              <div className="mt-2 flex flex-wrap items-center gap-4 text-xs text-black/60 dark:text-white/60">
                 {me?.location && (
                   <span className="flex min-w-0 items-center gap-1">
                     <MapPin size={12} className="shrink-0" />
@@ -136,7 +136,7 @@ export default function ProfilePage() {
                 </span>
                 <div>
                   <p className="text-sm font-semibold leading-tight">{value}</p>
-                  <p className="text-[11px] text-black/50 dark:text-white/50">{label}</p>
+                  <p className="text-[11px] text-black/60 dark:text-white/60">{label}</p>
                 </div>
               </div>
             ))}
@@ -156,7 +156,7 @@ export default function ProfilePage() {
               </span>
               <div className="min-w-0 flex-1">
                 <p className="text-sm font-semibold">{title}</p>
-                <p className="mt-0.5 text-xs text-black/50 dark:text-white/50">{description}</p>
+                <p className="mt-0.5 text-xs text-black/60 dark:text-white/60">{description}</p>
               </div>
               <ChevronRight size={16} className="shrink-0 text-black/30 dark:text-white/30" />
             </>

@@ -1,20 +1,8 @@
 
 import { apiPost, apiRequest } from "@/lib/api-client";
+import { firebaseWebConfig as config } from "@/config/firebase-web";
 
-/**
- * Browser side of web push (Firebase Cloud Messaging).
- * Everything is a no-op until the NEXT_PUBLIC_FIREBASE_* values are filled in .env.
- * NEXT_PUBLIC values are inlined at build time, so each one is read by its full name.
- */
-const config = {
-  apiKey: process.env.NEXT_PUBLIC_FIREBASE_API_KEY ?? "",
-  authDomain: process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN ?? "",
-  projectId: process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID ?? "",
-  messagingSenderId: process.env.NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID ?? "",
-  appId: process.env.NEXT_PUBLIC_FIREBASE_APP_ID ?? "",
-};
-const vapidKey = process.env.NEXT_PUBLIC_FIREBASE_VAPID_KEY ?? "";
-
+/** Browser side of web push (Firebase Cloud Messaging). Uses Firebase's default web push key. */
 const SW_URL = "/push-sw.js";
 const FID_KEY = "whynot:push-fid";
 const SYNCED_KEY = "whynot:push-synced";
@@ -30,7 +18,7 @@ export interface PushPayload {
   tag?: string;
 }
 
-const isConfigured = () => Boolean(config.apiKey && config.projectId && config.messagingSenderId && config.appId && vapidKey);
+const isConfigured = () => Boolean(config.apiKey && config.projectId && config.messagingSenderId && config.appId);
 
 function notifyStatusChange() {
   if (typeof window !== "undefined") window.dispatchEvent(new Event(PUSH_STATUS_EVENT));
@@ -67,7 +55,7 @@ async function registerDevice() {
     registeredFid = fid;
   });
   try {
-    await register(messaging, { vapidKey, serviceWorkerRegistration });
+    await register(messaging, { serviceWorkerRegistration });
   } finally {
     stop();
   }

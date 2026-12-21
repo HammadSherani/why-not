@@ -72,7 +72,7 @@ export default function InterestPicker({ value, onChange, invalid, surface = "au
       ? "border-dashed border-[#ff5870] bg-white text-[#e0435a] hover:bg-[#fff1f2]"
       : "border-dashed border-[#ff5870] text-[#e0435a] hover:bg-[#ff5870]/5 dark:text-[#ff7a8d] dark:hover:bg-[#ff5870]/10";
 
-  const countClass = surface === "light" ? "text-[#777]" : "text-[#777] dark:text-white/55";
+  const countClass = surface === "light" ? "text-[#666]" : "text-[#666] dark:text-white/60";
 
   return (
     <div>

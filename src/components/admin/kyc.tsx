@@ -38,11 +38,11 @@ export function PhotoTile({
             <Image src={photo.url} alt={label} fill sizes="144px" className="object-cover" />
           )
         ) : (
-          <span className="flex size-full items-center justify-center text-xs text-black/40 dark:text-white/40">No photo</span>
+          <span className="flex size-full items-center justify-center text-xs text-black/60 dark:text-white/60">No photo</span>
         )}
       </div>
       {label && (
-        <figcaption className={`mt-1.5 text-center text-xs ${highlight ? "font-semibold text-[#ff5870]" : "text-black/50 dark:text-white/50"}`}>
+        <figcaption className={`mt-1.5 text-center text-xs ${highlight ? "font-semibold text-[#ff5870]" : "text-black/60 dark:text-white/60"}`}>
           {label}
         </figcaption>
       )}
@@ -130,7 +130,7 @@ export function KycRejectModal({
       </fieldset>
 
       <label className="mt-4 block text-[13px] font-medium" htmlFor="kyc-note">
-        Note for the user <span className="font-normal text-black/45 dark:text-white/45">({reason === "OTHER" ? "required" : "optional"})</span>
+        Note for the user <span className="font-normal text-black/60 dark:text-white/60">({reason === "OTHER" ? "required" : "optional"})</span>
       </label>
       <textarea
         id="kyc-note"
@@ -146,7 +146,7 @@ export function KycRejectModal({
         <span className="text-[#e5364f]">
           {tried && noteMissing ? "Explain what to fix" : noteTooLong ? `Keep it under ${KYC_NOTE_MAX} characters` : ""}
         </span>
-        <span className="text-black/40 dark:text-white/40">
+        <span className="text-black/60 dark:text-white/60">
           {note.trim().length} / {KYC_NOTE_MAX}
         </span>
       </div>
