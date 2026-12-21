@@ -3,6 +3,7 @@ import { HTTP_STATUS } from "@/constants";
 import { prisma } from "@/lib/prisma";
 import { ServiceError, isObjectId } from "@/server/errors";
 import type { TaxonomyCreateInput, TaxonomyUpdateInput } from "@/server/validations/taxonomy.schema";
+import { equalsText } from "@/server/text-match";
 
 /**
  * Admin-managed lists: plan categories and profile interests. Both have the same shape
@@ -69,7 +70,7 @@ async function ensureSeeded(kind: TaxonomyKind) {
 async function nameTaken(kind: TaxonomyKind, name: string, exceptId?: string) {
   const clash = await model(kind).findFirst({
     where: {
-      name: { equals: name, mode: "insensitive" },
+      name: equalsText(name),
       ...(exceptId && { id: { not: exceptId } }),
     },
     select: { id: true },
@@ -87,6 +88,26 @@ async function usage(kind: TaxonomyKind, items: TaxonomyItem[]) {
   const counts = await Promise.all(items.map((item) => prisma.user.count({ where: { interests: { has: item.name } } })));
   const byId = new Map(items.map((item, index) => [item.id, counts[index]]));
   return (item: TaxonomyItem) => byId.get(item.id) ?? 0;
+}
+
+/**
+ * Numbers the items in the order of `ids` with one update command. A transaction with one update
+ * per item took seconds and failed with a write conflict (P2034) when two saves overlapped.
+ */
+async function writeOrder(kind: TaxonomyKind, ids: string[]) {
+  const objectIds = ids.map((id) => ({ $oid: id }));
+  const result = await prisma.$runCommandRaw({
+    update: kind === "category" ? "categories" : "interests",
+    updates: [
+      {
+        q: { _id: { $in: objectIds } },
+        u: [{ $set: { sortOrder: { $indexOfArray: [objectIds, "$_id"] }, updatedAt: "$$NOW" } }],
+        multi: true,
+      },
+    ],
+  });
+  // MongoDB reports failed writes in the reply instead of failing the command.
+  if (result.writeErrors) throw new Error(`Could not save the ${LABEL[kind]} order: ${JSON.stringify(result.writeErrors)}`);
 }
 
 export const taxonomyService = {
@@ -178,9 +199,21 @@ export const taxonomyService = {
     // Renumber the whole list so equal or missing sort orders can't make the swap a no-op.
     const order = items.map((item) => item.id);
     [order[index], order[target]] = [order[target], order[index]];
-    await prisma.$transaction(
-      order.map((itemId, sortOrder) => model(kind).update({ where: { id: itemId }, data: { sortOrder } }))
-    );
+    await writeOrder(kind, order);
+  },
+
+  /**
+   * Saves the full order from the admin list (drag and drop). `ids` must be exactly the current
+   * items; if someone added or removed one meanwhile, the admin is asked to reload.
+   */
+  async reorder(kind: TaxonomyKind, ids: string[]) {
+    const items = await taxonomyService.list(kind);
+    const current = new Set(items.map((item) => item.id));
+    const sameItems = ids.length === current.size && new Set(ids).size === ids.length && ids.every((id) => current.has(id));
+    if (!sameItems) {
+      throw new ServiceError(HTTP_STATUS.CONFLICT, "ORDER_OUTDATED", "The list changed in the meantime. Reload and try again.");
+    }
+    await writeOrder(kind, ids);
   },
 
   /** Deletes an unused item. Items in use can only be turned off, so existing plans/profiles keep their label. */

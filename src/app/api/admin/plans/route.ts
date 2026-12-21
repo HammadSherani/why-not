@@ -4,7 +4,7 @@ import { handleServiceError } from "@/server/errors";
 import { adminDashboardService } from "@/server/services/admin-dashboard.service";
 import { adminPlansQuerySchema } from "@/server/validations/admin.schema";
 
-/** All plans for the admin list, filtered by state and title/city. */
+/** Plans table: ?q= search, ?status= tab, ?category=, ?sort=, ?page= (20 per page). */
 export async function GET(req: Request) {
   const { response } = await requireAdmin();
   if (response) return response;

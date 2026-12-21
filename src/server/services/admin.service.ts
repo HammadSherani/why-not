@@ -1,18 +1,32 @@
 import { randomUUID } from "crypto";
 import type { Prisma } from "@prisma/client";
+import { after } from "next/server";
 import { HTTP_STATUS } from "@/constants";
 import { prisma } from "@/lib/prisma";
 import { ServiceError, isObjectId } from "@/server/errors";
 import { hashPassword } from "@/server/auth/password";
-import { notDeleted, userService } from "@/server/services/user.service";
-import type { ResolveReportInput, TrashQuery, UsersQuery, VerificationDecisionInput } from "@/server/validations/admin.schema";
+import { SELF_DELETED_REASON, notDeleted, userService } from "@/server/services/user.service";
+import type {
+  AdminAnnouncementInput,
+  AdminNotificationsQuery,
+  ResolveReportInput,
+  TrashQuery,
+  UsersQuery,
+  VerificationDecisionInput,
+} from "@/server/validations/admin.schema";
+import { adminUserHref } from "@/server/services/admin-dashboard.service";
 import { notificationService } from "@/server/services/notification.service";
 import { sendKycDecisionEmail } from "@/server/mail/kyc";
 import { sendAccountStatusEmail } from "@/server/mail/account";
 import { destroyImages } from "@/server/cloudinary";
+import { pushEnabled, sendPush } from "@/server/push";
 import { kycReasonLabel } from "@/lib/kyc";
+import { containsText } from "@/server/text-match";
 
 const USERS_PAGE_SIZE = 20;
+
+const DAY = 24 * 60 * 60 * 1000;
+const daysAgo = (days: number) => new Date(Date.now() - days * DAY);
 
 const userNotFound = () => new ServiceError(HTTP_STATUS.NOT_FOUND, "USER_NOT_FOUND", "This user could not be found");
 
@@ -243,7 +257,7 @@ export const adminService = {
    */
   async searchUsers({ q, status, page, sort, joined }: UsersQuery) {
     const contains = (field: "firstName" | "lastName" | "email" | "username") => ({
-      [field]: { contains: q, mode: "insensitive" as const },
+      [field]: containsText(q ?? ""),
     });
     const search: Prisma.UserWhereInput = q
       ? { OR: [contains("firstName"), contains("lastName"), contains("email"), contains("username")] }
@@ -435,14 +449,22 @@ export const adminService = {
   },
 
   /** Soft-deleted accounts currently sitting in Trash. */
-  async listTrash({ q, page, sort }: TrashQuery) {
+  async listTrash({ q, page, sort, by, within }: TrashQuery) {
     const contains = (field: "firstName" | "lastName" | "email" | "username") => ({
-      [field]: { contains: q, mode: "insensitive" as const },
+      [field]: containsText(q ?? ""),
     });
     const search: Prisma.UserWhereInput = q
       ? { OR: [contains("firstName"), contains("lastName"), contains("email"), contains("username")] }
       : {};
-    const where: Prisma.UserWhereInput = { AND: [inTrash, { role: "USER" }, search] };
+    const deletedSince: Prisma.UserWhereInput = within === "ANY" ? {} : { deletedAt: { gte: daysAgo(Number(within)) } };
+    const base: Prisma.UserWhereInput = { AND: [inTrash, { role: "USER" }, search, deletedSince] };
+    const byWho: Record<TrashQuery["by"], Prisma.UserWhereInput> = {
+      ALL: {},
+      // Older accounts may have no reason stored; only members' own deletions are marked.
+      ADMIN: { OR: [{ deletedReason: { not: SELF_DELETED_REASON } }, { deletedReason: null }, { deletedReason: { isSet: false } }] },
+      SELF: { deletedReason: SELF_DELETED_REASON },
+    };
+    const where: Prisma.UserWhereInput = { AND: [base, byWho[by]] };
     const orderBy: Record<TrashQuery["sort"], Prisma.UserOrderByWithRelationInput[]> = {
       DELETED_NEWEST: [{ deletedAt: "desc" }],
       DELETED_OLDEST: [{ deletedAt: "asc" }],
@@ -450,7 +472,7 @@ export const adminService = {
       NAME_DESC: [{ firstName: "desc" }, { lastName: "desc" }],
     };
 
-    const [users, total] = await Promise.all([
+    const [users, total, all, self, recent] = await Promise.all([
       prisma.user.findMany({
         where,
         select: {
@@ -464,9 +486,14 @@ export const adminService = {
         take: USERS_PAGE_SIZE,
       }),
       prisma.user.count({ where }),
+      prisma.user.count({ where: base }),
+      prisma.user.count({ where: { AND: [base, byWho.SELF] } }),
+      prisma.user.count({ where: { AND: [base, { deletedAt: { gte: daysAgo(7) } }] } }),
     ]);
 
     return {
+      counts: { ALL: all, ADMIN: all - self, SELF: self },
+      recent,
       users: users.map(({ _count, ...user }) => ({
         ...user,
         plansCount: _count.plans,
@@ -626,5 +653,304 @@ export const adminService = {
     await sendAccountStatusEmail({ to: user.email, firstName: user.firstName, event: "REACTIVATED" }).catch((error) =>
       console.error("Reactivation email failed", error)
     );
+  },
+
+  /** Full plan detail for admin: plan fields, organizer, matched participant/chat summary, and all requests. */
+  async planDetail(planId: string) {
+    if (!isObjectId(planId)) throw new ServiceError(HTTP_STATUS.NOT_FOUND, "PLAN_NOT_FOUND", "This plan could not be found");
+    const plan = await prisma.plan.findUnique({
+      where: { id: planId },
+      select: {
+        id: true,
+        title: true,
+        description: true,
+        category: true,
+        city: true,
+        venueName: true,
+        venueAddress: true,
+        startsAt: true,
+        durationMinutes: true,
+        organizerAge: true,
+        paymentSplit: true,
+        dressCode: true,
+        photos: true,
+        status: true,
+        viewCount: true,
+        createdAt: true,
+        updatedAt: true,
+        organizerId: true,
+        _count: { select: { skips: true } },
+      },
+    });
+    if (!plan) throw new ServiceError(HTTP_STATUS.NOT_FOUND, "PLAN_NOT_FOUND", "This plan could not be found");
+
+    const [requests, match] = await Promise.all([
+      prisma.planRequest.findMany({
+        where: { planId },
+        orderBy: { createdAt: "desc" },
+        select: { id: true, status: true, message: true, createdAt: true, requesterId: true },
+      }),
+      prisma.match.findFirst({
+        where: { planId },
+        orderBy: { createdAt: "desc" },
+        select: {
+          id: true,
+          createdAt: true,
+          lastMessageAt: true,
+          lastMessagePreview: true,
+          participantId: true,
+          _count: { select: { messages: true } },
+        },
+      }),
+    ]);
+
+    const userIds = [
+      plan.organizerId,
+      ...requests.map((r) => r.requesterId),
+      ...(match ? [match.participantId] : []),
+    ];
+    const uniqueIds = [...new Set(userIds)];
+    const userRows = uniqueIds.length
+      ? await prisma.user.findMany({
+          where: { id: { in: uniqueIds } },
+          select: {
+            id: true,
+            firstName: true,
+            lastName: true,
+            email: true,
+            username: true,
+            avatar: true,
+            verificationStatus: true,
+          },
+        })
+      : [];
+    const byId = new Map(
+      userRows.map((u) => [
+        u.id,
+        {
+          id: u.id,
+          name: `${u.firstName} ${u.lastName}`.trim(),
+          email: u.email,
+          username: u.username,
+          avatarUrl: u.avatar?.url ?? null,
+          verificationStatus: u.verificationStatus,
+        },
+      ])
+    );
+    const person = (id: string) =>
+      byId.get(id) ?? {
+        id,
+        name: "Deleted user",
+        email: "—",
+        username: null,
+        avatarUrl: null,
+        verificationStatus: "NONE" as const,
+      };
+
+    const state =
+      plan.status === "ACTIVE"
+        ? plan.startsAt > new Date()
+          ? { label: "Live", tone: "green" as const }
+          : { label: "Ended", tone: "gray" as const }
+        : plan.status === "MATCHED"
+          ? { label: "Matched", tone: "coral" as const }
+          : plan.status === "CANCELLED"
+            ? { label: "Cancelled", tone: "red" as const }
+            : { label: "Completed", tone: "blue" as const };
+
+    const { organizerId, _count, ...rest } = plan;
+    return {
+      ...rest,
+      state,
+      organizer: person(organizerId),
+      match: match
+        ? {
+            id: match.id,
+            createdAt: match.createdAt,
+            lastMessageAt: match.lastMessageAt,
+            lastMessagePreview: match.lastMessagePreview,
+            messagesCount: match._count.messages,
+            participant: person(match.participantId),
+          }
+        : null,
+      requests: requests.map((r) => ({
+        id: r.id,
+        status: r.status,
+        message: r.message,
+        createdAt: r.createdAt,
+        requester: person(r.requesterId),
+      })),
+      skipsCount: _count.skips,
+    };
+  },
+
+  /** Cancels a live plan for moderation, declines its pending requests, and informs the organizer. */
+  async cancelPlan(planId: string) {
+    if (!isObjectId(planId)) throw new ServiceError(HTTP_STATUS.NOT_FOUND, "PLAN_NOT_FOUND", "This plan could not be found");
+    const plan = await prisma.plan.findUnique({
+      where: { id: planId },
+      select: { id: true, title: true, status: true, startsAt: true, organizerId: true, photos: true },
+    });
+    if (!plan) throw new ServiceError(HTTP_STATUS.NOT_FOUND, "PLAN_NOT_FOUND", "This plan could not be found");
+    if (plan.status !== "ACTIVE" || plan.startsAt <= new Date()) {
+      throw new ServiceError(HTTP_STATUS.CONFLICT, "PLAN_NOT_ACTIVE", "Only live plans can be cancelled here");
+    }
+
+    await prisma.$transaction([
+      prisma.plan.update({ where: { id: planId }, data: { status: "CANCELLED" } }),
+      prisma.planRequest.updateMany({ where: { planId, status: "PENDING" }, data: { status: "REJECTED" } }),
+    ]);
+    await destroyImages(plan.photos.map((photo) => photo.publicId), "plan").catch(() => {});
+    await notificationService.createSafely({
+      userId: plan.organizerId,
+      type: "ANNOUNCEMENT",
+      title: "Plan removed by moderation",
+      body: `Your plan "${plan.title}" was cancelled by our team.`,
+      link: `/plan/my-plan/${plan.id}`,
+    });
+  },
+
+  /** Complete system notifications log (KYC, requests, matches, announcements), paginated & filterable. */
+  async listNotifications({ q, filter, page, read, within }: AdminNotificationsQuery) {
+    const byFilter: Record<AdminNotificationsQuery["filter"], Prisma.NotificationWhereInput> = {
+      ALL: {},
+      ANNOUNCEMENT: { type: "ANNOUNCEMENT" },
+      KYC: { type: { in: ["KYC_APPROVED", "KYC_REJECTED"] } },
+      PLANS: { type: { in: ["REQUEST_RECEIVED", "REQUEST_ACCEPTED", "REQUEST_DECLINED"] } },
+    };
+
+    let searchWhere: Prisma.NotificationWhereInput = {};
+    if (q) {
+      const matchedUsers = await prisma.user.findMany({
+        where: {
+          OR: [
+            { firstName: containsText(q) },
+            { lastName: containsText(q) },
+            { email: containsText(q) },
+          ],
+        },
+        select: { id: true },
+        take: 100,
+      });
+      const userIds = matchedUsers.map((u) => u.id);
+      searchWhere = {
+        OR: [
+          { title: containsText(q) },
+          { body: containsText(q) },
+          ...(userIds.length ? [{ userId: { in: userIds } }] : []),
+        ],
+      };
+    }
+
+    const byRead: Record<AdminNotificationsQuery["read"], Prisma.NotificationWhereInput> = {
+      ANY: {},
+      READ: { readAt: isSetDate },
+      UNREAD: { OR: [{ readAt: null }, { readAt: { isSet: false } }] },
+    };
+    const sentSince: Prisma.NotificationWhereInput = within === "ANY" ? {} : { createdAt: { gte: daysAgo(Number(within)) } };
+    const base: Prisma.NotificationWhereInput = { AND: [searchWhere, sentSince, byRead[read]] };
+    const where: Prisma.NotificationWhereInput = { AND: [base, byFilter[filter]] };
+
+    const [rows, total, readCount, ...filterCounts] = await Promise.all([
+      prisma.notification.findMany({
+        where,
+        orderBy: { createdAt: "desc" },
+        skip: (page - 1) * USERS_PAGE_SIZE,
+        take: USERS_PAGE_SIZE,
+        select: { id: true, userId: true, type: true, title: true, body: true, link: true, readAt: true, createdAt: true },
+      }),
+      prisma.notification.count({ where }),
+      prisma.notification.count({ where: { AND: [base, byRead.READ] } }),
+      ...(Object.keys(byFilter) as AdminNotificationsQuery["filter"][]).map((key) =>
+        prisma.notification.count({ where: { AND: [base, byFilter[key]] } })
+      ),
+    ]);
+
+    const userIds = [...new Set(rows.map((r) => r.userId))];
+    const users = userIds.length
+      ? await prisma.user.findMany({
+          where: { id: { in: userIds } },
+          select: { id: true, firstName: true, lastName: true, email: true, avatar: true, role: true, deletedAt: true },
+        })
+      : [];
+    const byId = new Map(
+      users.map((u) => [
+        u.id,
+        {
+          id: u.id,
+          name: `${u.firstName} ${u.lastName}`.trim(),
+          email: u.email,
+          avatarUrl: u.avatar?.url ?? null,
+          href: adminUserHref(u),
+        },
+      ])
+    );
+
+    const counts = Object.fromEntries(Object.keys(byFilter).map((key, index) => [key, filterCounts[index]]));
+
+    return {
+      items: rows.map((row) => ({
+        id: row.id,
+        type: row.type,
+        title: row.title,
+        body: row.body,
+        link: row.link,
+        readAt: row.readAt,
+        createdAt: row.createdAt,
+        recipient: byId.get(row.userId) ?? { id: row.userId, name: "Deleted user", email: "—", avatarUrl: null, href: null },
+      })),
+      total,
+      page,
+      pageSize: USERS_PAGE_SIZE,
+      counts: counts as Record<AdminNotificationsQuery["filter"], number>,
+      readCount,
+    };
+  },
+
+  /** Sends an announcement to the chosen user audience (in-app + web push when enabled). */
+  async sendAnnouncement(input: AdminAnnouncementInput) {
+    const activeAccount: Prisma.UserWhereInput = { OR: [{ suspendedAt: null }, { suspendedAt: { isSet: false } }] };
+    const audienceWhere: Prisma.UserWhereInput =
+      input.audience === "VERIFIED"
+        ? { verificationStatus: "VERIFIED" }
+        : input.audience === "PENDING_KYC"
+          ? { verificationStatus: { in: ["NONE", "PENDING", "REJECTED"] } }
+          : {};
+
+    const recipients = await prisma.user.findMany({
+      where: { AND: [notDeleted, activeAccount, { role: "USER" }, audienceWhere] },
+      select: { id: true, notifications: true },
+    });
+    if (recipients.length === 0) return { sent: 0, sentAt: new Date().toISOString() };
+
+    const link = input.link || "/notifications";
+    const sentAt = new Date();
+    await prisma.notification.createMany({
+      data: recipients.map((user) => ({
+        userId: user.id,
+        type: "ANNOUNCEMENT",
+        title: input.title,
+        body: input.body,
+        link,
+        createdAt: sentAt,
+      })),
+    });
+
+    const pushUserIds = recipients.filter((user) => user.notifications.push).map((user) => user.id);
+    if (pushEnabled() && pushUserIds.length > 0) {
+      const pushTask = () =>
+        Promise.allSettled(
+          pushUserIds.map((userId) =>
+            sendPush(userId, { title: input.title, body: input.body, link, tag: "ANNOUNCEMENT" })
+          )
+        ).catch((error) => console.error("Announcement push failed", error));
+      try {
+        after(pushTask);
+      } catch {
+        void pushTask();
+      }
+    }
+
+    return { sent: recipients.length, sentAt: sentAt.toISOString() };
   },
 };

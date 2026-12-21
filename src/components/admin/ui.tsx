@@ -1,6 +1,6 @@
 import Image from "next/image";
 import type { ReactNode } from "react";
-import type { AdminActivityTone } from "@/types";
+import type { AdminActivityTone, AdminWithin } from "@/types";
 
 /** Shared look for the admin panel: cards, status pills and avatars. */
 
@@ -45,6 +45,18 @@ export function Avatar({ name, url, size = 40 }: { name: string; url: string | n
     </span>
   );
 }
+
+/** Choices for "in the last N days" filters. */
+export const WITHIN_OPTIONS: { value: AdminWithin; label: string }[] = [
+  { value: "ANY", label: "Any time" },
+  { value: "7", label: "Last 7 days" },
+  { value: "30", label: "Last 30 days" },
+  { value: "90", label: "Last 90 days" },
+];
+
+/** "Dec 20, 2026, 10:00 PM" */
+export const formatDateTime = (iso: string) =>
+  new Date(iso).toLocaleString("en-US", { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" });
 
 /** "just now", "5 minutes ago", "1 hour ago", "3 days ago" */
 export function timeAgo(iso: string, now: number) {

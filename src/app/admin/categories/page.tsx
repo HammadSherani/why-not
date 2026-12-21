@@ -1,19 +1,19 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type DragEvent } from "react";
 import toast from "react-hot-toast";
-import { ArrowDown, ArrowUp, Info, Pencil, Plus, Search, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, ArrowUpToLine, GripVertical, Info, Pencil, Plus, Search, Trash2 } from "lucide-react";
 import AdminPageHeader from "@/components/admin/AdminPageHeader";
 import DynamicIcon from "@/components/ui/DynamicIcon";
 import { AdminEmpty, AdminMenu, AdminModal, AdminSearch, AdminTabs, adminButton, type MenuAction } from "@/components/admin/controls";
-import { AdminCard, StatusPill } from "@/components/admin/ui";
+import { AdminCard } from "@/components/admin/ui";
 import { clearTaxonomyCache } from "@/hooks/use-taxonomy";
-import { apiDelete, apiGet, apiPatch, apiPost, errorMessage } from "@/lib/api-client";
+import { apiDelete, apiGet, apiPatch, apiPost, apiRequest, errorMessage } from "@/lib/api-client";
 import IconPicker from "@/components/admin/IconPicker";
 import { iconFor } from "@/lib/icon-for";
 import { DEFAULT_ICON } from "@/lib/icons";
 import { TAXONOMY_NAME_MAX, taxonomyNameError, type TaxonomyOption } from "@/lib/taxonomy";
-import type { AdminTaxonomyItem } from "@/types";
+import type { AdminTaxonomyItem, ApiResponse } from "@/types";
 
 type Filter = "ALL" | "SHOWN" | "HIDDEN";
 
@@ -23,6 +23,7 @@ type Filter = "ALL" | "SHOWN" | "HIDDEN";
  */
 export default function AdminCategoriesPage() {
   const [items, setItems] = useState<AdminTaxonomyItem[] | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [editing, setEditing] = useState<AdminTaxonomyItem | "new" | null>(null);
   const [deleting, setDeleting] = useState<AdminTaxonomyItem | null>(null);
   const [pendingIds, setPendingIds] = useState<Set<string>>(() => new Set());
@@ -30,11 +31,10 @@ export default function AdminCategoriesPage() {
 
   const load = useCallback(async () => {
     const result = await apiGet<AdminTaxonomyItem[]>("/api/admin/categories");
-    if (result.success) setItems(result.data);
-    else {
-      setItems([]);
-      toast.error(errorMessage(result));
-    }
+    if (result.success) {
+      setItems(result.data);
+      setLoadError(null);
+    } else setLoadError(errorMessage(result));
   }, []);
 
   useEffect(() => {
@@ -77,28 +77,86 @@ export default function AdminCategoriesPage() {
     });
   }
 
-  /** Swaps immediately in UI and rolls back only if the server fails. */
-  async function moveItem(item: AdminTaxonomyItem, direction: "up" | "down") {
-    if (!items) return;
-    const index = items.findIndex((row) => row.id === item.id);
-    const target = direction === "up" ? index - 1 : index + 1;
-    if (index === -1 || target < 0 || target >= items.length) return;
+  // Order saving: one request at a time. Changes made meanwhile are combined into the next one.
+  const confirmedOrder = useRef<string[]>([]);
+  const queuedOrder = useRef<string[] | null>(null);
+  const savingOrder = useRef(false);
 
-    const snapshot = items;
-    const reordered = [...items];
-    [reordered[index], reordered[target]] = [reordered[target], reordered[index]];
-    setItems(reordered);
-    markPending(item.id, true);
+  /** Shows the new order at once, saves it in the background and restores the last saved one on failure. */
+  async function saveOrder(next: AdminTaxonomyItem[], previous: AdminTaxonomyItem[]) {
+    if (next.every((row, index) => row.id === previous[index]?.id)) return;
+    setItems(next);
+    queuedOrder.current = next.map((row) => row.id);
+    if (savingOrder.current) return;
 
-    const result = await apiPost(`/api/admin/categories/${item.id}/move`, { direction });
-    markPending(item.id, false);
+    savingOrder.current = true;
+    confirmedOrder.current = previous.map((row) => row.id);
+    let failure: Extract<ApiResponse<unknown>, { success: false }> | null = null;
+    while (queuedOrder.current) {
+      const ids: string[] = queuedOrder.current;
+      queuedOrder.current = null;
+      const result = await apiRequest("PUT", "/api/admin/categories", { ids });
+      failure = result.success ? null : result;
+      if (result.success) confirmedOrder.current = ids;
+    }
+    savingOrder.current = false;
+    clearTaxonomyCache("categories");
 
-    if (!result.success) {
-      setItems(snapshot);
-      toast.error(errorMessage(result));
+    if (!failure) {
+      toast.success("Order saved", { id: "category-order" });
       return;
     }
-    clearTaxonomyCache("categories");
+    toast.error(errorMessage(failure), { id: "category-order" });
+    // Only the order goes back; toggles and edits made in the meantime stay.
+    const position = new Map(confirmedOrder.current.map((id, index) => [id, index]));
+    const at = (row: AdminTaxonomyItem) => position.get(row.id) ?? position.size;
+    setItems((current) => (current ? [...current].sort((a, b) => at(a) - at(b)) : current));
+    if (failure.code === "ORDER_OUTDATED") void load();
+  }
+
+  function moveTo(item: AdminTaxonomyItem, target: number) {
+    if (!items) return;
+    const index = items.findIndex((row) => row.id === item.id);
+    if (index === -1 || target < 0 || target >= items.length || target === index) return;
+    const next = [...items];
+    next.splice(target, 0, ...next.splice(index, 1));
+    void saveOrder(next, items);
+  }
+
+  // Drag & drop: the row moves live while dragging; the order is saved once on drop.
+  const [draggingId, setDraggingId] = useState<string | null>(null);
+  const [armedId, setArmedId] = useState<string | null>(null);
+  const dragStart = useRef<AdminTaxonomyItem[] | null>(null);
+
+  function onDragStart(event: DragEvent<HTMLLIElement>, item: AdminTaxonomyItem) {
+    dragStart.current = items;
+    setDraggingId(item.id);
+    event.dataTransfer.effectAllowed = "move";
+    event.dataTransfer.setData("text/plain", item.id);
+  }
+
+  function onDragOver(event: DragEvent<HTMLLIElement>, over: AdminTaxonomyItem) {
+    if (!draggingId) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = "move";
+    if (over.id === draggingId) return;
+    setItems((current) => {
+      if (!current) return current;
+      const from = current.findIndex((row) => row.id === draggingId);
+      const to = current.findIndex((row) => row.id === over.id);
+      if (from === -1 || to === -1) return current;
+      const next = [...current];
+      next.splice(to, 0, ...next.splice(from, 1));
+      return next;
+    });
+  }
+
+  function onDragEnd() {
+    const previous = dragStart.current;
+    dragStart.current = null;
+    setDraggingId(null);
+    setArmedId(null);
+    if (previous && items) void saveOrder(items, previous);
   }
 
   async function confirmDelete(item: AdminTaxonomyItem) {
@@ -139,7 +197,25 @@ export default function AdminCategoriesPage() {
       />
 
       <AdminCard className="overflow-hidden">
-        {items === null ? (
+        {items === null && loadError ? (
+          <AdminEmpty
+            icon={<Info size={22} />}
+            title="Could not load categories"
+            description={loadError}
+            action={
+              <button
+                type="button"
+                onClick={() => {
+                  setLoadError(null);
+                  void load();
+                }}
+                className={adminButton.secondary}
+              >
+                Try again
+              </button>
+            }
+          />
+        ) : items === null ? (
           <div className="divide-y divide-black/[0.05] dark:divide-white/[0.06]">
             {Array.from({ length: 6 }, (_, index) => (
               <div key={index} className="flex items-center gap-3 px-4 py-3 sm:px-5">
@@ -148,7 +224,6 @@ export default function AdminCategoriesPage() {
                   <span className="block h-3.5 w-32 animate-pulse rounded bg-black/[0.06] dark:bg-white/10" />
                   <span className="block h-3 w-20 animate-pulse rounded bg-black/[0.04] dark:bg-white/[0.06]" />
                 </div>
-                <span className="hidden h-6 w-14 animate-pulse rounded-full bg-black/[0.05] dark:bg-white/[0.08] sm:block" />
                 <span className="h-5 w-9 animate-pulse rounded-full bg-black/[0.06] dark:bg-white/10" />
               </div>
             ))}
@@ -179,7 +254,7 @@ export default function AdminCategoriesPage() {
               </div>
               <p className="flex items-center gap-1.5 text-xs text-black/45 dark:text-white/45">
                 <Info size={13} />
-                {canReorder ? "Use the arrows to set the order users see." : "Clear the filter and search to reorder."}
+                {canReorder ? "Drag the handle to set the order users see." : "Clear the filter and search to reorder."}
               </p>
             </div>
 
@@ -193,6 +268,18 @@ export default function AdminCategoriesPage() {
                   const rowPending = pendingIds.has(item.id);
                   const actions: MenuAction[] = [
                     { label: "Edit name & icon", icon: Pencil, onSelect: () => setEditing(item) },
+                    ...(canReorder
+                      ? [
+                          { label: "Move to top", icon: ArrowUpToLine, disabled: index === 0, onSelect: () => moveTo(item, 0) },
+                          { label: "Move up", icon: ArrowUp, disabled: index === 0, onSelect: () => moveTo(item, index - 1) },
+                          {
+                            label: "Move down",
+                            icon: ArrowDown,
+                            disabled: index === items.length - 1,
+                            onSelect: () => moveTo(item, index + 1),
+                          },
+                        ]
+                      : []),
                     item.usage > 0
                       ? { label: "Delete (in use — hide it instead)", icon: Trash2, disabled: true, onSelect: () => {} }
                       : { label: "Delete", icon: Trash2, danger: true, onSelect: () => setDeleting(item) },
@@ -200,29 +287,27 @@ export default function AdminCategoriesPage() {
                   return (
                     <li
                       key={item.id}
-                      className="flex items-center gap-3 border-b border-black/[0.05] px-4 py-3 transition-colors last:border-0 hover:bg-black/[0.015] dark:border-white/[0.06] dark:hover:bg-white/[0.02] sm:px-5"
+                      draggable={canReorder && armedId === item.id}
+                      onDragStart={(event) => onDragStart(event, item)}
+                      onDragOver={(event) => onDragOver(event, item)}
+                      onDrop={(event) => event.preventDefault()}
+                      onDragEnd={onDragEnd}
+                      className={`flex items-center gap-3 border-b border-black/[0.05] px-4 py-3 transition-colors last:border-0 dark:border-white/[0.06] sm:px-5 ${
+                        draggingId === item.id
+                          ? "bg-[#ff5870]/[0.06] opacity-60"
+                          : "hover:bg-black/[0.015] dark:hover:bg-white/[0.02]"
+                      }`}
                     >
                       {canReorder && (
-                        <div className="flex flex-col">
-                          <button
-                            type="button"
-                            aria-label={`Move ${item.name} up`}
-                            disabled={rowPending || index === 0}
-                            onClick={() => void moveItem(item, "up")}
-                            className="flex size-5 items-center justify-center rounded text-black/40 transition-colors hover:bg-black/5 hover:text-black disabled:opacity-25 dark:text-white/40 dark:hover:bg-white/10 dark:hover:text-white"
-                          >
-                            <ArrowUp size={13} />
-                          </button>
-                          <button
-                            type="button"
-                            aria-label={`Move ${item.name} down`}
-                            disabled={rowPending || index === items.length - 1}
-                            onClick={() => void moveItem(item, "down")}
-                            className="flex size-5 items-center justify-center rounded text-black/40 transition-colors hover:bg-black/5 hover:text-black disabled:opacity-25 dark:text-white/40 dark:hover:bg-white/10 dark:hover:text-white"
-                          >
-                            <ArrowDown size={13} />
-                          </button>
-                        </div>
+                        <span
+                          aria-hidden
+                          title="Drag to reorder"
+                          onPointerDown={() => setArmedId(item.id)}
+                          onPointerUp={() => setArmedId(null)}
+                          className="-ml-1.5 flex h-8 w-5 shrink-0 cursor-grab touch-none items-center justify-center rounded text-black/30 transition-colors hover:bg-black/5 hover:text-black/60 active:cursor-grabbing dark:text-white/30 dark:hover:bg-white/10 dark:hover:text-white/60"
+                        >
+                          <GripVertical size={15} />
+                        </span>
                       )}
 
                       <span
@@ -242,10 +327,6 @@ export default function AdminCategoriesPage() {
                         </p>
                       </div>
 
-                      <span className="hidden sm:block">
-                        <StatusPill tone={item.active ? "green" : "gray"}>{item.active ? "Shown" : "Hidden"}</StatusPill>
-                      </span>
-
                       <button
                         type="button"
                         role="switch"
@@ -254,7 +335,7 @@ export default function AdminCategoriesPage() {
                         title={item.active ? "Hide from users" : "Show to users"}
                         disabled={rowPending}
                         onClick={() => void toggleActive(item)}
-                        className={`relative h-5 w-9 shrink-0 rounded-full transition-colors duration-200 disabled:opacity-75 ${
+                        className={`relative h-5 w-9 shrink-0 rounded-full transition-colors duration-200 disabled:cursor-wait ${
                           item.active ? "bg-[#ff5870]" : "bg-black/20 dark:bg-white/20"
                         }`}
                       >

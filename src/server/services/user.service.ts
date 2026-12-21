@@ -9,6 +9,7 @@ import type { PhotoInput, UpdateUserInput } from "@/server/validations/user.sche
 import { ageFrom } from "@/server/age";
 import { onboardingStep } from "@/server/auth/access";
 import { isProfileReadyForKyc } from "@/lib/kyc";
+import { equalsText } from "@/server/text-match";
 
 /** Fields other signed-in users may see: never email, phone, passwordHash or settings. */
 export const publicUserSelect = {
@@ -55,6 +56,9 @@ export class InvalidPhotoError extends Error {
   }
 }
 
+/** `deletedReason` of accounts their owner deleted; anything else was removed by an admin. */
+export const SELF_DELETED_REASON = "Deleted by user";
+
 /**
  * Users that are not soft-deleted. On MongoDB, `deletedAt: null` only matches an explicit null,
  * and Prisma leaves unset optional fields out of the document, so "missing" must be matched too.
@@ -71,7 +75,7 @@ export const userService = {
   /** True if nobody else has this username (case-insensitive); the user's own counts as free. */
   async isUsernameAvailable(userId: string, username: string) {
     const taken = await prisma.user.findFirst({
-      where: { id: { not: userId }, username: { equals: username, mode: "insensitive" } },
+      where: { id: { not: userId }, username: equalsText(username) },
       select: { id: true },
     });
     return !taken;
@@ -235,7 +239,7 @@ export const userService = {
    * cancels open plans and withdraws pending requests. Profile data and photos stay intact so an
    * admin can restore the account or delete it permanently from Trash.
    */
-  async deleteAccount(id: string, reason = "Deleted by user") {
+  async deleteAccount(id: string, reason = SELF_DELETED_REASON) {
     const user = await prisma.user.findUniqueOrThrow({ where: { id }, select: { email: true, deletedAt: true } });
     if (user.deletedAt) return;
 

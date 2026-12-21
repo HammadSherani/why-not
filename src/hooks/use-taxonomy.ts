@@ -62,6 +62,8 @@ export function useTaxonomy(kind: Kind) {
       isLoading: items === null && !error,
       error,
       reload,
+      /** Every item, hidden ones included. */
+      all,
       /** Active items, in the admin's order. */
       options: all.filter((item) => item.active),
       /** Look up by key (categories) or name (interests). */

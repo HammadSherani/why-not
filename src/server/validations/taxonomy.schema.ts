@@ -20,6 +20,11 @@ export const taxonomyUpdateSchema = z
   .partial()
   .refine((input) => Object.keys(input).length > 0, "Nothing to update");
 
+/** The whole list in its new order (drag and drop). */
+export const taxonomyReorderSchema = z.object({
+  ids: z.array(z.string().regex(/^[a-f\d]{24}$/i, "Invalid item")).min(1).max(500),
+});
+
 export const taxonomyMoveSchema = z.object({ direction: z.enum(["up", "down"]) });
 
 export type TaxonomyCreateInput = z.infer<typeof taxonomyCreateSchema>;

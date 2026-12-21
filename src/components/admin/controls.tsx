@@ -334,12 +334,23 @@ export const adminButton = {
   danger: `${buttonBase} bg-[#ff5870]/10 text-[#e5364f] hover:bg-[#ff5870]/20 dark:text-[#ff7d91]`,
 };
 
-export function AdminEmpty({ icon, title, description }: { icon: ReactNode; title: string; description?: string }) {
+export function AdminEmpty({
+  icon,
+  title,
+  description,
+  action,
+}: {
+  icon: ReactNode;
+  title: string;
+  description?: string;
+  action?: ReactNode;
+}) {
   return (
     <div className="flex flex-col items-center px-6 py-14 text-center">
       <span className="flex size-12 items-center justify-center rounded-2xl bg-[#ff5870]/10 text-[#ff5870]">{icon}</span>
       <p className="mt-4 text-sm font-semibold">{title}</p>
       {description && <p className="mt-1 max-w-sm text-[13px] text-black/50 dark:text-white/50">{description}</p>}
+      {action && <div className="mt-4">{action}</div>}
     </div>
   );
 }

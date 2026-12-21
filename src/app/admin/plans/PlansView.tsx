@@ -1,164 +1,177 @@
 "use client";
 
-import Image from "next/image";
-import { useCategories } from "@/hooks/use-taxonomy";
-import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useCallback, useEffect, useRef, useState } from "react";
-import toast from "react-hot-toast";
-import { Search } from "lucide-react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { Suspense, useState } from "react";
+import { ArrowDownUp, CalendarDays, CalendarX2, Eye, Handshake, LayoutGrid, Radio, XCircle } from "lucide-react";
 import AdminPageHeader from "@/components/admin/AdminPageHeader";
-import { AdminCard, Avatar, StatusPill } from "@/components/admin/ui";
-import { useDebounce } from "@/hooks/use-debounce";
-import { apiGet, errorMessage } from "@/lib/api-client";
+import CancelPlanModal from "@/components/admin/CancelPlanModal";
+import PlanThumb from "@/components/admin/PlanThumb";
+import { AdminSearch, AdminSelect, AdminTabs, iconButton } from "@/components/admin/controls";
+import { ListPageFallback, ListTable, ListToolbar, PersonCell, SummaryTiles, cell, tableRow } from "@/components/admin/table";
+import { AdminCard, StatusPill } from "@/components/admin/ui";
+import { useAdminList } from "@/hooks/use-admin-list";
+import { useCategories } from "@/hooks/use-taxonomy";
 import { formatPlanDateTime } from "@/lib/plans";
-import type { AdminPlanRow } from "@/types";
+import type { AdminPlanRow, AdminPlanSort, AdminPlanStatus, AdminPlansPage } from "@/types";
 
-const tabs = [
-  { label: "All", value: "" },
-  { label: "Live", value: "LIVE" },
-  { label: "Matched", value: "MATCHED" },
-  { label: "Ended", value: "ENDED" },
-  { label: "Cancelled", value: "CANCELLED" },
-] as const;
-type TabValue = (typeof tabs)[number]["value"];
-
-function PlansTable() {
-  const categories = useCategories();
-  const router = useRouter();
-  const params = useSearchParams();
-  const fromUrl = params.get("status") ?? "";
-  const status: TabValue = tabs.some((tab) => tab.value === fromUrl) ? (fromUrl as TabValue) : "";
-  const [search, setSearch] = useState("");
-  const query = useDebounce(search.trim(), 400);
-  const [plans, setPlans] = useState<AdminPlanRow[] | null>(null);
-  const latest = useRef(0);
-
-  const load = useCallback(async (state: TabValue, q: string) => {
-    const requestId = ++latest.current;
-    const search = new URLSearchParams();
-    if (state) search.set("status", state);
-    if (q) search.set("q", q);
-    const result = await apiGet<AdminPlanRow[]>(`/api/admin/plans?${search}`);
-    if (requestId !== latest.current) return;
-    if (result.success) setPlans(result.data);
-    else {
-      setPlans([]);
-      toast.error(errorMessage(result));
-    }
-  }, []);
-
-  useEffect(() => {
-    // Fetch-on-change: state is only set after the request resolves.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    void load(status, query);
-  }, [load, status, query]);
-
-  return (
-    <>
-      <div className="mb-5 flex flex-wrap items-center justify-between gap-4">
-        <div className="flex flex-wrap gap-2" role="tablist" aria-label="Plan state">
-          {tabs.map((tab) => (
-            <button
-              key={tab.label}
-              type="button"
-              role="tab"
-              aria-selected={status === tab.value}
-              onClick={() => router.replace(tab.value ? `/admin/plans?status=${tab.value}` : "/admin/plans", { scroll: false })}
-              className={`h-10 rounded-full border px-4 text-sm transition-colors ${
-                status === tab.value
-                  ? "border-[#ff5870] bg-[#ff5870] text-white"
-                  : "border-black/15 hover:border-black/40 dark:border-white/20 dark:hover:border-white/50"
-              }`}
-            >
-              {tab.label}
-            </button>
-          ))}
-        </div>
-        <label className="flex h-11 w-full max-w-xs items-center gap-2 rounded-xl border border-black/15 px-3 text-black/45 focus-within:border-[#ff5870] dark:border-white/15 dark:text-white/45">
-          <Search size={17} />
-          <input
-            type="search"
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-            placeholder="Search title or city"
-            aria-label="Search plans"
-            className="w-full bg-transparent text-sm text-black outline-none placeholder:text-black/40 dark:text-white dark:placeholder:text-white/40"
-          />
-        </label>
-      </div>
-
-      <AdminCard className="overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[760px] text-left text-sm">
-            <thead className="border-b border-black/10 text-[13px] text-black/50 dark:border-white/10 dark:text-white/50">
-              <tr>
-                <th className="px-5 py-3.5 font-medium">Plan</th>
-                <th className="px-5 py-3.5 font-medium">Host</th>
-                <th className="px-5 py-3.5 font-medium">When</th>
-                <th className="px-5 py-3.5 text-center font-medium">Requests</th>
-                <th className="px-5 py-3.5 font-medium">Status</th>
-              </tr>
-            </thead>
-            <tbody>
-              {plans === null &&
-                Array.from({ length: 5 }, (_, index) => (
-                  <tr key={index} className="border-b border-black/[0.06] last:border-0 dark:border-white/[0.06]">
-                    <td colSpan={5} className="px-5 py-4">
-                      <div className="h-10 animate-pulse rounded-lg bg-black/[0.04] dark:bg-white/[0.05]" />
-                    </td>
-                  </tr>
-                ))}
-              {plans?.length === 0 && (
-                <tr>
-                  <td colSpan={5} className="px-5 py-12 text-center text-black/50 dark:text-white/50">
-                    No plans found.
-                  </td>
-                </tr>
-              )}
-              {plans?.map((plan) => (
-                <tr key={plan.id} className="border-b border-black/[0.06] last:border-0 hover:bg-black/[0.015] dark:border-white/[0.06] dark:hover:bg-white/[0.02]">
-                  <td className="px-5 py-3.5">
-                    <div className="flex items-center gap-3">
-                      <span className="relative size-11 shrink-0 overflow-hidden rounded-lg bg-black/5 dark:bg-white/10">
-                        {plan.photos[0] && <Image src={plan.photos[0].url} alt="" fill sizes="44px" className="object-cover" />}
-                      </span>
-                      <span className="min-w-0">
-                        <span className="block max-w-[260px] truncate font-medium">{plan.title}</span>
-                        <span className="text-[13px] text-black/50 dark:text-white/50">
-                          {categories.label(plan.category)} · {plan.city}
-                        </span>
-                      </span>
-                    </div>
-                  </td>
-                  <td className="px-5 py-3.5">
-                    <span className="flex items-center gap-2.5">
-                      <Avatar name={plan.organizer.name} url={plan.organizer.avatarUrl} size={30} />
-                      <span className="max-w-[160px] truncate">{plan.organizer.name}</span>
-                    </span>
-                  </td>
-                  <td className="whitespace-nowrap px-5 py-3.5 text-black/70 dark:text-white/70">{formatPlanDateTime(plan.startsAt)}</td>
-                  <td className="px-5 py-3.5 text-center tabular-nums">{plan.requests}</td>
-                  <td className="px-5 py-3.5">
-                    <StatusPill tone={plan.state.tone}>{plan.state.label}</StatusPill>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </AdminCard>
-    </>
-  );
-}
+const TABS: { value: AdminPlanStatus; label: string }[] = [
+  { value: "ALL", label: "All" },
+  { value: "LIVE", label: "Live" },
+  { value: "MATCHED", label: "Matched" },
+  { value: "ENDED", label: "Ended" },
+  { value: "CANCELLED", label: "Cancelled" },
+];
+const SORTS: { value: AdminPlanSort; label: string }[] = [
+  { value: "NEWEST", label: "Newest first" },
+  { value: "OLDEST", label: "Oldest first" },
+  { value: "DATE_ASC", label: "Plan date, earliest" },
+  { value: "DATE_DESC", label: "Plan date, latest" },
+];
+const FILTERS = { status: TABS, sort: SORTS, category: null };
 
 export default function AdminPlansPage() {
   return (
     <>
-      <AdminPageHeader title="Plans" description="Every plan on WhyNot?, newest first." />
-      {/* useSearchParams needs a Suspense boundary. */}
-      <Suspense fallback={null}>
+      <AdminPageHeader title="Plans" description="Every plan members have posted. Open a plan to see its requests and match." />
+      <Suspense fallback={<ListPageFallback />}>
         <PlansTable />
       </Suspense>
+    </>
+  );
+}
+
+function PlansTable() {
+  const router = useRouter();
+  const categories = useCategories();
+  const list = useAdminList<AdminPlansPage, typeof FILTERS>("/api/admin/plans", FILTERS);
+  const { data, values } = list;
+  const [cancelling, setCancelling] = useState<AdminPlanRow | null>(null);
+
+  const categoryOptions = [
+    { value: "ALL", label: "All" },
+    ...categories.all.map((category) => ({ value: category.key, label: category.name })),
+  ];
+  // A key from the URL that isn't in the list (still loading, or deleted) keeps a readable label.
+  if (!categoryOptions.some((option) => option.value === values.category)) {
+    categoryOptions.push({ value: values.category, label: categories.label(values.category) });
+  }
+
+  return (
+    <>
+      <SummaryTiles
+        tiles={[
+          { label: "Total plans", icon: CalendarDays, tone: "coral", value: data?.counts.ALL },
+          { label: "Live now", icon: Radio, tone: "green", value: data?.counts.LIVE },
+          { label: "Matched", icon: Handshake, tone: "blue", value: data?.counts.MATCHED },
+          { label: "Cancelled", icon: CalendarX2, tone: "gray", value: data?.counts.CANCELLED },
+        ]}
+      />
+
+      <AdminCard className="mt-5 overflow-hidden">
+        <div className="px-4 pt-3 sm:px-5">
+          <AdminTabs
+            label="Filter plans"
+            tabs={TABS.map((tab) => ({ ...tab, count: data?.counts[tab.value] }))}
+            value={values.status}
+            onChange={(value) => list.setFilter("status", value)}
+          />
+        </div>
+        <ListToolbar
+          search={<AdminSearch value={list.search} onChange={list.setSearch} placeholder="Search by title, city or host" />}
+          onReset={list.isFiltered ? list.reset : undefined}
+        >
+          <AdminSelect
+            label="Category"
+            icon={LayoutGrid}
+            value={values.category}
+            options={categoryOptions}
+            onChange={(value) => list.setFilter("category", value)}
+          />
+          <AdminSelect label="Sort" icon={ArrowDownUp} value={values.sort} options={SORTS} onChange={(value) => list.setFilter("sort", value)} />
+        </ListToolbar>
+
+        <ListTable
+          list={list}
+          minWidth="min-w-[760px]"
+          columns={[
+            { label: "Plan" },
+            { label: "Host" },
+            { label: "When" },
+            { label: "Requests", className: "text-right" },
+            { label: "Status" },
+            { label: "Actions", className: "text-right" },
+          ]}
+          empty={{
+            icon: CalendarDays,
+            title: "No plans yet",
+            description: "Plans show up here once members post them.",
+            filteredTitle: "No plans match these filters",
+          }}
+        >
+          {data?.plans.map((plan) => (
+            <tr key={plan.id} onClick={() => router.push(`/admin/plans/${plan.id}`)} className={`cursor-pointer ${tableRow}`}>
+              <td className={cell}>
+                <div className="flex min-w-0 items-center gap-3">
+                  <span className="relative size-10 shrink-0 overflow-hidden rounded-lg bg-black/5 dark:bg-white/10">
+                    <PlanThumb url={plan.photos[0]?.url} sizes="40px" />
+                  </span>
+                  <div className="min-w-0 max-w-[260px]">
+                    <Link
+                      href={`/admin/plans/${plan.id}`}
+                      onClick={(event) => event.stopPropagation()}
+                      title={plan.title}
+                      className="block truncate font-medium hover:text-[#ff5870]"
+                    >
+                      {plan.title}
+                    </Link>
+                    <p className="truncate text-xs text-black/50 dark:text-white/50">
+                      {categories.label(plan.category)} · {plan.city}
+                    </p>
+                  </div>
+                </div>
+              </td>
+              <td className={cell} onClick={(event) => event.stopPropagation()}>
+                <PersonCell person={plan.organizer} />
+              </td>
+              <td className={`whitespace-nowrap text-black/60 dark:text-white/60 ${cell}`}>{formatPlanDateTime(plan.startsAt)}</td>
+              <td className={`text-right tabular-nums ${cell}`}>{plan.requests}</td>
+              <td className={cell}>
+                <StatusPill tone={plan.state.tone}>{plan.state.label}</StatusPill>
+              </td>
+              <td className={cell}>
+                <div className="flex justify-end gap-1" onClick={(event) => event.stopPropagation()}>
+                  {plan.state.label === "Live" && (
+                    <button
+                      type="button"
+                      aria-label={`Cancel ${plan.title}`}
+                      title="Cancel plan"
+                      onClick={() => setCancelling(plan)}
+                      className={`${iconButton} hover:!bg-[#ff5870]/10 hover:!text-[#e5364f]`}
+                    >
+                      <XCircle size={17} strokeWidth={1.8} />
+                    </button>
+                  )}
+                  <Link href={`/admin/plans/${plan.id}`} aria-label={`View ${plan.title}`} title="View details" className={iconButton}>
+                    <Eye size={17} strokeWidth={1.8} />
+                  </Link>
+                </div>
+              </td>
+            </tr>
+          ))}
+        </ListTable>
+      </AdminCard>
+
+      {cancelling && (
+        <CancelPlanModal
+          plan={cancelling}
+          onClose={() => setCancelling(null)}
+          onDone={() => {
+            setCancelling(null);
+            void list.reload();
+          }}
+        />
+      )}
     </>
   );
 }

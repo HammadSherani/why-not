@@ -3,7 +3,7 @@ import { ok, parseBody } from "@/server/http";
 import { requireAdmin } from "@/server/auth/admin";
 import { handleServiceError } from "@/server/errors";
 import { taxonomyService } from "@/server/services/taxonomy.service";
-import { taxonomyCreateSchema } from "@/server/validations/taxonomy.schema";
+import { taxonomyCreateSchema, taxonomyReorderSchema } from "@/server/validations/taxonomy.schema";
 
 /** Lists all categories with usage counts. */
 export async function GET() {
@@ -24,6 +24,20 @@ export async function POST(req: Request) {
   if (body.response) return body.response;
   try {
     return ok(await taxonomyService.create("category", body.data), HTTP_STATUS.CREATED);
+  } catch (error) {
+    return handleServiceError(error);
+  }
+}
+
+/** Saves the order users see. Body: { ids } with every category, in the new order. */
+export async function PUT(req: Request) {
+  const { response } = await requireAdmin();
+  if (response) return response;
+  const body = await parseBody(req, taxonomyReorderSchema);
+  if (body.response) return body.response;
+  try {
+    await taxonomyService.reorder("category", body.data.ids);
+    return ok({ reordered: true });
   } catch (error) {
     return handleServiceError(error);
   }

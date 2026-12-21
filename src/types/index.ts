@@ -332,6 +332,12 @@ export interface AdminTrashRow extends AdminUser {
   reportsCount: number;
 }
 
+/** "In the last N days" filter used by the admin lists. */
+export type AdminWithin = "ANY" | "7" | "30" | "90";
+
+/** Who deleted the account: an admin or the member. */
+export type AdminTrashBy = "ALL" | "ADMIN" | "SELF";
+
 export type AdminTrashSort = "DELETED_NEWEST" | "DELETED_OLDEST" | "NAME_ASC" | "NAME_DESC";
 
 /** GET /api/admin/trash */
@@ -340,6 +346,9 @@ export interface AdminTrashPage {
   total: number;
   page: number;
   pageSize: number;
+  counts: Record<AdminTrashBy, number>;
+  /** Deleted in the last 7 days. */
+  recent: number;
 }
 
 /** GET /api/admin/users/:id */
@@ -397,12 +406,24 @@ export type AdminActivityTone = "green" | "coral" | "blue" | "red" | "gray" | "p
 export interface AdminActivityItem {
   id: string;
   type: "PLAN" | "USER" | "REQUEST" | "MATCH" | "REPORT";
-  actor: { id: string; name: string; avatarUrl: string | null };
+  /** `href` is null when the account has no admin page (deleted, or the admin). */
+  actor: { id: string; name: string; avatarUrl: string | null; href: string | null };
   action: string;
   detail: string;
   status: { label: string; tone: AdminActivityTone };
   at: string;
   href: string;
+}
+
+export type AdminActivityType = "ALL" | AdminActivityItem["type"];
+
+/** GET /api/admin/activity */
+export interface AdminActivityPage {
+  items: AdminActivityItem[];
+  total: number;
+  page: number;
+  pageSize: number;
+  counts: Record<AdminActivityType, number>;
 }
 
 export interface AdminDashboard {
@@ -426,7 +447,109 @@ export interface AdminPlanRow {
   startsAt: string;
   createdAt: string;
   photos: Photo[];
-  organizer: { id: string; name: string; avatarUrl: string | null };
+  organizer: { id: string; name: string; avatarUrl: string | null; href: string | null };
   requests: number;
   state: { label: string; tone: AdminActivityTone };
+}
+
+export type AdminPlanStatus = "ALL" | "LIVE" | "MATCHED" | "ENDED" | "CANCELLED";
+export type AdminPlanSort = "NEWEST" | "OLDEST" | "DATE_ASC" | "DATE_DESC";
+
+/** GET /api/admin/plans */
+export interface AdminPlansPage {
+  plans: AdminPlanRow[];
+  total: number;
+  page: number;
+  pageSize: number;
+  counts: Record<AdminPlanStatus, number>;
+}
+
+export type AdminAnnouncementAudience = "ALL" | "VERIFIED" | "PENDING_KYC";
+
+export interface AdminAnnouncement {
+  id: string;
+  title: string;
+  body: string;
+  link: string | null;
+  sentAt: string;
+  recipients: number;
+  readCount: number;
+}
+
+export type AdminNotificationFilter = "ALL" | "ANNOUNCEMENT" | "KYC" | "PLANS";
+
+export interface AdminNotificationRow {
+  id: string;
+  type: NotificationType;
+  title: string;
+  body: string;
+  link: string | null;
+  readAt: string | null;
+  createdAt: string;
+  recipient: {
+    id: string;
+    name: string;
+    email: string;
+    avatarUrl: string | null;
+    href: string | null;
+  };
+}
+
+export type AdminNotificationRead = "ANY" | "READ" | "UNREAD";
+
+export interface AdminNotificationsPage {
+  items: AdminNotificationRow[];
+  total: number;
+  page: number;
+  pageSize: number;
+  counts: Record<AdminNotificationFilter, number>;
+  /** Of the notifications counted in `counts.ALL`. */
+  readCount: number;
+}
+
+export interface AdminPlanPerson {
+  id: string;
+  name: string;
+  email: string;
+  username: string | null;
+  avatarUrl: string | null;
+  verificationStatus: VerificationStatus;
+}
+
+export interface AdminPlanDetail {
+  id: string;
+  title: string;
+  description: string;
+  category: PlanCategory;
+  city: string;
+  venueName: string;
+  venueAddress: string | null;
+  startsAt: string;
+  durationMinutes: number | null;
+  organizerAge: number;
+  paymentSplit: PaymentSplit;
+  dressCode: string | null;
+  photos: Photo[];
+  status: PlanStatus;
+  viewCount: number;
+  createdAt: string;
+  updatedAt: string;
+  state: { label: string; tone: AdminActivityTone };
+  organizer: AdminPlanPerson;
+  match: {
+    id: string;
+    createdAt: string;
+    lastMessageAt: string | null;
+    lastMessagePreview: string | null;
+    messagesCount: number;
+    participant: AdminPlanPerson;
+  } | null;
+  requests: {
+    id: string;
+    status: RequestStatus;
+    message: string | null;
+    createdAt: string;
+    requester: AdminPlanPerson;
+  }[];
+  skipsCount: number;
 }

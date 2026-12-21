@@ -7,6 +7,7 @@ import { ageFrom } from "@/server/age";
 import { isObjectId } from "@/server/errors";
 import { blockState, blockedUserIds } from "@/server/services/safety.service";
 import type { CreatePlanInput, DiscoverQuery } from "@/server/validations/plan.schema";
+import { containsText } from "@/server/text-match";
 
 export class PlanError extends Error {
   constructor(
@@ -203,9 +204,9 @@ export const planService = {
         ...(query.payment && { paymentSplit: query.payment }),
         ...(query.q && {
           OR: [
-            { title: { contains: query.q, mode: "insensitive" as const } },
-            { description: { contains: query.q, mode: "insensitive" as const } },
-            { city: { contains: query.q, mode: "insensitive" as const } },
+            { title: containsText(query.q) },
+            { description: containsText(query.q) },
+            { city: containsText(query.q) },
           ],
         }),
       };

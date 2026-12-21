@@ -300,43 +300,42 @@ export default function CreateMyPlanPage() {
           </div>
         </Field>
 
-        <div className="grid gap-6 sm:grid-cols-2">
-          <Field
-            label="Plan title"
-            htmlFor={fieldId("title")}
-            error={shownError("title")}
-            counter={`${title.length} / ${PLAN_LIMITS.TITLE_MAX}`}
-          >
-            <input
-              id={fieldId("title")}
-              value={title}
-              maxLength={PLAN_LIMITS.TITLE_MAX}
-              onChange={(event) => edit("title", setTitle)(event.target.value)}
-              onBlur={touch("title")}
-              placeholder="Dinner at Casa Bella Madrid"
-              {...describedBy("title")}
-              className={`h-12 w-full rounded-md border bg-transparent px-4 text-sm text-black placeholder-black/40 outline-none dark:text-white dark:placeholder-white/50 ${borderClass(!!shownError("title"))}`}
-            />
-          </Field>
-          <Field
-            label="Short Description"
-            htmlFor={fieldId("description")}
-            error={shownError("description")}
-            counter={`${description.length} / ${PLAN_LIMITS.DESCRIPTION_MAX}`}
-          >
-            <textarea
-              id={fieldId("description")}
-              value={description}
-              maxLength={PLAN_LIMITS.DESCRIPTION_MAX}
-              onChange={(event) => edit("description", setDescription)(event.target.value)}
-              onBlur={touch("description")}
-              placeholder="Looking for company to enjoy authentic Italian cuisine together in a cozy and romantic setting."
-              rows={2}
-              {...describedBy("description")}
-              className={`w-full resize-none rounded-md border bg-transparent px-4 py-3 text-sm text-black placeholder-black/40 outline-none dark:text-white dark:placeholder-white/50 ${borderClass(!!shownError("description"))}`}
-            />
-          </Field>
-        </div>
+        <Field
+          label="Plan title"
+          htmlFor={fieldId("title")}
+          error={shownError("title")}
+          counter={`${title.length} / ${PLAN_LIMITS.TITLE_MAX}`}
+        >
+          <input
+            id={fieldId("title")}
+            value={title}
+            maxLength={PLAN_LIMITS.TITLE_MAX}
+            onChange={(event) => edit("title", setTitle)(event.target.value)}
+            onBlur={touch("title")}
+            placeholder="Dinner at Casa Bella Madrid"
+            {...describedBy("title")}
+            className={`h-12 w-full rounded-md border bg-transparent px-4 text-sm text-black placeholder-black/40 outline-none dark:text-white dark:placeholder-white/50 ${borderClass(!!shownError("title"))}`}
+          />
+        </Field>
+
+        <Field
+          label="Short Description"
+          htmlFor={fieldId("description")}
+          error={shownError("description")}
+          counter={`${description.length} / ${PLAN_LIMITS.DESCRIPTION_MAX}`}
+        >
+          <textarea
+            id={fieldId("description")}
+            value={description}
+            maxLength={PLAN_LIMITS.DESCRIPTION_MAX}
+            onChange={(event) => edit("description", setDescription)(event.target.value)}
+            onBlur={touch("description")}
+            placeholder="Looking for company to enjoy authentic Italian cuisine together in a cozy and romantic setting."
+            rows={4}
+            {...describedBy("description")}
+            className={`block w-full resize-none rounded-md border bg-transparent px-4 py-3 text-sm text-black placeholder-black/40 outline-none dark:text-white dark:placeholder-white/50 ${borderClass(!!shownError("description"))}`}
+          />
+        </Field>
 
         <div className="grid gap-6 sm:grid-cols-2">
           <Field label="Date" htmlFor={fieldId("date")}>

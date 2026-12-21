@@ -11,7 +11,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 
-export type SoonSection = "plans" | "reports" | "chats" | "notifications" | "audit-logs";
+export type SoonSection = "reports" | "chats";
 
 export interface AdminNavItem {
   label: string;
@@ -33,17 +33,17 @@ export const adminNavGroups: { label: string; items: AdminNavItem[] }[] = [
     items: [
       { label: "Users", href: "/admin/users", icon: UserRound, pendingBadge: true },
       { label: "Categories", href: "/admin/categories", icon: LayoutGrid },
+      { label: "Plans", href: "/admin/plans", icon: CalendarDays },
+      { label: "Notifications", href: "/admin/notifications", icon: Bell },
+      { label: "Audit Logs", href: "/admin/audit-logs", icon: History },
       { label: "Trash", href: "/admin/trash", icon: Trash2 },
     ],
   },
   {
     label: "Coming soon",
     items: [
-      { label: "Plans", href: "/admin/plans", icon: CalendarDays, soon: "plans" },
       { label: "Reports & Safety", href: "/admin/reports", icon: Flag, soon: "reports" },
       { label: "Chats", href: "/admin/chats", icon: MessageSquare, soon: "chats" },
-      { label: "Notifications", href: "/admin/notifications", icon: Bell, soon: "notifications" },
-      { label: "Audit Logs", href: "/admin/audit-logs", icon: History, soon: "audit-logs" },
     ],
   },
 ];
@@ -52,12 +52,6 @@ export const adminNavItems = adminNavGroups.flatMap((group) => group.items);
 
 /** What each planned section will do, shown on its "Coming soon" page. */
 export const soonSections: Record<SoonSection, { title: string; icon: LucideIcon; description: string; points: string[] }> = {
-  plans: {
-    title: "Plans",
-    icon: CalendarDays,
-    description: "Browse and moderate every plan on WhyNot? from one place.",
-    points: ["Search and filter plans by status", "See who requested and who matched", "Cancel plans that break the rules"],
-  },
   reports: {
     title: "Reports & Safety",
     icon: Flag,
@@ -69,18 +63,6 @@ export const soonSections: Record<SoonSection, { title: string; icon: LucideIcon
     icon: MessageSquare,
     description: "Chat moderation for matched users.",
     points: ["Look up a conversation from a report", "Spot spam and abuse patterns", "Read-only, with every access logged"],
-  },
-  notifications: {
-    title: "Notifications",
-    icon: Bell,
-    description: "Send announcements to users in the app and as push notifications.",
-    points: ["Announce to everyone or a group", "Schedule a message", "See delivery and open counts"],
-  },
-  "audit-logs": {
-    title: "Audit Logs",
-    icon: History,
-    description: "A full history of sign-ups, plans, matches and admin actions.",
-    points: ["Filter by type and date", "Who did what, and when", "Export for support cases"],
   },
 };
 

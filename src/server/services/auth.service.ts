@@ -7,6 +7,7 @@ import { createSession } from "@/server/auth/session";
 import { issueOtp, OtpCooldownError, verifyOtp } from "@/server/auth/otp";
 import type { LoginInput, SignupInput } from "@/server/validations/auth.schema";
 import { notDeleted } from "@/server/services/user.service";
+import { equalsText } from "@/server/text-match";
 
 const RESET_TOKEN_TTL = 15 * 60;
 
@@ -76,7 +77,7 @@ export const authService = {
     const identifier = input.identifier.toLowerCase();
     const user = await prisma.user.findFirst({
       where: {
-        OR: [{ email: identifier }, { username: { equals: input.identifier, mode: "insensitive" } }],
+        OR: [{ email: identifier }, { username: equalsText(input.identifier) }],
       },
     });
 

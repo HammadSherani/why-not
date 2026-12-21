@@ -42,3 +42,6 @@ next-env.d.ts
 
 # Firebase service account keys: their values live in .env
 *firebase-adminsdk*.json
+
+
+.claude/skills
