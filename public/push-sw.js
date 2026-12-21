@@ -1,6 +1,7 @@
 /* WhyNot? push service worker.
  * Firebase sends data-only messages ({ title, body, link, tag }); this worker shows them.
- * When a WhyNot? tab is open and focused, it tells that tab to refresh its bell instead.
+ * Open WhyNot? tabs are told too, so they refresh their bell. The only push not shown is a chat
+ * message while the user is looking at the chat page.
  */
 
 self.addEventListener("install", () => self.skipWaiting());
@@ -29,8 +30,12 @@ self.addEventListener("push", (event) => {
   event.waitUntil(
     self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((tabs) => {
       tabs.forEach((tab) => tab.postMessage({ type: "whynot:push", payload }));
-      const focused = tabs.some((tab) => tab.focused && tab.visibilityState === "visible");
-      if (focused) return undefined;
+      const isReadingChat =
+        payload.link.startsWith("/chat") &&
+        tabs.some(
+          (tab) => tab.focused && tab.visibilityState === "visible" && new URL(tab.url).pathname === "/chat",
+        );
+      if (isReadingChat) return undefined;
       return self.registration.showNotification(payload.title, {
         body: payload.body,
         icon: "/assets/logo.png",

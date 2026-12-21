@@ -62,7 +62,7 @@ export function schedulePush(userId: string, message: PushMessage, setting?: "ne
 /**
  * Sends a web push to every browser the user turned notifications on in.
  * Data-only message: the service worker (public/push-sw.js) shows it, so the
- * click opens our link and a focused tab just refreshes its bell instead.
+ * click opens our link and open tabs refresh their bell.
  */
 export async function sendPush(userId: string, message: PushMessage) {
   const firebase = firebaseApp();
