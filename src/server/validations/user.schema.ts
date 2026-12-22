@@ -75,7 +75,6 @@ export const updateUserSchema = z
       .object({
         newMatches: z.boolean(),
         chatMessages: z.boolean(),
-        marketing: z.boolean(),
         push: z.boolean(),
       })
       .partial(),

@@ -144,7 +144,7 @@ database** and the client **polls** for them.
 |---|---|---|---|
 | S1 | View own profile | Photos, bio, interests, verified badge, stats. | ✅ |
 | S2 | Edit profile | Bio ≤ 160, ≥ 1 photo, ≥ 1 interest; Save only when something changed. | ✅ |
-| S3 | Notification preferences | New matches, chat messages, marketing, push. | ✅ |
+| S3 | Notification preferences | New matches, chat messages, push. | ✅ |
 | S4 | Privacy: blocked users | List and unblock. | ✅ |
 | S5 | Legal pages | Terms, Privacy Policy, Community Guidelines. | 🟡 pages exist, **real legal text needed** |
 | S6 | View another user's profile | Only users you're allowed to see (not blocked, not deleted or suspended). | ✅ |

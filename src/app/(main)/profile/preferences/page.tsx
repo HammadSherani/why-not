@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import toast from "react-hot-toast";
-import { Bell, Mail, Megaphone, MessageCircle, Trash2, TriangleAlert } from "lucide-react";
+import { Bell, Mail, MessageCircle, Trash2, TriangleAlert } from "lucide-react";
 import SettingToggleRow from "@/components/ui/SettingToggleRow";
 import { clearMeCache, useMe } from "@/hooks/use-me";
 import { apiDelete, apiPatch, errorMessage } from "@/lib/api-client";
@@ -13,7 +13,6 @@ import type { NotificationSettings } from "@/types";
 const defaultNotifications: NotificationSettings = {
   newMatches: true,
   chatMessages: true,
-  marketing: false,
   push: true,
 };
 
@@ -119,13 +118,6 @@ export default function PreferencesPage() {
           description="Receive updates when new messages arrive."
           checked={notifications.chatMessages}
           onChange={(value) => setNotification("chatMessages", value)}
-        />
-        <SettingToggleRow
-          icon={Megaphone}
-          title="Marketing"
-          description="Occasional product news, tips, and offers."
-          checked={notifications.marketing}
-          onChange={(value) => setNotification("marketing", value)}
         />
       </div>
 

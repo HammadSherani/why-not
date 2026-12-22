@@ -27,7 +27,7 @@ const settingsRows = [
   {
     icon: SlidersHorizontal,
     title: "Preferences",
-    description: "Set your preferences for plans, privacy, and more",
+    description: "Choose what you get notified about, push alerts, and delete your account",
     href: "/profile/preferences",
   },
   {
@@ -39,8 +39,8 @@ const settingsRows = [
   {
     icon: Bell,
     title: "Notifications",
-    description: "Control what notifications you receive and how",
-    href: "/profile/preferences",
+    description: "See all your notifications in one place",
+    href: "/notifications",
   },
   {
     icon: FileText,

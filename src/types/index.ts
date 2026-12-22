@@ -29,7 +29,6 @@ export type VerificationStatus = "NONE" | "PENDING" | "VERIFIED" | "REJECTED";
 export interface NotificationSettings {
   newMatches: boolean;
   chatMessages: boolean;
-  marketing: boolean;
   push: boolean;
 }
 

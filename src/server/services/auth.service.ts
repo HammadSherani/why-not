@@ -171,6 +171,9 @@ export const authService = {
     if (!(await verifyPassword(currentPassword, user.passwordHash))) {
       throw new AuthError(400, "INVALID_CREDENTIALS", "Current password is incorrect");
     }
+    if (currentPassword === newPassword) {
+      throw new AuthError(400, "SAME_PASSWORD", "Your new password must be different from the current one");
+    }
     const updated = await prisma.user.update({
       where: { id: user.id },
       data: { passwordHash: await hashPassword(newPassword), tokenVersion: { increment: 1 } },

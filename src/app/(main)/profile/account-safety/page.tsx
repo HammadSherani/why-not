@@ -46,6 +46,10 @@ export default function AccountSafetyPage() {
       toast.error("New passwords do not match");
       return;
     }
+    if (newPassword === currentPassword) {
+      toast.error("Your new password must be different from the current one");
+      return;
+    }
 
     setIsUpdatingPassword(true);
     const result = await apiPost("/api/auth/change-password", { currentPassword, newPassword });

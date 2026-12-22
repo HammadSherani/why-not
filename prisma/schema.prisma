@@ -114,7 +114,6 @@ type SocialLinks {
 type NotificationSettings {
   newMatches   Boolean @default(true)
   chatMessages Boolean @default(true)
-  marketing    Boolean @default(false)
   push         Boolean @default(true)
 }
 
