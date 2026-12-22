@@ -1,9 +1,9 @@
 "use client";
 
 import Image from "next/image";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState, type ComponentProps, type FormEvent } from "react";
 import toast from "react-hot-toast";
-import { KeyRound, ShieldCheck, UserX } from "lucide-react";
+import { Eye, EyeOff, KeyRound, ShieldCheck, UserX } from "lucide-react";
 import SettingToggleRow from "@/components/ui/SettingToggleRow";
 import { useMe } from "@/hooks/use-me";
 import { apiDelete, apiGet, apiPatch, apiPost, errorMessage } from "@/lib/api-client";
@@ -105,33 +105,15 @@ export default function AccountSafetyPage() {
         <form onSubmit={handleUpdatePassword} className="mt-4 grid gap-4 sm:grid-cols-2">
           <label className="sm:col-span-2">
             <span className="mb-2 block text-sm font-medium">Current Password</span>
-            <input
-              type="password"
-              autoComplete="current-password"
-              value={currentPassword}
-              onChange={(event) => setCurrentPassword(event.target.value)}
-              className="h-11 w-full rounded-md border border-black/15 bg-white px-4 text-sm outline-none focus:border-[#ff6670] dark:border-white/15 dark:bg-white/[0.03]"
-            />
+            <PasswordInput autoComplete="current-password" value={currentPassword} onChange={(event) => setCurrentPassword(event.target.value)} />
           </label>
           <label>
             <span className="mb-2 block text-sm font-medium">New Password</span>
-            <input
-              type="password"
-              autoComplete="new-password"
-              value={newPassword}
-              onChange={(event) => setNewPassword(event.target.value)}
-              className="h-11 w-full rounded-md border border-black/15 bg-white px-4 text-sm outline-none focus:border-[#ff6670] dark:border-white/15 dark:bg-white/[0.03]"
-            />
+            <PasswordInput autoComplete="new-password" value={newPassword} onChange={(event) => setNewPassword(event.target.value)} />
           </label>
           <label>
             <span className="mb-2 block text-sm font-medium">Confirm New Password</span>
-            <input
-              type="password"
-              autoComplete="new-password"
-              value={confirmPassword}
-              onChange={(event) => setConfirmPassword(event.target.value)}
-              className="h-11 w-full rounded-md border border-black/15 bg-white px-4 text-sm outline-none focus:border-[#ff6670] dark:border-white/15 dark:bg-white/[0.03]"
-            />
+            <PasswordInput autoComplete="new-password" value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} />
           </label>
           <button
             type="submit"
@@ -195,6 +177,29 @@ export default function AccountSafetyPage() {
           </p>
         )}
       </div>
+    </div>
+  );
+}
+
+/** Password field with a show/hide (eye) toggle. */
+function PasswordInput(props: Omit<ComponentProps<"input">, "type" | "className">) {
+  const [visible, setVisible] = useState(false);
+  return (
+    <div className="relative">
+      <input
+        {...props}
+        type={visible ? "text" : "password"}
+        className="h-11 w-full rounded-md border border-black/15 bg-white pl-4 pr-11 text-sm outline-none focus:border-[#ff6670] dark:border-white/15 dark:bg-white/[0.03]"
+      />
+      <button
+        type="button"
+        onClick={() => setVisible((shown) => !shown)}
+        aria-label={visible ? "Hide password" : "Show password"}
+        aria-pressed={visible}
+        className="absolute inset-y-0 right-0 flex w-11 items-center justify-center rounded-r-md text-black/60 transition-colors hover:text-black focus-visible:outline focus-visible:outline-1 focus-visible:outline-[#ff5870] dark:text-white/60 dark:hover:text-white"
+      >
+        {visible ? <EyeOff size={16} /> : <Eye size={16} />}
+      </button>
     </div>
   );
 }
