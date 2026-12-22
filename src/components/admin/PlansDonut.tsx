@@ -6,10 +6,11 @@ const STROKE = 22;
 const RADIUS = (SIZE - STROKE) / 2;
 const CIRCUMFERENCE = 2 * Math.PI * RADIUS;
 
+// Brand palette: live = brand pink, completed = soft pink, cancelled = ink (light in dark mode).
 const segments = [
-  { key: "live", label: "Live", color: "#3ecf6e", dot: "bg-[#3ecf6e]" },
-  { key: "completed", label: "Completed", color: "#94a3b8", dot: "bg-[#94a3b8]" },
-  { key: "cancelled", label: "Cancelled", color: "#ff5870", dot: "bg-[#ff5870]" },
+  { key: "live", label: "Live", stroke: "stroke-[#ff5870]", dot: "bg-[#ff5870]" },
+  { key: "completed", label: "Completed", stroke: "stroke-[#ffb3c0] dark:stroke-[#ffb3c0]/80", dot: "bg-[#ffb3c0]" },
+  { key: "cancelled", label: "Cancelled", stroke: "stroke-[#141414] dark:stroke-white/70", dot: "bg-[#141414] dark:bg-white/70" },
 ] as const;
 
 type Counts = { total: number; live: number; completed: number; cancelled: number };
@@ -31,7 +32,7 @@ export default function PlansDonut({ plans, loading }: { plans: Counts | undefin
           <svg width={SIZE} height={SIZE} viewBox={`0 0 ${SIZE} ${SIZE}`} role="img" aria-label={`${total} plans in total`}>
             <circle cx={SIZE / 2} cy={SIZE / 2} r={RADIUS} fill="none" strokeWidth={STROKE} className="stroke-[#fde6e5] dark:stroke-white/10" />
             {total > 0 &&
-              segments.map(({ key, color }) => {
+              segments.map(({ key, stroke }) => {
                 const value = plans![key];
                 if (!value) return null;
                 const length = (value / total) * CIRCUMFERENCE;
@@ -42,7 +43,7 @@ export default function PlansDonut({ plans, loading }: { plans: Counts | undefin
                     cy={SIZE / 2}
                     r={RADIUS}
                     fill="none"
-                    stroke={color}
+                    className={stroke}
                     strokeWidth={STROKE}
                     strokeDasharray={`${length} ${CIRCUMFERENCE - length}`}
                     strokeDashoffset={-offset}

@@ -101,6 +101,17 @@ npm run seed:admin
 Running it again updates the password. It refuses to create a second admin, and the app has
 no way to promote a user.
 
+To start from a fresh, filled database (admin, categories, interests, one verified demo user
+`SEED_USER_EMAIL` with 10 upcoming plans), set `SEED_USER_PASSWORD` in `.env`, then:
+
+```bash
+npm run seed              # only on an empty database
+npm run seed -- --reset   # DELETES ALL DATA first, then seeds
+```
+
+Photos are uploaded to the demo user's Cloudinary folder before anything is deleted. `--reset`
+does not remove old images from Cloudinary.
+
 ## Push notifications (Firebase)
 
 In-app notifications are stored and polled (no sockets on Vercel). Web push is added on top with Firebase Cloud Messaging and stays off until these `.env` values are set:
