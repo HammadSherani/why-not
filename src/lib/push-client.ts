@@ -1,5 +1,5 @@
 
-import { apiPost, apiRequest } from "@/lib/api-client";
+import { apiGet, apiPost, apiRequest } from "@/lib/api-client";
 import { firebaseWebConfig as config } from "@/config/firebase-web";
 
 /** Browser side of web push (Firebase Cloud Messaging). Uses Firebase's default web push key. */
@@ -38,36 +38,63 @@ export async function pushStatus(): Promise<PushStatus> {
   return localStorage.getItem(FID_KEY) ? "on" : "off";
 }
 
-/** Registers this browser with FCM and stores its installation ID for the signed-in user. */
-async function registerDevice() {
-  const [{ getApps, initializeApp }, { getMessaging, onRegistered, register }] = await Promise.all([
-    import("firebase/app"),
-    import("firebase/messaging"),
-  ]);
+async function loadMessaging() {
+  const [{ getApps, initializeApp }, messagingSdk] = await Promise.all([import("firebase/app"), import("firebase/messaging")]);
   const app = getApps().find((existing) => existing.name === "whynot") ?? initializeApp(config, "whynot");
-  const messaging = getMessaging(app);
-  const serviceWorkerRegistration = await navigator.serviceWorker.register(SW_URL, { scope: "/" });
-  await navigator.serviceWorker.ready;
+  return { sdk: messagingSdk, messaging: messagingSdk.getMessaging(app) };
+}
 
-  // Firebase Messaging v13 requires an `onRegistered` handler to be attached before `register()` is called.
-  let registeredFid = "";
-  const stop = onRegistered(messaging, (fid) => {
-    registeredFid = fid;
-  });
-  try {
-    await register(messaging, { serviceWorkerRegistration });
-  } finally {
-    stop();
-  }
-  if (!registeredFid) {
-    throw new Error("Could not register this browser for push notifications");
-  }
+/**
+ * Forgets this browser's push registration everywhere: at Firebase, in Firebase's local cache, and
+ * the browser's push subscription. Firebase alone would keep reusing a dead subscription (after a
+ * permission reset or cleared site data) and every push to it would be refused.
+ */
+async function resetRegistration() {
+  const { sdk, messaging } = await loadMessaging();
+  const serviceWorkerRegistration = await navigator.serviceWorker.getRegistration(SW_URL);
+  if (!serviceWorkerRegistration) return;
+  // unregister() needs to know our worker, or Firebase would install its own default one.
+  (messaging as unknown as { swRegistration?: ServiceWorkerRegistration }).swRegistration = serviceWorkerRegistration;
+  await sdk.unregister(messaging).catch((error) => console.warn("Push unregister failed", error));
+  const subscription = await serviceWorkerRegistration.pushManager.getSubscription();
+  await subscription?.unsubscribe().catch(() => false);
+}
 
-  const result = await apiPost("/api/me/push", { fid: registeredFid });
-  if (!result.success) throw new Error(result.error);
-  localStorage.setItem(FID_KEY, registeredFid);
-  sessionStorage.setItem(SYNCED_KEY, "1");
-  notifyStatusChange();
+let pending: Promise<void> | null = null;
+
+/**
+ * Registers this browser with FCM and stores its installation ID for the signed-in user.
+ * `fresh`: throw away the old registration first. One at a time: Firebase reports the result
+ * through a single handler, so two overlapping calls would lose each other's answer.
+ */
+function registerDevice(fresh = false): Promise<void> {
+  const run = async () => {
+    if (fresh) await resetRegistration();
+    const { sdk, messaging } = await loadMessaging();
+    const serviceWorkerRegistration = await navigator.serviceWorker.register(SW_URL, { scope: "/" });
+    await navigator.serviceWorker.ready;
+
+    // Firebase Messaging v13 requires an `onRegistered` handler to be attached before `register()` is called.
+    let registeredFid = "";
+    const stop = sdk.onRegistered(messaging, (fid) => {
+      registeredFid = fid;
+    });
+    try {
+      await sdk.register(messaging, { serviceWorkerRegistration });
+    } finally {
+      stop();
+    }
+    if (!registeredFid) throw new Error("Could not register this browser for push notifications");
+
+    const result = await apiPost("/api/me/push", { fid: registeredFid });
+    if (!result.success) throw new Error(result.error);
+    localStorage.setItem(FID_KEY, registeredFid);
+    sessionStorage.setItem(SYNCED_KEY, "1");
+    notifyStatusChange();
+  };
+  const next = (pending ?? Promise.resolve()).catch(() => undefined).then(run);
+  pending = next;
+  return next;
 }
 
 /** Asks for permission (must run from a click) and turns push on. Returns the new status. */
@@ -80,7 +107,7 @@ export async function enablePush(): Promise<PushStatus> {
     return "denied";
   }
   if (permission !== "granted") return "off";
-  await registerDevice();
+  await registerDevice(true);
   return "on";
 }
 
@@ -92,7 +119,10 @@ export async function syncPush() {
   try {
     if (sessionStorage.getItem(SYNCED_KEY) && localStorage.getItem(FID_KEY)) return;
     if (!isConfigured() || Notification.permission !== "granted" || !(await browserSupportsPush())) return;
-    await registerDevice();
+    // A browser the server dropped (its push service refused it) starts over with a new subscription.
+    const fid = localStorage.getItem(FID_KEY);
+    const known = fid ? await apiGet<{ registered: boolean }>(`/api/me/push?fid=${encodeURIComponent(fid)}`) : null;
+    await registerDevice(!!known?.success && !known.data.registered);
   } catch (error) {
     console.warn("Push sync failed", error);
   }
@@ -106,6 +136,7 @@ export async function detachPush() {
   localStorage.removeItem(FID_KEY);
   notifyStatusChange();
   await apiRequest("DELETE", "/api/me/push", { fid }).catch(() => undefined);
+  await resetRegistration().catch(() => undefined);
 }
 
 /** Calls `onPush` when the service worker receives a push while this tab is open. */

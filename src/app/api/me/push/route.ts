@@ -1,9 +1,22 @@
-import { ok, parseBody } from "@/server/http";
+import { ok, parseBody, parseQuery } from "@/server/http";
 import { requireUser } from "@/server/auth/access";
 import { handleServiceError } from "@/server/errors";
 import { prisma } from "@/lib/prisma";
 import { limit, rateRules } from "@/server/rate-limit";
 import { pushDeviceSchema } from "@/server/validations/notification.schema";
+
+/**
+ * Is this browser still on the push list? The server drops a browser when the push service
+ * refuses it (subscription revoked), and the browser then registers again from scratch.
+ */
+export async function GET(req: Request) {
+  const { user, response } = await requireUser();
+  if (response) return response;
+  const query = parseQuery(req, pushDeviceSchema);
+  if (query.response) return query.response;
+  const device = await prisma.pushDevice.findFirst({ where: { fid: query.data.fid, userId: user.id }, select: { id: true } });
+  return ok({ registered: !!device });
+}
 
 /** Turn push on for this browser: stores its Firebase installation ID for the signed-in user. */
 export async function POST(req: Request) {

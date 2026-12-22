@@ -20,6 +20,8 @@ const STALE_CODES = new Set([
   "messaging/invalid-registration-token",
   "messaging/invalid-argument",
 ]);
+/** The browser's own push service refused: its subscription was revoked (permission reset, site data cleared). */
+const isRevoked = (message: string) => /THIRD_PARTY_PERMISSION_DENIED|UNREGISTERED|NOT_FOUND/.test(message);
 
 let app: App | null | undefined;
 
@@ -81,7 +83,7 @@ export async function sendPush(userId: string, message: PushMessage) {
   const stale: string[] = [];
   result.responses.forEach((response, index) => {
     if (response.success || !response.error) return;
-    if (STALE_CODES.has(response.error.code)) {
+    if (STALE_CODES.has(response.error.code) || isRevoked(response.error.message)) {
       stale.push(fids[index]);
     } else {
       console.warn("Push send failed", { code: response.error.code, message: response.error.message });
