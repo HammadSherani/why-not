@@ -6,7 +6,6 @@ import { signToken, verifyToken } from "@/server/auth/jwt";
 import { createSession } from "@/server/auth/session";
 import { issueOtp, OtpCooldownError, verifyOtp } from "@/server/auth/otp";
 import type { LoginInput, SignupInput } from "@/server/validations/auth.schema";
-import { notDeleted } from "@/server/services/user.service";
 import { equalsText } from "@/server/text-match";
 
 const RESET_TOKEN_TTL = 15 * 60;
@@ -25,8 +24,29 @@ export class AuthError extends Error {
   }
 }
 
-function findActiveByEmail(email: string) {
-  return prisma.user.findFirst({ where: { AND: [{ email }, notDeleted] } });
+/**
+ * A deleted or deactivated account can't sign in, get codes or reset its password.
+ * Returns the error to show, or null when the account can be used.
+ */
+function blockedAccountError(user: Pick<User, "deletedAt" | "deletedReason" | "suspendedAt">) {
+  if (user.deletedAt) {
+    const selfDeleted = user.deletedReason === "Deleted by user";
+    return new AuthError(
+      403,
+      "ACCOUNT_DELETED",
+      selfDeleted
+        ? "You deleted this account, so you can't sign in or reset its password. Contact support if you want it restored."
+        : "This account has been deleted by an admin, so you can't sign in or reset its password. Contact support if you think this is a mistake."
+    );
+  }
+  if (user.suspendedAt) {
+    return new AuthError(
+      403,
+      "ACCOUNT_SUSPENDED",
+      "Your account has been deactivated by the WhyNot? team. Contact support if you think this is a mistake."
+    );
+  }
+  return null;
 }
 
 export const authService = {
@@ -86,24 +106,8 @@ export const authService = {
       throw new AuthError(401, "INVALID_CREDENTIALS", "Incorrect email/username or password");
     }
 
-    if (user.deletedAt) {
-      const selfDeleted = user.deletedReason === "Deleted by user";
-      throw new AuthError(
-        403,
-        "ACCOUNT_DELETED",
-        selfDeleted
-          ? "You deleted your account. Contact support if you want to restore it."
-          : "Your account has been deleted by an admin. Contact support if you think this is a mistake."
-      );
-    }
-
-    if (user.suspendedAt) {
-      throw new AuthError(
-        403,
-        "ACCOUNT_SUSPENDED",
-        "Your account has been deactivated by the WhyNot? team. Contact support if you think this is a mistake."
-      );
-    }
+    const blocked = blockedAccountError(user);
+    if (blocked) throw blocked;
 
     if (!user.emailVerified) {
       await issueOtp(user.email, "SIGNUP").catch(() => {}); // cooldown is fine: a code is already on its way
@@ -119,10 +123,20 @@ export const authService = {
     return { twoFactorRequired: false as const, user };
   },
 
-  /** Sends a new code. For RESET_PASSWORD it silently does nothing for unknown emails. */
+  /**
+   * Sends a new code. Deleted and deactivated accounts get a clear error instead of a code.
+   * (Sign-up already says whether an email is registered, so hiding it here would protect nothing.)
+   */
   async sendOtp(email: string, purpose: OtpPurpose) {
-    const user = await findActiveByEmail(email);
-    if (!user) return;
+    const user = await prisma.user.findUnique({ where: { email } });
+    if (!user) {
+      if (purpose === "RESET_PASSWORD") {
+        throw new AuthError(404, "NO_ACCOUNT", "We couldn't find an account with this email. Check the spelling or sign up.");
+      }
+      return;
+    }
+    const blocked = blockedAccountError(user);
+    if (blocked) throw blocked;
     if (purpose === "SIGNUP" && user.emailVerified) return;
     await issueOtp(email, purpose);
   },
@@ -133,8 +147,10 @@ export const authService = {
    */
   async verifyOtp(email: string, purpose: OtpPurpose, code: string, remember = false) {
     const invalid = new AuthError(400, "INVALID_CODE", "The code is invalid or has expired");
-    const user = await findActiveByEmail(email);
+    const user = await prisma.user.findUnique({ where: { email } });
     if (!user) throw invalid;
+    const blocked = blockedAccountError(user);
+    if (blocked) throw blocked;
     if (!(await verifyOtp(email, purpose, code))) throw invalid;
 
     if (purpose === "RESET_PASSWORD") {
@@ -155,9 +171,11 @@ export const authService = {
     const payload = await verifyToken(resetToken, "reset");
     const user = payload && (await prisma.user.findUnique({ where: { id: payload.sub } }));
     // tokenVersion check makes the reset token single-use.
-    if (!payload || !user || user.deletedAt || user.tokenVersion !== payload.tv) {
+    if (!payload || !user || user.tokenVersion !== payload.tv) {
       throw new AuthError(400, "INVALID_RESET_TOKEN", "This reset link has expired. Please start again.");
     }
+    const blocked = blockedAccountError(user);
+    if (blocked) throw blocked;
 
     const updated = await prisma.user.update({
       where: { id: user.id },

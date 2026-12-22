@@ -4,7 +4,7 @@ import { authService } from "@/server/services/auth.service";
 import { sendOtpSchema } from "@/server/validations/auth.schema";
 import { clientIp, limit, rateRules } from "@/server/rate-limit";
 
-/** (Re)sends a code. Always reports success for unknown emails so accounts can't be enumerated. */
+/** (Re)sends a code. Deleted, deactivated and (for password reset) unknown accounts get a clear error. */
 export async function POST(req: Request) {
   const { data, response } = await parseBody(req, sendOtpSchema);
   if (response) return response;

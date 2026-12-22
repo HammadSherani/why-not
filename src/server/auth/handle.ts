@@ -1,6 +1,6 @@
 import { HTTP_STATUS } from "@/constants";
 import { fail } from "@/server/http";
-import { OtpCooldownError } from "@/server/auth/otp";
+import { OtpCooldownError, OtpDeliveryError } from "@/server/auth/otp";
 import { formatWait } from "@/server/rate-limit";
 import { AuthError } from "@/server/services/auth.service";
 
@@ -15,6 +15,9 @@ export function handleAuthError(error: unknown) {
     );
     response.headers.set("Retry-After", String(error.retryAfterSeconds));
     return response;
+  }
+  if (error instanceof OtpDeliveryError) {
+    return fail(HTTP_STATUS.SERVICE_UNAVAILABLE, error.message, { code: "EMAIL_NOT_SENT" });
   }
   console.error(error);
   return fail(HTTP_STATUS.INTERNAL_SERVER_ERROR, "Something went wrong. Please try again.");
