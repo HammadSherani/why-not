@@ -99,6 +99,17 @@ export interface PlanPrivate extends PlanSummary {
   venueAddress: string | null;
 }
 
+/** A plan the signed-in user asked to join, for the Requested page. */
+export type RequestedState = "PENDING" | "ACCEPTED" | "DECLINED" | "WITHDRAWN" | "CLOSED";
+export interface RequestedPlan {
+  id: string;
+  state: RequestedState;
+  requestedAt: string;
+  /** Set once accepted: the chat with the organizer. */
+  matchId: string | null;
+  plan: PlanSummary;
+}
+
 export interface JoinRequest {
   id: string;
   message: string | null;

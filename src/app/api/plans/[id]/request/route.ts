@@ -25,3 +25,17 @@ export async function POST(req: Request, { params }: Params) {
     return handlePlanError(error);
   }
 }
+
+/** Take back a request the organizer hasn't answered yet. */
+export async function DELETE(_req: Request, { params }: Params) {
+  const { user, response: denied } = await requireVerifiedUser();
+  if (denied) return denied;
+  const { id } = await params;
+
+  try {
+    await planService.withdrawRequest(id, user.id);
+    return ok({ withdrawn: true });
+  } catch (error) {
+    return handlePlanError(error);
+  }
+}

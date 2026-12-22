@@ -69,6 +69,11 @@ const requesterSelect = {
 } satisfies Prisma.UserSelect;
 
 
+/** Where a request the user sent stands, as the Requested page shows it. */
+export type RequestedState = "PENDING" | "ACCEPTED" | "DECLINED" | "WITHDRAWN" | "CLOSED";
+/** The Requested page shows this many of the newest requests. */
+const REQUESTED_LIMIT = 100;
+
 /** Local hour of a UTC date for a client whose Date#getTimezoneOffset() is `tz` minutes. */
 const localHour = (date: Date, tz: number) => new Date(date.getTime() - tz * 60_000).getUTCHours();
 
@@ -293,6 +298,66 @@ export const planService = {
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") throw alreadyRequested();
       throw error;
     }
+  },
+
+  /**
+   * Plans the user asked to join (right swipes), newest first, with where each request stands.
+   * Plans are loaded in a batch rather than through the relation, so a purged plan can't break the list.
+   */
+  async listRequested(requesterId: string) {
+    const requests = await prisma.planRequest.findMany({
+      where: { requesterId },
+      select: { id: true, planId: true, status: true, createdAt: true, match: { select: { id: true } } },
+      orderBy: { createdAt: "desc" },
+      take: REQUESTED_LIMIT,
+    });
+    const [plans, blocked] = await Promise.all([
+      prisma.plan.findMany({ where: { id: { in: requests.map((r) => r.planId) } }, select: { ...publicPlanSelect, organizerId: true } }),
+      blockedUserIds(requesterId),
+    ]);
+    const planById = new Map(plans.map((plan) => [plan.id, plan]));
+    const now = new Date();
+
+    return requests.flatMap(({ planId, match, ...request }) => {
+      const found = planById.get(planId);
+      // Gone, or by someone blocked either way: leave it out, as everywhere else.
+      if (!found) return [];
+      const { organizerId, ...plan } = found;
+      if (blocked.includes(organizerId)) return [];
+      const closed = plan.status !== "ACTIVE" || plan.startsAt < now;
+      // A cancelled plan declines its waiting requests; that reads as "closed", not as a no from the organizer.
+      const state: RequestedState =
+        request.status === "ACCEPTED"
+          ? "ACCEPTED"
+          : request.status === "CANCELLED"
+            ? "WITHDRAWN"
+            : plan.status === "CANCELLED" || (request.status === "PENDING" && closed)
+              ? "CLOSED"
+              : request.status === "REJECTED"
+                  ? "DECLINED"
+                : "PENDING";
+      return [{ id: request.id, state, requestedAt: request.createdAt, matchId: match?.id ?? null, plan }];
+    });
+  },
+
+  /**
+   * Takes back a request that the organizer hasn't answered yet. The request is removed, so the plan
+   * comes back to Discover and the user may ask again later.
+   */
+  async withdrawRequest(planId: string, requesterId: string) {
+    if (!isObjectId(planId)) throw notFound();
+    const { count } = await prisma.planRequest.deleteMany({ where: { planId, requesterId, status: "PENDING" } });
+    if (count > 0) return;
+    const request = await prisma.planRequest.findUnique({
+      where: { planId_requesterId: { planId, requesterId } },
+      select: { status: true },
+    });
+    if (!request) throw new PlanError(404, "REQUEST_NOT_FOUND", "You haven't asked to join this plan");
+    throw new PlanError(
+      409,
+      "REQUEST_ANSWERED",
+      request.status === "ACCEPTED" ? "This request was already accepted. Open the chat instead." : "This request was already answered"
+    );
   },
 
   /** Left swipe: hide this plan from the viewer's feed. Idempotent. */

@@ -244,7 +244,7 @@ export default function DiscoverPage() {
 
     const action = apiPost(`/api/plans/${plan.id}/${direction === "right" ? "request" : "skip"}`, {}).then((result) => {
       if (!result.success) toast.error(errorMessage(result));
-      else if (direction === "right") toast.success(`Request sent to ${plan.organizer.firstName}`);
+      else if (direction === "right") toast.success(`Request sent to ${plan.organizer.firstName}. See it in Plans → Requested.`);
       else showUndoSkip(plan.id, action);
     });
     pendingActions.current.push(action);
@@ -913,6 +913,10 @@ function EmptyDeck({
         Your own plans and plans you&apos;ve asked to join don&apos;t appear here.{" "}
         <Link href="/plan/my-plan" className="underline underline-offset-2 hover:text-black dark:hover:text-white">
           See My Plans
+        </Link>{" "}
+        ·{" "}
+        <Link href="/plan/requested" className="underline underline-offset-2 hover:text-black dark:hover:text-white">
+          Requested
         </Link>
       </p>
     </div>
