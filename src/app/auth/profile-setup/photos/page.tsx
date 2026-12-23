@@ -7,7 +7,8 @@ import { useEffect, useState, type CSSProperties, type ChangeEvent, type DragEve
 import toast from "react-hot-toast";
 import SetupSkeleton from "@/components/profile-setup/SetupSkeleton";
 import { useMe } from "@/hooks/use-me";
-import { apiPatch, errorMessage, MAX_IMAGE_BYTES, uploadImage } from "@/lib/api-client";
+import { apiPatch, errorMessage, uploadImage } from "@/lib/api-client";
+import { IMAGE_ACCEPT, IMAGE_RULES_HINT, imageFileError } from "@/lib/image-validation";
 import { isProfileBasicsComplete } from "@/lib/kyc";
 import { cn } from "@/lib/utils";
 import type { Me, Photo } from "@/types";
@@ -83,10 +84,12 @@ function ProfilePhotosForm({ me, onSaved }: { me: Me; onSaved: (me: Me) => void 
     const files = Array.from(fileList);
     if (!files.length) return;
 
-    const valid = files.filter((file) => file.type.startsWith("image/") && file.size <= MAX_IMAGE_BYTES);
-    if (valid.length < files.length) {
-      toast.error(`${plural(files.length - valid.length, "file")} skipped: only images up to 5MB are allowed`);
-    }
+    // Quick checks first, so a wrong file is named with the reason instead of failing mid-upload.
+    const valid = files.filter((file) => {
+      const problem = imageFileError(file);
+      if (problem) toast.error(`${file.name}: ${problem}`);
+      return !problem;
+    });
     if (!valid.length) return;
 
     if (slotsLeft === 0) {
@@ -248,7 +251,7 @@ function ProfilePhotosForm({ me, onSaved }: { me: Me; onSaved: (me: Me) => void 
               {isDragging ? "Drop your photos here" : "Drag & drop photos, or click to choose"}
             </span>
             <span className="mt-1 text-[11px] text-[#666]">
-              Select several at once · JPG, PNG up to 5MB ·{" "}
+              Select several at once · {IMAGE_RULES_HINT} ·{" "}
               {slotsLeft === 0 ? "Photo limit reached" : `${plural(slotsLeft, "photo")} left`}
             </span>
             {!avatar && slotsLeft > 0 && (
@@ -256,7 +259,7 @@ function ProfilePhotosForm({ me, onSaved }: { me: Me; onSaved: (me: Me) => void 
             )}
             <input
               type="file"
-              accept="image/*"
+              accept={IMAGE_ACCEPT}
               multiple
               onChange={onPick}
               disabled={slotsLeft === 0}
@@ -291,7 +294,7 @@ function ProfilePhotosForm({ me, onSaved }: { me: Me; onSaved: (me: Me) => void 
                 <label className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-md border border-[#cfcfcf] px-3 text-xs text-[#444] hover:border-[#ff6670] hover:text-[#ff5870]">
                   <RefreshCw size={14} />
                   {avatar ? "Replace" : "Upload"}
-                  <input type="file" accept="image/*" onChange={replaceProfilePhoto} className="sr-only" />
+                  <input type="file" accept={IMAGE_ACCEPT} onChange={replaceProfilePhoto} className="sr-only" />
                 </label>
                 {avatar && (
                   <button
@@ -352,7 +355,7 @@ function ProfilePhotosForm({ me, onSaved }: { me: Me; onSaved: (me: Me) => void 
                 <label className="flex aspect-square cursor-pointer flex-col items-center justify-center rounded-lg border border-dashed border-[#bdbdbd] text-[#666] transition-colors hover:border-[#ff6670] hover:text-[#ff5870]">
                   <Plus size={18} />
                   <span className="mt-1 text-[10px]">Add Photos</span>
-                  <input type="file" accept="image/*" multiple onChange={onPick} className="sr-only" />
+                  <input type="file" accept={IMAGE_ACCEPT} multiple onChange={onPick} className="sr-only" />
                 </label>
               )}
             </div>

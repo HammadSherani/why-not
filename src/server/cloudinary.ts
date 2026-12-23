@@ -1,4 +1,5 @@
 import { createHash } from "crypto";
+import { IMAGE_FORMATS, IMAGE_MAX_SIDE } from "@/lib/image-validation";
 import { env } from "@/config/env";
 
 /**
@@ -38,18 +39,24 @@ export function userFolder(userId: string, kind: UploadKind) {
 /** Selfies are only for verification, so they are stored as private (not publicly viewable). */
 const deliveryType = (kind: UploadKind) => (kind === "selfie" ? "private" : "upload");
 
-/** Parameters the browser sends to Cloudinary's upload endpoint along with the file. */
+/**
+ * Parameters the browser sends to Cloudinary's upload endpoint along with the file. They are signed,
+ * so the browser can't change them: Cloudinary itself rejects other formats, and scales anything
+ * larger than IMAGE_MAX_SIDE down before storing it.
+ */
 export function createUploadSignature(userId: string, kind: UploadKind) {
   const { cloudName, apiKey, apiSecret } = config();
   const params = {
     folder: userFolder(userId, kind),
     timestamp: Math.floor(Date.now() / 1000),
     type: deliveryType(kind),
+    allowed_formats: IMAGE_FORMATS.join(","),
+    transformation: `c_limit,w_${IMAGE_MAX_SIDE},h_${IMAGE_MAX_SIDE}`,
   };
   return {
     uploadUrl: `https://api.cloudinary.com/v1_1/${cloudName}/image/upload`,
     apiKey,
-    ...params,
+    params,
     signature: sign(params, apiSecret),
   };
 }

@@ -1,4 +1,5 @@
 import type { Prisma } from "@prisma/client";
+import { notDeleted } from "@/server/services/user.service";
 import { HTTP_STATUS } from "@/constants";
 import { prisma } from "@/lib/prisma";
 import { ServiceError, isObjectId } from "@/server/errors";
@@ -94,6 +95,15 @@ async function loadMessages(matchId: string, take: number, before?: Date) {
 
 /** User reports, what the admin decides about them, and the chats they are about. */
 export const adminReportsService = {
+  /** What waits for the admin: KYC selfies to review and open reports (sidebar badges and the bell). */
+  async pendingCounts() {
+    const [kyc, reports] = await Promise.all([
+      prisma.user.count({ where: { AND: [notDeleted, { role: "USER", verificationStatus: "PENDING" }] } }),
+      prisma.report.count({ where: { status: "OPEN" } }),
+    ]);
+    return { kyc, reports };
+  },
+
   openCount() {
     return prisma.report.count({ where: { status: "OPEN" } });
   },

@@ -251,6 +251,19 @@ model PlanRequest {
   @@map("plan_requests")
 }
 
+/// One row per person who saw a plan (its card in Discover, or its details). Plan.viewCount counts
+/// these, so a viewer is counted once however often the card comes round.
+model PlanView {
+  id        String   @id @default(auto()) @map("_id") @db.ObjectId
+  planId    String   @db.ObjectId
+  userId    String   @db.ObjectId
+  createdAt DateTime @default(now())
+
+  @@unique([planId, userId])
+  @@index([userId])
+  @@map("plan_views")
+}
+
 model PlanSkip {
   id        String   @id @default(auto()) @map("_id") @db.ObjectId
   userId    String   @db.ObjectId
@@ -356,6 +369,10 @@ model KycSubmission {
   userId       String             @db.ObjectId
   user         User               @relation(fields: [userId], references: [id])
   selfie       Photo
+  /// True when the selfie came from the in-app live face check (blink + head turn), false when it
+  /// was taken the plain way. Reported by the browser, so it is a hint for the reviewer, not proof.
+  /// Null on submissions from before the check existed.
+  liveCheck    Boolean?
   status       VerificationStatus @default(PENDING)
   /// Preset reason key (see src/lib/kyc.ts) and an optional note, both shown to the user.
   rejectReason String?

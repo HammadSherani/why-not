@@ -38,7 +38,6 @@ export const adminNavGroups: { label: string; items: AdminNavItem[] }[] = [
       { label: "Plans", href: "/admin/plans", icon: CalendarDays },
       { label: "Notifications", href: "/admin/notifications", icon: Bell },
       { label: "Audit Logs", href: "/admin/audit-logs", icon: History },
-      { label: "Trash", href: "/admin/trash", icon: Trash2 },
     ],
   },
   {
@@ -50,10 +49,13 @@ export const adminNavGroups: { label: string; items: AdminNavItem[] }[] = [
   },
 ];
 
+/** Pages opened from the account menu rather than the sidebar. */
+export const adminMenuItems: AdminNavItem[] = [{ label: "Trash", href: "/admin/trash", icon: Trash2 }];
+
 export const adminNavItems = adminNavGroups.flatMap((group) => group.items);
 
 export function activeNavItem(pathname: string) {
-  return adminNavItems.find((item) =>
+  return [...adminNavItems, ...adminMenuItems].find((item) =>
     item.href === "/admin" ? pathname === "/admin" : pathname === item.href || pathname.startsWith(`${item.href}/`),
   );
 }

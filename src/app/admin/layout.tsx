@@ -2,10 +2,8 @@ import type { Metadata } from "next";
 import { Poppins } from "next/font/google";
 import { notFound } from "next/navigation";
 import AdminShell from "@/components/admin/AdminShell";
-import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/server/auth/session";
 import { adminReportsService } from "@/server/services/admin-reports.service";
-import { notDeleted } from "@/server/services/user.service";
 
 const poppins = Poppins({ subsets: ["latin"], weight: ["400", "500", "600", "700"], display: "swap" });
 
@@ -17,17 +15,15 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   const user = await getCurrentUser();
   if (!user || user.role !== "ADMIN") notFound();
 
-  // Sidebar badges + bell. Pages that change them call router.refresh() so this re-runs.
-  const [kyc, reports] = await Promise.all([
-    prisma.user.count({ where: { AND: [notDeleted, { role: "USER", verificationStatus: "PENDING" }] } }),
-    adminReportsService.openCount(),
-  ]);
+  // Sidebar badges + bell. Pages that change them call router.refresh() so this re-runs, and the
+  // shell polls /api/admin/pending so new KYC selfies and reports show up without a reload.
+  const pending = await adminReportsService.pendingCounts();
 
   return (
     <div className={poppins.className}>
       <AdminShell
         user={{ name: `${user.firstName} ${user.lastName}`.trim(), email: user.email, avatarUrl: user.avatar?.url ?? null }}
-        pending={{ kyc, reports }}
+        pending={pending}
       >
         {children}
       </AdminShell>

@@ -397,6 +397,8 @@ export interface AdminChatDetail {
 export interface AdminKycSubmission {
   id: string;
   selfie: Photo;
+  /** True: taken with the live face check. False: taken the plain way. Null: from before the check. */
+  liveCheck: boolean | null;
   status: VerificationStatus;
   rejectReason: string | null;
   rejectNote: string | null;

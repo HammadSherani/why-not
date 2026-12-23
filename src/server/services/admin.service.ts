@@ -83,7 +83,7 @@ export const adminService = {
     });
     const submissions = await prisma.kycSubmission.findMany({
       where: { userId: { in: users.map((user) => user.id) } },
-      select: { id: true, userId: true, selfie: true, status: true, rejectReason: true, rejectNote: true, reviewedAt: true, createdAt: true },
+      select: { id: true, userId: true, selfie: true, liveCheck: true, status: true, rejectReason: true, rejectNote: true, reviewedAt: true, createdAt: true },
       orderBy: { createdAt: "desc" },
     });
     return users.map((user) => {
@@ -98,6 +98,7 @@ export const adminService = {
         history: earlier.map((submission) => ({
           id: submission.id,
           selfie: submission.selfie,
+          liveCheck: submission.liveCheck,
           status: submission.status,
           rejectReason: submission.rejectReason,
           rejectNote: submission.rejectNote,
@@ -335,7 +336,7 @@ export const adminService = {
     const [submissions, recentPlans] = await Promise.all([
       prisma.kycSubmission.findMany({
         where: { userId },
-        select: { id: true, selfie: true, status: true, rejectReason: true, rejectNote: true, reviewedAt: true, createdAt: true },
+        select: { id: true, selfie: true, liveCheck: true, status: true, rejectReason: true, rejectNote: true, reviewedAt: true, createdAt: true },
         orderBy: { createdAt: "desc" },
       }),
       prisma.plan.findMany({
@@ -524,11 +525,13 @@ export const adminService = {
     await prisma.$transaction([
       prisma.planRequest.deleteMany({ where: { planId: { in: removableIds } } }),
       prisma.planSkip.deleteMany({ where: { planId: { in: removableIds } } }),
+      prisma.planView.deleteMany({ where: { planId: { in: removableIds } } }),
       prisma.plan.deleteMany({ where: { id: { in: removableIds } } }),
       prisma.plan.updateMany({ where: { id: { in: keptIds }, status: "ACTIVE" }, data: { status: "CANCELLED" } }),
       prisma.planRequest.updateMany({ where: { planId: { in: keptIds }, status: "PENDING" }, data: { status: "REJECTED" } }),
       prisma.planRequest.deleteMany({ where: { requesterId: userId, id: { notIn: matchedRequestIds } } }),
       prisma.planSkip.deleteMany({ where: { userId } }),
+      prisma.planView.deleteMany({ where: { userId } }),
       prisma.notification.deleteMany({ where: { userId } }),
       prisma.kycSubmission.deleteMany({ where: { userId } }),
       prisma.pushDevice.deleteMany({ where: { userId } }),

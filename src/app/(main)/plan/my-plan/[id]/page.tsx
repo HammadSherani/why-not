@@ -23,6 +23,8 @@ import {
 } from "lucide-react";
 import { apiGet, apiPost, errorMessage } from "@/lib/api-client";
 import { formatDuration, formatPlanDateTime, paymentLabel, planImage } from "@/lib/plans";
+import { Skeleton, SkeletonRegion } from "@/components/ui/Skeleton";
+import { ListRowsSkeleton } from "@/components/ui/page-skeletons";
 import type { JoinRequest, PlanDetail } from "@/types";
 
 const scriptFont = Dancing_Script({ subsets: ["latin"], weight: "700" });
@@ -123,7 +125,7 @@ export default function MyPlanDetailPage() {
     );
   }
 
-  if (!detail) return <div className="w-full px-6 pb-12 sm:px-10 lg:px-16 xl:px-24" />;
+  if (!detail) return <PlanDetailSkeleton />;
 
   const { plan } = detail;
   const CategoryIcon = categories.icon(plan.category);
@@ -464,5 +466,51 @@ function MatchModal({
         </div>
       </section>
     </div>
+  );
+}
+
+/** Stands in for the plan while it loads: title, the photo and details card with stats, then responses. */
+function PlanDetailSkeleton() {
+  return (
+    <SkeletonRegion label="Loading plan" className="w-full px-6 pb-12 sm:px-10 lg:px-16 xl:px-24">
+      <Skeleton className="h-4 w-28" />
+      <Skeleton className="mt-4 h-8 w-72 max-w-full" />
+      <Skeleton className="mt-2 h-4 w-48" />
+      <div className="mt-6 rounded-xl border border-black/10 bg-black/[0.02] p-5 dark:border-white/10 dark:bg-[#101010]">
+        <div className="grid gap-6 lg:grid-cols-[280px_1fr_auto] lg:items-start">
+          <Skeleton className="h-56 w-full rounded-lg" />
+          <div className="space-y-3">
+            <Skeleton className="h-6 w-56 max-w-full" />
+            <div className="flex flex-wrap gap-4">
+              <Skeleton className="h-4 w-28" />
+              <Skeleton className="h-4 w-24" />
+              <Skeleton className="h-4 w-20" />
+            </div>
+            <Skeleton className="h-4 w-full max-w-xl" />
+            <Skeleton className="h-4 w-4/5 max-w-lg" />
+            <div className="flex gap-4 pt-1">
+              <Skeleton className="h-4 w-32" />
+              <Skeleton className="h-4 w-24" />
+            </div>
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            {[0, 1, 2, 3].map((stat) => (
+              <div key={stat} className="flex items-center gap-3 rounded-lg border border-black/10 p-3 dark:border-white/10">
+                <Skeleton className="size-9 rounded-lg" />
+                <div className="space-y-1.5">
+                  <Skeleton className="h-4 w-8" />
+                  <Skeleton className="h-3 w-16" />
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+        <Skeleton className="mt-5 h-3 w-52" />
+      </div>
+      <Skeleton className="mt-8 h-5 w-32" />
+      <div className="mt-4">
+        <ListRowsSkeleton rows={2} />
+      </div>
+    </SkeletonRegion>
   );
 }

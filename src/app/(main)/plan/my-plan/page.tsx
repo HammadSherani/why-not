@@ -7,6 +7,7 @@ import { useEffect, useState } from "react";
 import { BadgeCheck, Bell, CalendarDays, Eye, MapPin, MoreVertical } from "lucide-react";
 import { apiGet } from "@/lib/api-client";
 import { formatPlanWhen, planImage } from "@/lib/plans";
+import { PlanCardsSkeleton } from "@/components/ui/page-skeletons";
 import type { PlanPrivate } from "@/types";
 
 type MyPlan = PlanPrivate & { pendingRequests: number };
@@ -63,7 +64,8 @@ export default function MyPlanListPage() {
         </button>
       </div>
 
-      <div className="mt-6 grid grid-cols-2 gap-5 sm:grid-cols-3 xl:grid-cols-4">
+      <div className="mt-6 grid grid-cols-2 gap-5 sm:grid-cols-3 xl:grid-cols-4" aria-busy={!visiblePlans && !error}>
+        {!visiblePlans && !error && <PlanCardsSkeleton count={8} className="contents" imageClass="h-40" />}
         {visiblePlans?.map((plan) => {
           const Icon = categories.icon(plan.category);
           return (

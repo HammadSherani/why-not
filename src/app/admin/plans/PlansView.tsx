@@ -12,8 +12,14 @@ import { ListPageFallback, ListTable, ListToolbar, PersonCell, SummaryTiles, cel
 import { AdminCard, StatusPill } from "@/components/admin/ui";
 import { useAdminList } from "@/hooks/use-admin-list";
 import { useCategories } from "@/hooks/use-taxonomy";
-import { formatPlanDateTime } from "@/lib/plans";
 import type { AdminPlanRow, AdminPlanSort, AdminPlanStatus, AdminPlansPage } from "@/types";
+
+const stickyActions = "sticky right-0 z-[1] shadow-[-10px_0_10px_-10px_rgba(0,0,0,0.15)]";
+/** "Mon, Jan 11, 2027" */
+const planDay = (iso: string) =>
+  new Date(iso).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", year: "numeric" });
+/** "9:00 AM" */
+const planTime = (iso: string) => new Date(iso).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
 
 const TABS: { value: AdminPlanStatus; label: string }[] = [
   { value: "ALL", label: "All" },
@@ -100,7 +106,8 @@ function PlansTable() {
             { label: "When" },
             { label: "Requests", className: "text-right" },
             { label: "Status" },
-            { label: "Actions", className: "text-right" },
+            // Pinned to the right edge, so the actions stay in view when the table scrolls sideways.
+            { label: "Actions", className: `text-right ${stickyActions} bg-[#fafafa] dark:bg-[#181818]` },
           ]}
           empty={{
             icon: CalendarDays,
@@ -110,13 +117,13 @@ function PlansTable() {
           }}
         >
           {data?.plans.map((plan) => (
-            <tr key={plan.id} onClick={() => router.push(`/admin/plans/${plan.id}`)} className={`cursor-pointer ${tableRow}`}>
+            <tr key={plan.id} onClick={() => router.push(`/admin/plans/${plan.id}`)} className={`group cursor-pointer ${tableRow}`}>
               <td className={cell}>
                 <div className="flex min-w-0 items-center gap-3">
                   <span className="relative size-10 shrink-0 overflow-hidden rounded-lg bg-black/5 dark:bg-white/10">
                     <PlanThumb url={plan.photos[0]?.url} sizes="40px" />
                   </span>
-                  <div className="min-w-0 max-w-[260px]">
+                  <div className="min-w-0 max-w-[220px]">
                     <Link
                       href={`/admin/plans/${plan.id}`}
                       onClick={(event) => event.stopPropagation()}
@@ -134,12 +141,15 @@ function PlansTable() {
               <td className={cell} onClick={(event) => event.stopPropagation()}>
                 <PersonCell person={plan.organizer} />
               </td>
-              <td className={`whitespace-nowrap text-black/60 dark:text-white/60 ${cell}`}>{formatPlanDateTime(plan.startsAt)}</td>
+              <td className={`whitespace-nowrap text-black/60 dark:text-white/60 ${cell}`}>
+                <span className="block">{planDay(plan.startsAt)}</span>
+                <span className="block text-xs">{planTime(plan.startsAt)}</span>
+              </td>
               <td className={`text-right tabular-nums ${cell}`}>{plan.requests}</td>
               <td className={cell}>
                 <StatusPill tone={plan.state.tone}>{plan.state.label}</StatusPill>
               </td>
-              <td className={cell}>
+              <td className={`${cell} ${stickyActions} bg-white group-hover:bg-[#fafafa] dark:bg-[#141414] dark:group-hover:bg-[#181818]`}>
                 <div className="flex justify-end gap-1" onClick={(event) => event.stopPropagation()}>
                   {plan.state.label === "Live" && (
                     <button

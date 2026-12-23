@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import toast from "react-hot-toast";
+import { Loader2 } from "lucide-react";
 import Header from "@/components/layout/Header";
 import { timeAgo } from "@/components/layout/HeaderActions";
 import NotificationIcon from "@/components/notifications/NotificationIcon";
@@ -115,9 +116,10 @@ export default function NotificationsPage() {
             type="button"
             onClick={() => void loadMore()}
             disabled={isLoadingMore}
-            className="mx-auto mt-5 block rounded-full border border-black/15 px-5 py-2 text-sm font-medium hover:bg-black/5 disabled:opacity-50 dark:border-white/20 dark:hover:bg-white/10"
+            className="mx-auto mt-5 flex items-center gap-2 rounded-full border border-black/15 px-5 py-2 text-sm font-medium hover:bg-black/5 disabled:opacity-50 dark:border-white/20 dark:hover:bg-white/10"
           >
-            {isLoadingMore ? "Loading..." : "Load more"}
+            {isLoadingMore && <Loader2 size={14} className="animate-spin" />}
+            {isLoadingMore ? "Loading" : "Load more"}
           </button>
         )}
       </main>

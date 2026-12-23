@@ -8,6 +8,7 @@ import SettingToggleRow from "@/components/ui/SettingToggleRow";
 import { clearMeCache, useMe } from "@/hooks/use-me";
 import { apiDelete, apiPatch, errorMessage } from "@/lib/api-client";
 import { PUSH_STATUS_EVENT, detachPush, enablePush, pushStatus, type PushStatus } from "@/lib/push-client";
+import { Skeleton, SkeletonRegion } from "@/components/ui/Skeleton";
 import type { NotificationSettings } from "@/types";
 
 const defaultNotifications: NotificationSettings = {
@@ -23,6 +24,8 @@ export default function PreferencesPage() {
   const [isDeleting, setIsDeleting] = useState(false);
   const [browserPush, setBrowserPush] = useState<PushStatus | null>(null);
   const notifications = me?.notifications ?? defaultNotifications;
+  // The toggles wait for the saved settings (and the browser check) so they never flip after showing.
+  const ready = me !== null && browserPush !== null;
 
   useEffect(() => {
     let active = true;
@@ -105,41 +108,51 @@ export default function PreferencesPage() {
 
       <SectionHeading icon={Bell}>What You Get Notified About</SectionHeading>
       <div className="mt-3 space-y-3">
-        <SettingToggleRow
-          icon={Mail}
-          title="New Matches"
-          description="Get notified when someone matches with your plan."
-          checked={notifications.newMatches}
-          onChange={(value) => setNotification("newMatches", value)}
-        />
-        <SettingToggleRow
-          icon={MessageCircle}
-          title="Chat Messages"
-          description="Receive updates when new messages arrive."
-          checked={notifications.chatMessages}
-          onChange={(value) => setNotification("chatMessages", value)}
-        />
+        {ready ? (
+          <>
+            <SettingToggleRow
+              icon={Mail}
+              title="New Matches"
+              description="Get notified when someone matches with your plan."
+              checked={notifications.newMatches}
+              onChange={(value) => setNotification("newMatches", value)}
+            />
+            <SettingToggleRow
+              icon={MessageCircle}
+              title="Chat Messages"
+              description="Receive updates when new messages arrive."
+              checked={notifications.chatMessages}
+              onChange={(value) => setNotification("chatMessages", value)}
+            />
+          </>
+        ) : (
+          <ToggleRowsSkeleton rows={2} label="Loading notification settings" />
+        )}
       </div>
 
       <SectionHeading icon={Bell} className="mt-8">
         Browser Push Notification
       </SectionHeading>
       <div className="mt-3">
-        <SettingToggleRow
-          icon={Bell}
-          title="Enable Push Notifications"
-          description={
-            browserPush === "denied"
-              ? "Blocked in your browser settings — allow notifications for this site to turn them on."
-              : browserPush === "unsupported"
-                ? "Not supported in this browser context (requires HTTPS or localhost)."
-                : notifications.push && browserPush === "off"
-                  ? "Not yet enabled on this browser — toggle on to allow push alerts here."
-                  : "Receive instant updates in your browser, even when you're not on WhyNot."
-          }
-          checked={notifications.push && browserPush === "on"}
-          onChange={(value) => void toggleBrowserPush(value)}
-        />
+        {ready ? (
+          <SettingToggleRow
+            icon={Bell}
+            title="Enable Push Notifications"
+            description={
+              browserPush === "denied"
+                ? "Blocked in your browser settings — allow notifications for this site to turn them on."
+                : browserPush === "unsupported"
+                  ? "Not supported in this browser context (requires HTTPS or localhost)."
+                  : notifications.push && browserPush === "off"
+                    ? "Not yet enabled on this browser — toggle on to allow push alerts here."
+                    : "Receive instant updates in your browser, even when you're not on WhyNot."
+            }
+            checked={notifications.push && browserPush === "on"}
+            onChange={(value) => void toggleBrowserPush(value)}
+          />
+        ) : (
+          <ToggleRowsSkeleton rows={1} label="Loading push settings" />
+        )}
       </div>
 
       <div className="mt-8 flex flex-col gap-4 rounded-xl border border-[#ff5870]/30 bg-[#ff5870]/10 p-4 sm:flex-row sm:items-center sm:justify-between">
@@ -228,5 +241,23 @@ function SectionHeading({
       <Icon size={15} />
       {children}
     </h2>
+  );
+}
+
+/** Placeholder rows shaped like SettingToggleRow: icon, title and description, then the switch. */
+function ToggleRowsSkeleton({ rows, label }: { rows: number; label: string }) {
+  return (
+    <SkeletonRegion label={label} className="space-y-3">
+      {Array.from({ length: rows }, (_, index) => (
+        <div key={index} className="flex items-center gap-4 rounded-xl border border-black/10 bg-white p-4 dark:border-white/10 dark:bg-[#111]">
+          <Skeleton className="size-10 shrink-0 rounded-lg" />
+          <div className="min-w-0 flex-1 space-y-2">
+            <Skeleton className="h-3.5 w-40 max-w-full" />
+            <Skeleton className="h-3 w-64 max-w-full" />
+          </div>
+          <Skeleton className="h-6 w-11 shrink-0 rounded-full" />
+        </div>
+      ))}
+    </SkeletonRegion>
   );
 }

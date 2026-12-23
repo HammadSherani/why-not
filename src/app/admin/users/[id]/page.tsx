@@ -301,6 +301,28 @@ export default function AdminUserPage() {
   );
 }
 
+/** Whether the selfie came from the in-app face check. Reported by the browser: a hint, not proof. */
+function LiveCheckPill({ value }: { value: boolean | null }) {
+  if (value === null) {
+    return <span className="text-[11px] text-black/60 dark:text-white/60">Before face check</span>;
+  }
+  return value ? (
+    <span
+      className="rounded-full bg-emerald-600/10 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 dark:text-emerald-400"
+      title="The user blinked and turned their head on camera before this photo was taken."
+    >
+      Face check passed
+    </span>
+  ) : (
+    <span
+      className="rounded-full bg-amber-500/15 px-2 py-0.5 text-[11px] font-semibold text-amber-700 dark:text-amber-400"
+      title="Taken or uploaded without the live face check. Look closely for a photo of a photo or a screen."
+    >
+      Taken without face check
+    </span>
+  );
+}
+
 /** The KYC selfie next to the profile photo it must match, the decision, and earlier tries. */
 function SelfieCard({
   user,
@@ -333,11 +355,29 @@ function SelfieCard({
       </div>
 
       {user.selfie ? (
-        <div className="mt-4 flex flex-wrap items-center gap-4">
-          <PhotoTile photo={user.selfie} label="KYC selfie" highlight privateImage />
-          <span className="text-xs font-medium uppercase tracking-wide text-black/60 dark:text-white/60">vs</span>
-          <PhotoTile photo={user.avatar} label="Profile photo" />
-        </div>
+        <>
+          <div className="mt-4 flex flex-wrap items-center gap-4">
+            <div className="flex flex-col items-center gap-2">
+              <PhotoTile photo={user.selfie} label="KYC selfie" highlight privateImage />
+              <LiveCheckPill value={latest?.liveCheck ?? null} />
+            </div>
+            <span className="text-xs font-medium uppercase tracking-wide text-black/60 dark:text-white/60">vs</span>
+            <PhotoTile photo={user.avatar} label="Profile photo" />
+          </div>
+          {/* Every profile photo, so the reviewer can compare the selfie with all of them. */}
+          {user.photos.filter((photo) => photo.publicId !== user.avatar?.publicId).length > 0 && (
+            <div className="mt-4">
+              <p className="text-xs font-medium text-black/60 dark:text-white/60">Other profile photos</p>
+              <div className="mt-2 flex flex-wrap gap-2">
+                {user.photos
+                  .filter((photo) => photo.publicId !== user.avatar?.publicId)
+                  .map((photo) => (
+                    <PhotoTile key={photo.publicId} photo={photo} label="" small />
+                  ))}
+              </div>
+            </div>
+          )}
+        </>
       ) : (
         <p className="mt-4 rounded-xl bg-black/[0.03] p-4 text-[13px] text-black/60 dark:bg-white/[0.04] dark:text-white/60">
           The user hasn&apos;t sent a verification selfie yet.
@@ -374,7 +414,10 @@ function SelfieCard({
               <li key={submission.id} className="flex gap-3">
                 <PhotoTile photo={submission.selfie} label="" small privateImage />
                 <div className="min-w-0 text-[13px]">
-                  <KycPill status={submission.status} />
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <KycPill status={submission.status} />
+                    <LiveCheckPill value={submission.liveCheck} />
+                  </div>
                   <p className="mt-1 text-xs text-black/60 dark:text-white/60">Submitted {dateTime(submission.createdAt)}</p>
                   {submission.rejectReason && <p className="mt-1 font-medium">{kycReasonLabel(submission.rejectReason)}</p>}
                   {submission.rejectNote && <p className="mt-0.5 break-words text-black/60 dark:text-white/60">{submission.rejectNote}</p>}

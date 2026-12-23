@@ -16,6 +16,8 @@ import {
   earliestBirthDate,
   latestBirthDate,
   LOCATION_MAX,
+  locationError,
+  sanitizeLocation,
   MIN_AGE,
   NAME_MAX,
   nameError,
@@ -55,10 +57,8 @@ function validate(values: Values, interests: string[]): Errors {
   const birth = birthDateError(values.birthDate);
   if (birth) errors.birthDate = birth;
   if (values.bio.trim().length > BIO_MAX) errors.bio = `Bio must be at most ${BIO_MAX} characters`;
-  const location = values.location.trim();
-  if (!location) errors.location = "Location is required";
-  else if (location.length < 2) errors.location = "Please enter a valid location";
-  else if (location.length > LOCATION_MAX) errors.location = `Location must be at most ${LOCATION_MAX} characters`;
+  const location = locationError(values.location);
+  if (location) errors.location = location;
   if (interests.length === 0) errors.interests = "Pick at least one interest";
   else if (interests.length > INTEREST_MAX) errors.interests = `Choose up to ${INTEREST_MAX} interests`;
   return errors;
@@ -329,11 +329,11 @@ function ProfileSetupForm({ me, onSaved }: { me: Me; onSaved: (me: Me) => void }
           <Field label="Primary location" error={shown("location")}>
             <input
               value={values.location}
-              onChange={(event) => set("location", event.target.value)}
+              onChange={(event) => set("location", sanitizeLocation(event.target.value))}
               onBlur={() => touch("location")}
               autoComplete="address-level2"
               maxLength={LOCATION_MAX}
-              placeholder="Enter your location"
+              placeholder="City, e.g. Hyderabad"
               aria-invalid={!!shown("location")}
               className="profile-input"
             />

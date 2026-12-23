@@ -8,6 +8,8 @@ import { useEffect, useState } from "react";
 import toast from "react-hot-toast";
 import { ArrowLeft, BadgeCheck, Ban, CalendarDays, Flag, Link2, MapPin, MessageCircle } from "lucide-react";
 import ReportUserModal from "@/components/safety/ReportUserModal";
+import { Skeleton, SkeletonRegion } from "@/components/ui/Skeleton";
+import { PlanCardsSkeleton, ProfileCardSkeleton } from "@/components/ui/page-skeletons";
 import { apiGet, apiPost, errorMessage } from "@/lib/api-client";
 import { formatPlanWhen, planImage } from "@/lib/plans";
 import type { UserProfile } from "@/types";
@@ -80,7 +82,17 @@ export default function UserProfilePage() {
     return (
       <div className="w-full px-6 pb-12 sm:px-10 lg:px-16 xl:px-24">
         {backLink}
-        <p className="mt-6 text-sm text-black/60 dark:text-white/60">Loading profile...</p>
+        <SkeletonRegion label="Loading profile" className="mt-4">
+          <ProfileCardSkeleton />
+          <Skeleton className="mt-8 h-5 w-20" />
+          <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+            {[0, 1, 2, 3, 4].map((photo) => (
+              <Skeleton key={photo} className="aspect-[3/4] rounded-xl" />
+            ))}
+          </div>
+          <Skeleton className="mt-8 h-5 w-36" />
+          <PlanCardsSkeleton count={3} className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3" />
+        </SkeletonRegion>
       </div>
     );
   }
@@ -109,7 +121,6 @@ export default function UserProfilePage() {
             <div className="min-w-0">
               <h1 className="flex flex-wrap items-center gap-1.5 text-xl font-semibold [overflow-wrap:anywhere]">
                 {name}
-                {profile.age !== null && <span className="font-normal text-black/60 dark:text-white/60">, {profile.age}</span>}
                 {profile.verificationStatus === "VERIFIED" && <BadgeCheck size={17} className="text-[#ff5870]" />}
               </h1>
               {profile.username && <p className="text-xs text-black/60 dark:text-white/60">@{profile.username}</p>}

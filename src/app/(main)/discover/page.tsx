@@ -238,6 +238,12 @@ export default function DiscoverPage() {
 
   const restingPlan = plans?.[planIndex];
 
+  // The card on top was seen: counts as one view for the organizer (once per person, server-side).
+  const restingPlanId = restingPlan?.id;
+  useEffect(() => {
+    if (restingPlanId) void apiPost(`/api/plans/${restingPlanId}/view`);
+  }, [restingPlanId]);
+
   function startTransition(message: string, direction: Direction) {
     if (isAnimating || !restingPlan) return;
     const plan = restingPlan;
@@ -542,6 +548,7 @@ export default function DiscoverPage() {
                         onLike={() => {}}
                         onInfo={() => setIsDetailsOpen(true)}
                         actionsDisabled
+                        liked={transition.direction === "right"}
                         infoDisabled={false}
                       />
                     )}
@@ -751,7 +758,18 @@ export default function DiscoverPage() {
       )}
 
       {isDetailsOpen && restingPlan && (
-        <PlanDetailsModal plan={restingPlan} onClose={() => setIsDetailsOpen(false)} />
+        <PlanDetailsModal
+          plan={restingPlan}
+          onClose={() => setIsDetailsOpen(false)}
+          onSkip={() => {
+            setIsDetailsOpen(false);
+            startTransition("Plan skipped", "left");
+          }}
+          onRequest={() => {
+            setIsDetailsOpen(false);
+            startTransition("Plan liked", "right");
+          }}
+        />
       )}
     </>
   );
@@ -787,7 +805,18 @@ function FilterChip({ selected, onClick, children }: { selected: boolean; onClic
   );
 }
 
-function PlanDetailsModal({ plan, onClose }: { plan: PlanSummary; onClose: () => void }) {
+function PlanDetailsModal({
+  plan,
+  onClose,
+  onSkip,
+  onRequest,
+}: {
+  plan: PlanSummary;
+  onClose: () => void;
+  /** Same as swiping left / right on the card. */
+  onSkip: () => void;
+  onRequest: () => void;
+}) {
   const categories = useCategories();
   const [visible, setVisible] = useState(false);
 
@@ -875,6 +904,26 @@ function PlanDetailsModal({ plan, onClose }: { plan: PlanSummary; onClose: () =>
             ))}
           </div>
         )}
+
+        <div className="mt-6 flex gap-3 border-t border-black/10 pt-5 dark:border-white/20">
+          <button
+            type="button"
+            onClick={onSkip}
+            className="flex h-11 flex-1 items-center justify-center gap-2 rounded-lg border border-black/15 text-sm font-semibold text-black/70 transition-colors hover:border-black/30 hover:text-black dark:border-white/20 dark:text-white/80 dark:hover:border-white/40 dark:hover:text-white"
+          >
+            <X size={16} /> Skip
+          </button>
+          <button
+            type="button"
+            onClick={onRequest}
+            className="flex h-11 flex-[2] items-center justify-center gap-2 rounded-lg bg-gradient-to-r from-[#ff5870] to-[#ff7651] text-sm font-semibold text-white hover:opacity-90"
+          >
+            <Heart size={16} fill="currentColor" /> Request to join
+          </button>
+        </div>
+        <p className="mt-2 text-center text-xs text-black/60 dark:text-white/60">
+          {plan.organizer.firstName} gets your request. You&apos;ll see it in Plan → Requests.
+        </p>
       </section>
     </div>
   );
@@ -979,6 +1028,7 @@ function PlanCard({
   onInfo,
   actionsDisabled,
   infoDisabled = false,
+  liked = false,
 }: {
   keyId: number;
   plan: PlanSummary;
@@ -988,6 +1038,8 @@ function PlanCard({
   onInfo: () => void;
   actionsDisabled: boolean;
   infoDisabled?: boolean;
+  /** The heart fills only once this plan was liked (the card flying off to the right). */
+  liked?: boolean;
 }) {
   const categories = useCategories();
   const src = planImage(plan);
@@ -1049,13 +1101,22 @@ function PlanCard({
             </button>
             <button
               type="button"
-              aria-label="Like plan"
+              aria-label={liked ? "Plan liked" : "Like plan"}
+              aria-pressed={liked}
               onClick={onLike}
               onPointerDown={(event) => event.stopPropagation()}
               disabled={actionsDisabled}
-              className="flex size-9 items-center justify-center rounded-full bg-[#ff6670] text-white hover:opacity-90 disabled:opacity-50"
+              className={`group/like flex size-9 items-center justify-center rounded-full border transition-colors ${
+                liked
+                  ? "border-[#ff6670] bg-[#ff6670] text-white"
+                  : "border-white/50 text-white hover:border-[#ff6670] hover:bg-[#ff6670]/15 hover:text-[#ff6670] disabled:opacity-50"
+              }`}
             >
-              <Heart size={15} fill="currentColor" />
+              <Heart
+                size={15}
+                fill={liked ? "currentColor" : "none"}
+                className={liked ? "scale-110 transition-transform" : "transition-transform group-active/like:scale-90"}
+              />
             </button>
           </div>
         </div>

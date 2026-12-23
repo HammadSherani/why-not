@@ -3,9 +3,9 @@
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { apiGet } from "@/lib/api-client";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
-  ArrowLeftRight,
   Bell,
   ChevronDown,
   ChevronRight,
@@ -13,15 +13,13 @@ import {
   LogOut,
   Menu,
   Moon,
-  Settings,
   ShieldCheck,
   Sun,
-  UserRound,
   X,
 } from "lucide-react";
 import { useLogOut } from "@/components/layout/HeaderActions";
 import { useTheme } from "@/components/theme/ThemeProvider";
-import { activeNavItem, adminNavGroups, type AdminNavItem, type AdminPending } from "@/components/admin/admin-nav";
+import { activeNavItem, adminMenuItems, adminNavGroups, type AdminNavItem, type AdminPending } from "@/components/admin/admin-nav";
 import { AdminMenu, iconButton, menuDanger, menuDivider, menuItem, menuLabel, menuPanel, useDismiss } from "@/components/admin/controls";
 import { ADMIN_GRADIENT, Avatar } from "@/components/admin/ui";
 
@@ -93,16 +91,6 @@ function Sidebar({ pending, onNavigate }: { pending: AdminPending; onNavigate?: 
         ))}
       </nav>
 
-      <div className="shrink-0 border-t border-black/[0.06] p-3 dark:border-white/10">
-        <Link
-          href="/discover"
-          onClick={onNavigate}
-          className="flex h-9 items-center gap-3 rounded-lg px-3 text-[13px] text-black/60 hover:bg-black/[0.04] hover:text-black dark:text-white/60 dark:hover:bg-white/[0.06] dark:hover:text-white"
-        >
-          <ArrowLeftRight size={16} strokeWidth={1.8} />
-          Switch to the app
-        </Link>
-      </div>
     </div>
   );
 }
@@ -161,7 +149,9 @@ function AttentionBell({ pending }: { pending: AdminPending }) {
       >
         <Bell size={18} strokeWidth={1.8} />
         {total > 0 && (
-          <span className="absolute right-2 top-2 size-2 rounded-full bg-[#ff4d67] ring-2 ring-white dark:ring-[#0f0f0f]" />
+          <span className="absolute right-0.5 top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#ff4d67] px-1 text-[10px] font-semibold leading-none text-white ring-2 ring-white dark:ring-[#0f0f0f]">
+            {total > 99 ? "99+" : total}
+          </span>
         )}
       </button>
       {open && (
@@ -214,11 +204,7 @@ function ProfileMenu({ user }: { user: AdminShellUser }) {
             <p className="truncate text-xs text-black/60 dark:text-white/60">{user.email}</p>
           </div>
           <div className={menuDivider} />
-          {[
-            { label: "My profile", href: "/profile", icon: UserRound },
-            { label: "Settings", href: "/profile/preferences", icon: Settings },
-            { label: "Switch to the app", href: "/discover", icon: ArrowLeftRight },
-          ].map(({ label, href, icon: Icon }) => (
+          {adminMenuItems.map(({ label, href, icon: Icon }) => (
             <Link key={href} href={href} role="menuitem" onClick={() => setOpen(false)} className={menuItem}>
               <Icon size={15} strokeWidth={1.9} />
               {label}
@@ -239,9 +225,43 @@ function ProfileMenu({ user }: { user: AdminShellUser }) {
  * Admin frame: fixed sidebar on large screens (a drawer on small ones) and a sticky top bar
  * with the breadcrumb, theme, attention bell and account menu. Pages render in a centred column.
  */
+/** How often the bell and badges check for new KYC selfies and reports. */
+const PENDING_POLL_MS = 30_000;
+
+/**
+ * Bell and sidebar counts. Start from the server's numbers, follow them when the layout re-renders
+ * (router.refresh after a review), and poll while the tab is visible so new items appear on their own.
+ */
+function useLivePending(initial: AdminPending) {
+  const [state, setState] = useState({ from: initial, value: initial });
+  // A new server value (after router.refresh) replaces whatever the last poll said.
+  if (state.from !== initial) setState({ from: initial, value: initial });
+
+  useEffect(() => {
+    let cancelled = false;
+    async function refresh() {
+      if (document.visibilityState !== "visible") return;
+      const result = await apiGet<AdminPending>("/api/admin/pending");
+      if (!cancelled && result.success) setState((current) => ({ ...current, value: result.data }));
+    }
+    const timer = window.setInterval(() => void refresh(), PENDING_POLL_MS);
+    const onVisible = () => void refresh();
+    document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener("focus", onVisible);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener("focus", onVisible);
+    };
+  }, []);
+
+  return state.value;
+}
+
 export default function AdminShell({
   user,
-  pending,
+  pending: initialPending,
   children,
 }: {
   user: AdminShellUser;
@@ -250,6 +270,7 @@ export default function AdminShell({
 }) {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const pathname = usePathname() ?? "";
+  const pending = useLivePending(initialPending);
   const current = activeNavItem(pathname);
 
   // Close the drawer whenever the page changes.

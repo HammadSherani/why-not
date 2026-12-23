@@ -4,6 +4,8 @@ import Image from "next/image";
 import Link from "next/link";
 import toast from "react-hot-toast";
 import { useMe } from "@/hooks/use-me";
+import { SkeletonRegion } from "@/components/ui/Skeleton";
+import { ProfileCardSkeleton } from "@/components/ui/page-skeletons";
 import {
   Bell,
   CalendarDays,
@@ -73,76 +75,82 @@ export default function ProfilePage() {
       <h1 className="text-3xl font-semibold">Profile Settings</h1>
       <p className="mt-2 text-sm text-black/60 dark:text-white/60">Manage your account settings and preferences</p>
 
-      <div className="mt-6 rounded-xl border border-black/10 bg-black/[0.02] p-5 dark:border-white/10 dark:bg-[#101010]">
-        <div className="flex flex-col gap-6 sm:flex-row sm:items-center sm:justify-between">
-          {/* min-w-0: lets long names/bios shrink and wrap instead of pushing the stats out. */}
-          <div className="flex min-w-0 flex-1 items-center gap-4">
-            <div className="relative shrink-0">
-              <div className="relative flex size-20 items-center justify-center overflow-hidden rounded-full border-2 border-black/10 bg-gradient-to-br from-[#ff9472] to-[#ff5870] text-2xl font-semibold text-white dark:border-white/20">
-                {me?.avatar ? (
-                  <Image src={me.avatar.url} alt="Profile photo" fill sizes="80px" className="object-cover" />
-                ) : (
-                  me?.firstName.charAt(0)
-                )}
-              </div>
-              <Link
-                href="/profile/edit"
-                aria-label="Change photo"
-                className="absolute -bottom-1 -right-1 flex size-7 items-center justify-center rounded-full bg-[#ff5870] text-white shadow-md hover:opacity-90"
-              >
-                <Pencil size={13} />
-              </Link>
-            </div>
-            <div className="min-w-0">
-              <h2 className="text-lg font-semibold [overflow-wrap:anywhere]">{me ? `${me.firstName} ${me.lastName}` : " "}</h2>
-              {me?.bio && (
-                // anywhere: breaks even a long run with no spaces; line-clamp keeps the card tidy.
-                <p
-                  title={me.bio}
-                  className="mt-1 line-clamp-2 max-w-md text-sm text-black/60 [overflow-wrap:anywhere] dark:text-white/60"
-                >
-                  {me.bio}
-                </p>
-              )}
-              <div className="mt-2 flex flex-wrap items-center gap-4 text-xs text-black/60 dark:text-white/60">
-                {me?.location && (
-                  <span className="flex min-w-0 items-center gap-1">
-                    <MapPin size={12} className="shrink-0" />
-                    <span className="truncate">{me.location}</span>
-                  </span>
-                )}
-                {joined && (
-                  <span className="flex items-center gap-1">
-                    <CalendarDays size={12} /> Joined {joined}
-                  </span>
-                )}
-              </div>
-              {me && (
-                <span className="mt-2 inline-flex items-center gap-1 rounded-full bg-[#ff5870]/10 px-2.5 py-1 text-xs font-semibold text-[#ff5870]">
-                  <Star size={12} fill="currentColor" /> {verificationBadge[me.verificationStatus]}
-                </span>
-              )}
-            </div>
-          </div>
-
-          <div className="grid shrink-0 grid-cols-3 gap-3 sm:w-auto">
-            {stats.map(({ label, value }) => (
-              <div
-                key={label}
-                className="flex items-center gap-2.5 rounded-lg border border-black/10 bg-white px-3 py-2.5 dark:border-white/10 dark:bg-white/[0.02]"
-              >
-                <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-[#ff5870]/10 text-[#ff5870]">
-                  <UserRound size={15} />
-                </span>
-                <div>
-                  <p className="text-sm font-semibold leading-tight">{value}</p>
-                  <p className="text-[11px] text-black/60 dark:text-white/60">{label}</p>
+      {me ? (
+        <div className="mt-6 rounded-xl border border-black/10 bg-black/[0.02] p-5 dark:border-white/10 dark:bg-[#101010]">
+          <div className="flex flex-col gap-6 sm:flex-row sm:items-center sm:justify-between">
+            {/* min-w-0: lets long names/bios shrink and wrap instead of pushing the stats out. */}
+            <div className="flex min-w-0 flex-1 items-center gap-4">
+              <div className="relative shrink-0">
+                <div className="relative flex size-20 items-center justify-center overflow-hidden rounded-full border-2 border-black/10 bg-gradient-to-br from-[#ff9472] to-[#ff5870] text-2xl font-semibold text-white dark:border-white/20">
+                  {me?.avatar ? (
+                    <Image src={me.avatar.url} alt="Profile photo" fill sizes="80px" className="object-cover" />
+                  ) : (
+                    me?.firstName.charAt(0)
+                  )}
                 </div>
+                <Link
+                  href="/profile/edit"
+                  aria-label="Change photo"
+                  className="absolute -bottom-1 -right-1 flex size-7 items-center justify-center rounded-full bg-[#ff5870] text-white shadow-md hover:opacity-90"
+                >
+                  <Pencil size={13} />
+                </Link>
               </div>
-            ))}
+              <div className="min-w-0">
+                <h2 className="text-lg font-semibold [overflow-wrap:anywhere]">{me ? `${me.firstName} ${me.lastName}` : " "}</h2>
+                {me?.bio && (
+                  // anywhere: breaks even a long run with no spaces; line-clamp keeps the card tidy.
+                  <p
+                    title={me.bio}
+                    className="mt-1 line-clamp-2 max-w-md text-sm text-black/60 [overflow-wrap:anywhere] dark:text-white/60"
+                  >
+                    {me.bio}
+                  </p>
+                )}
+                <div className="mt-2 flex flex-wrap items-center gap-4 text-xs text-black/60 dark:text-white/60">
+                  {me?.location && (
+                    <span className="flex min-w-0 items-center gap-1">
+                      <MapPin size={12} className="shrink-0" />
+                      <span className="truncate">{me.location}</span>
+                    </span>
+                  )}
+                  {joined && (
+                    <span className="flex items-center gap-1">
+                      <CalendarDays size={12} /> Joined {joined}
+                    </span>
+                  )}
+                </div>
+                {me && (
+                  <span className="mt-2 inline-flex items-center gap-1 rounded-full bg-[#ff5870]/10 px-2.5 py-1 text-xs font-semibold text-[#ff5870]">
+                    <Star size={12} fill="currentColor" /> {verificationBadge[me.verificationStatus]}
+                  </span>
+                )}
+              </div>
+            </div>
+
+            <div className="grid shrink-0 grid-cols-3 gap-3 sm:w-auto">
+              {stats.map(({ label, value }) => (
+                <div
+                  key={label}
+                  className="flex items-center gap-2.5 rounded-lg border border-black/10 bg-white px-3 py-2.5 dark:border-white/10 dark:bg-white/[0.02]"
+                >
+                  <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-[#ff5870]/10 text-[#ff5870]">
+                    <UserRound size={15} />
+                  </span>
+                  <div>
+                    <p className="text-sm font-semibold leading-tight">{value}</p>
+                    <p className="text-[11px] text-black/60 dark:text-white/60">{label}</p>
+                  </div>
+                </div>
+              ))}
+            </div>
           </div>
         </div>
-      </div>
+      ) : (
+        <SkeletonRegion label="Loading your profile" className="mt-6">
+          <ProfileCardSkeleton side="stats" />
+        </SkeletonRegion>
+      )}
 
       <h2 className="mt-8 text-lg font-semibold">Account Setting</h2>
       <div className="mt-4 space-y-3">

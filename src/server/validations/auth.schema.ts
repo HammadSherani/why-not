@@ -1,8 +1,14 @@
 import { z } from "zod";
 import { OTP } from "@/constants";
-import { personName } from "@/server/validations/user.schema";
+import { EMAIL_MAX } from "@/lib/profile-validation";
+import { personName, phoneSchema } from "@/server/validations/user.schema";
 
-const email = z.string().trim().toLowerCase().email("Invalid email address");
+const email = z
+  .string({ error: "Email is required" })
+  .trim()
+  .toLowerCase()
+  .max(EMAIL_MAX, `Email must be at most ${EMAIL_MAX} characters`)
+  .email("Invalid email address");
 const password = z
   .string()
   .min(8, "Password must be at least 8 characters")
@@ -19,7 +25,7 @@ export const signupSchema = z
     firstName: personName("First name"),
     lastName: personName("Last name"),
     email,
-    phone: z.string().trim().max(20).optional(),
+    phone: phoneSchema.optional(),
     password,
     confirmPassword: z
       .string({ error: "Please confirm your password" })

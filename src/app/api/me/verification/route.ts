@@ -24,7 +24,7 @@ export async function POST(req: Request) {
   if (body.response) return body.response;
 
   try {
-    return ok(await userService.submitVerification(user.id, body.data.selfie));
+    return ok(await userService.submitVerification(user.id, body.data.selfie, body.data.liveCheck));
   } catch (error) {
     if (error instanceof InvalidPhotoError) {
       return fail(HTTP_STATUS.BAD_REQUEST, error.message, { code: "INVALID_PHOTO" });

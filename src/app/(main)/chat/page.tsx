@@ -25,6 +25,7 @@ import {
   UserRound,
 } from "lucide-react";
 import { useMe } from "@/hooks/use-me";
+import { Skeleton, SkeletonRegion } from "@/components/ui/Skeleton";
 import ReportUserModal from "@/components/safety/ReportUserModal";
 import { apiDelete, apiGet, apiPost, errorMessage } from "@/lib/api-client";
 import { formatPlanDateTime } from "@/lib/plans";
@@ -346,9 +347,8 @@ function Chat() {
 
   if (conversations === null || !me) {
     return (
-      <div className="w-full px-6 pb-12 sm:px-10 lg:px-16 xl:px-24">
-        <h1 className="text-3xl font-semibold">Chat</h1>
-        <p className="mt-6 text-sm text-black/60 dark:text-white/60">Loading chats...</p>
+      <div className="w-full px-3 pb-6 sm:px-10 sm:pb-12 lg:px-16 xl:px-24">
+        <ChatSkeleton />
       </div>
     );
   }
@@ -566,9 +566,7 @@ function Chat() {
             <PlanBanner conversation={selected} categoryLabel={categories.label(selected.plan.category)} />
 
             <div ref={scrollRef} className="flex-1 space-y-4 overflow-y-auto p-3 sm:p-4">
-              {messages === undefined && (
-                <p className="py-10 text-center text-sm text-black/60 dark:text-white/60">Loading messages...</p>
-              )}
+              {messages === undefined && <MessagesSkeleton />}
               {messages?.length === 0 && (
                 <p className="py-10 text-center text-sm text-black/60 dark:text-white/60">
                   {selected.isOrganizer
@@ -869,5 +867,77 @@ function InitialAvatar({
     >
       {name.charAt(0)}
     </div>
+  );
+}
+
+/** Stands in for the chat while the conversations load: the list on the left, a thread on the right. */
+function ChatSkeleton() {
+  return (
+    <SkeletonRegion
+      label="Loading chats"
+      className="flex h-[calc(100dvh-9rem)] min-h-[420px] overflow-hidden rounded-xl border border-black/10 bg-white md:h-[640px] dark:border-white/10 dark:bg-[#0d0d0d]"
+    >
+      <div className="flex w-full shrink-0 flex-col border-black/10 md:max-w-[300px] md:border-r dark:border-white/10">
+        <div className="p-4">
+          <Skeleton className="h-6 w-28" />
+          <Skeleton className="mt-3 h-10 w-full rounded-lg" />
+          <div className="mt-3 flex gap-2">
+            <Skeleton className="h-7 w-12 rounded-full" />
+            <Skeleton className="h-7 w-16 rounded-full" />
+            <Skeleton className="h-7 w-14 rounded-full" />
+          </div>
+        </div>
+        <div className="space-y-1 px-2">
+          {[0, 1, 2, 3, 4, 5].map((row) => (
+            <div key={row} className="flex items-center gap-3 rounded-lg p-2">
+              <Skeleton className="size-11 shrink-0 rounded-full" />
+              <div className="min-w-0 flex-1 space-y-2">
+                <div className="flex justify-between gap-3">
+                  <Skeleton className="h-3.5 w-28" />
+                  <Skeleton className="h-3 w-10" />
+                </div>
+                <Skeleton className="h-3 w-40 max-w-full" />
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+      <div className="hidden flex-1 flex-col md:flex">
+        <div className="flex items-center gap-3 border-b border-black/10 p-4 dark:border-white/10">
+          <Skeleton className="size-10 rounded-full" />
+          <div className="space-y-2">
+            <Skeleton className="h-4 w-32" />
+            <Skeleton className="h-3 w-20" />
+          </div>
+        </div>
+        <div className="flex-1 p-4">
+          <MessagesSkeleton />
+        </div>
+        <div className="border-t border-black/10 p-4 dark:border-white/10">
+          <Skeleton className="h-11 w-full rounded-full" />
+        </div>
+      </div>
+    </SkeletonRegion>
+  );
+}
+
+/** Message bubbles on both sides while a thread loads. */
+function MessagesSkeleton() {
+  const bubbles = [
+    { mine: false, width: "w-48" },
+    { mine: true, width: "w-56" },
+    { mine: false, width: "w-36" },
+    { mine: true, width: "w-44" },
+    { mine: false, width: "w-60" },
+  ];
+  return (
+    <SkeletonRegion label="Loading messages" className="space-y-4">
+      {bubbles.map(({ mine, width }, index) => (
+        <div key={index} className={`flex items-end gap-2 ${mine ? "justify-end" : "justify-start"}`}>
+          {!mine && <Skeleton className="size-8 shrink-0 rounded-full" />}
+          <Skeleton className={`h-10 max-w-[70%] rounded-2xl ${width}`} />
+        </div>
+      ))}
+    </SkeletonRegion>
   );
 }

@@ -50,6 +50,13 @@ export interface MenuAction {
  * Dropdown menu: `trigger` gets the open state and a toggle; the panel lists `actions`.
  * Used for row actions, the theme picker and other small menus so they all behave the same.
  */
+/** Menus never grow taller than this; longer lists scroll inside. */
+const MENU_MAX_HEIGHT = 320;
+/** Room a menu wants below its button before it opens upward instead. */
+const MENU_MIN_ROOM = 220;
+/** Space kept between a menu and the edge of the screen. */
+const MENU_EDGE_GAP = 12;
+
 export function AdminMenu({
   label,
   actions,
@@ -69,25 +76,35 @@ export function AdminMenu({
   const close = useCallback(() => setPosition(null), []);
   useDismiss(ref, open, close);
 
-  // The panel is fixed to the viewport so tables with overflow can't clip it; it opens upward
-  // near the bottom of the screen, and closes on scroll or resize instead of drifting.
+  // The panel is fixed to the viewport so tables with overflow can't clip it. It opens on the
+  // side with more room, never grows past the screen (long lists scroll inside it), and closes
+  // when the page scrolls or resizes instead of drifting.
   const toggle = (event: ReactMouseEvent<HTMLElement>) => {
     if (open) {
       close();
       return;
     }
     const rect = event.currentTarget.getBoundingClientRect();
-    const vertical = rect.bottom + 280 > window.innerHeight ? { bottom: window.innerHeight - rect.top + 6 } : { top: rect.bottom + 6 };
+    const below = window.innerHeight - rect.bottom - MENU_EDGE_GAP;
+    const above = rect.top - MENU_EDGE_GAP;
+    const openDown = below >= MENU_MIN_ROOM || below >= above;
+    const vertical = openDown ? { top: rect.bottom + 6 } : { bottom: window.innerHeight - rect.top + 6 };
     const horizontal = align === "right" ? { right: window.innerWidth - rect.right } : { left: rect.left };
-    setPosition({ position: "fixed", marginTop: 0, ...vertical, ...horizontal });
+    const maxHeight = Math.min(MENU_MAX_HEIGHT, Math.max(openDown ? below : above, 120));
+    setPosition({ position: "fixed", marginTop: 0, maxHeight, overflowY: "auto", ...vertical, ...horizontal });
   };
 
   useEffect(() => {
     if (!open) return;
-    window.addEventListener("scroll", close, true);
+    // Scrolling inside the menu itself must not close it.
+    const onScroll = (event: Event) => {
+      if (event.target instanceof Node && ref.current?.contains(event.target)) return;
+      close();
+    };
+    window.addEventListener("scroll", onScroll, true);
     window.addEventListener("resize", close);
     return () => {
-      window.removeEventListener("scroll", close, true);
+      window.removeEventListener("scroll", onScroll, true);
       window.removeEventListener("resize", close);
     };
   }, [open, close]);
@@ -110,7 +127,7 @@ export function AdminMenu({
       )}
       {open && (
         <div role="menu" aria-label={label} className={menuPanel} style={position}>
-          {heading && <p className={menuLabel}>{heading}</p>}
+          {heading && <p className={`${menuLabel} sticky -top-1 z-10 -mx-1 -mt-1 bg-white px-4 pt-3 dark:bg-[#1a1a1a]`}>{heading}</p>}
           {actions.map(({ label: text, icon: Icon, onSelect, danger, disabled, selected }) => (
             <button
               key={text}

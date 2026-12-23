@@ -1,5 +1,13 @@
 import { z } from "zod";
-import { BIO_MAX, birthDateError, LOCATION_MAX, nameError } from "@/lib/profile-validation";
+import {
+  BIO_MAX,
+  birthDateError,
+  locationError,
+  nameError,
+  normalizePhone,
+  PHONE_INPUT_MAX,
+  phoneError,
+} from "@/lib/profile-validation";
 import { interestNameError, INTEREST_MAX, INTEREST_NAME_MAX } from "@/lib/profile-interests";
 import { usernameError } from "@/lib/username";
 
@@ -14,6 +22,17 @@ export const personName = (label: string) =>
     });
 
 /** Same rules the profile forms check while typing (src/lib/username.ts). */
+/** Optional phone number: "" clears it (stored as null); anything else must be a real number and is stored as "+"/digits only. */
+export const phoneSchema = z
+  .string({ error: "Mobile number must be text" })
+  .trim()
+  .max(PHONE_INPUT_MAX, "Mobile number is too long")
+  .superRefine((value, ctx) => {
+    const message = phoneError(value);
+    if (message) ctx.addIssue({ code: "custom", message });
+  })
+  .transform((value) => (value ? normalizePhone(value) : null));
+
 export const usernameSchema = z
   .string()
   .trim()
@@ -43,7 +62,7 @@ export const updateUserSchema = z
     firstName: personName("First name"),
     lastName: personName("Last name"),
     username: usernameSchema,
-    phone: z.string().trim().max(20),
+    phone: phoneSchema,
     gender: z.enum(["MALE", "FEMALE", "OTHER", "PREFER_NOT_TO_SAY"]),
     /** "YYYY-MM-DD"; stored as midnight UTC so the day never shifts with the time zone. */
     birthDate: z
@@ -54,7 +73,14 @@ export const updateUserSchema = z
       })
       .transform((value) => new Date(`${value.slice(0, 10)}T00:00:00Z`)),
     bio: z.string().trim().max(BIO_MAX, `Bio must be at most ${BIO_MAX} characters`),
-    location: z.string().trim().max(LOCATION_MAX, `Location must be at most ${LOCATION_MAX} characters`),
+    location: z
+      .string({ error: "Location must be text" })
+      .trim()
+      .superRefine((value, ctx) => {
+        // "" clears it; profile completeness checks for a location separately.
+        const message = locationError(value, false);
+        if (message) ctx.addIssue({ code: "custom", message });
+      }),
     interests: z
       .array(interestName)
       .min(1, "Pick at least one interest")
@@ -82,7 +108,11 @@ export const updateUserSchema = z
   })
   .partial();
 
-export const submitVerificationSchema = z.object({ selfie: photoSchema });
+export const submitVerificationSchema = z.object({
+  selfie: photoSchema,
+  /** Whether the selfie came from the live face check. A hint for the reviewer only. */
+  liveCheck: z.boolean({ error: "liveCheck must be true or false" }).optional(),
+});
 
 export type UpdateUserInput = z.infer<typeof updateUserSchema>;
 export type PhotoInput = z.infer<typeof photoSchema>;

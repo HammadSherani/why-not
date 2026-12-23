@@ -1,4 +1,5 @@
 import { OTP } from "@/constants";
+import { checkImageFile } from "@/lib/image-validation";
 import type { ApiResponse, Photo } from "@/types";
 
 /** Sends JSON and returns the API envelope. Network and server failures become an ApiError too. */
@@ -42,23 +43,22 @@ export const apiDelete = <T>(url: string) => apiRequest<T>("DELETE", url);
 
 // ─── Image uploads (browser -> Cloudinary, signed by our API) ─────────────────
 
-export const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+export { IMAGE_MAX_BYTES as MAX_IMAGE_BYTES } from "@/lib/image-validation";
 
 export type UploadKind = "profile" | "selfie" | "plan";
 
 interface UploadSignature {
   uploadUrl: string;
   apiKey: string;
-  folder: string;
-  timestamp: number;
-  type: string;
+  /** Signed upload parameters (folder, timestamp, type, allowed formats, size cap): sent as they are. */
+  params: Record<string, string | number>;
   signature: string;
 }
 
 /** Uploads an image and returns the Photo to save, or throws an Error with a user-facing message. */
 export async function uploadImage(file: File, kind: UploadKind): Promise<Photo> {
-  if (!file.type.startsWith("image/")) throw new Error("Please choose an image file");
-  if (file.size > MAX_IMAGE_BYTES) throw new Error("Images must be 5MB or smaller");
+  const invalid = await checkImageFile(file);
+  if (invalid) throw new Error(invalid);
 
   const signed = await apiPost<UploadSignature>("/api/uploads/sign", { kind });
   if (!signed.success) throw new Error(signed.error);
@@ -66,9 +66,7 @@ export async function uploadImage(file: File, kind: UploadKind): Promise<Photo> 
   const form = new FormData();
   form.append("file", file);
   form.append("api_key", signed.data.apiKey);
-  form.append("folder", signed.data.folder);
-  form.append("timestamp", String(signed.data.timestamp));
-  form.append("type", signed.data.type);
+  for (const [key, value] of Object.entries(signed.data.params)) form.append(key, String(value));
   form.append("signature", signed.data.signature);
 
   try {

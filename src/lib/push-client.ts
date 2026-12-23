@@ -1,6 +1,6 @@
 
 import { apiGet, apiPost, apiRequest } from "@/lib/api-client";
-import { firebaseWebConfig as config } from "@/config/firebase-web";
+import { firebaseWebConfig as config } from "@/config/firebase";
 
 /** Browser side of web push (Firebase Cloud Messaging). Uses Firebase's default web push key. */
 const SW_URL = "/push-sw.js";

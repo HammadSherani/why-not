@@ -45,3 +45,5 @@ next-env.d.ts
 
 
 .claude/skills
+# MediaPipe Wasm runtime, copied from node_modules on install (scripts/copy-mediapipe.mjs)
+/public/mediapipe

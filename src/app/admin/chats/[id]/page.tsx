@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import toast from "react-hot-toast";
-import { ChevronRight, Lock } from "lucide-react";
+import { ChevronRight, Loader2, Lock } from "lucide-react";
 import ChatTranscript from "@/components/admin/ChatTranscript";
 import { BackLink, DetailError, DetailSkeleton, PersonCard } from "@/components/admin/DetailParts";
 import { adminButton } from "@/components/admin/controls";
@@ -89,7 +89,8 @@ export default function AdminChatPage() {
             {chat.hasOlder && (
               <div className="mb-5 text-center">
                 <button type="button" onClick={() => void loadOlder()} disabled={loadingOlder} className={adminButton.secondary}>
-                  {loadingOlder ? "Loading..." : "Load older messages"}
+                  {loadingOlder && <Loader2 size={14} className="animate-spin" />}
+                  {loadingOlder ? "Loading" : "Load older messages"}
                 </button>
               </div>
             )}

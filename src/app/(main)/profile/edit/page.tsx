@@ -6,15 +6,16 @@ import { useRef, useState, type ChangeEvent, type DragEvent } from "react";
 import toast from "react-hot-toast";
 import { ArrowLeft, Loader2, Plus, Send, X } from "lucide-react";
 import InterestPicker from "@/components/profile/InterestPicker";
+import { Skeleton, SkeletonRegion } from "@/components/ui/Skeleton";
 import { useMe } from "@/hooks/use-me";
 import { apiPatch, errorMessage, uploadImage } from "@/lib/api-client";
+import { IMAGE_ACCEPT, IMAGE_RULES_HINT, imageFileError } from "@/lib/image-validation";
 import { INTEREST_MAX } from "@/lib/profile-interests";
 import { BIO_MAX, birthDateError, earliestBirthDate, latestBirthDate } from "@/lib/profile-validation";
 import type { Me, Photo } from "@/types";
 
 // Main photo + 5 gallery photos.
 const MAX_PHOTOS = 6;
-const MAX_IMAGE_MB = 5;
 const ERROR_COLOR = "#e0435a";
 
 type Errors = Partial<Record<"bio" | "photos" | "interests", string>>;
@@ -31,7 +32,7 @@ function validate(bio: string, photos: Photo[], interests: string[]): Errors {
 
 export default function EditProfilePage() {
   const { me, setMe } = useMe();
-  if (!me) return <div className="w-full px-6 pb-12 sm:px-10 lg:px-16 xl:px-24" />;
+  if (!me) return <EditProfileSkeleton />;
   return <EditProfileForm me={me} onSaved={setMe} />;
 }
 
@@ -77,10 +78,12 @@ function EditProfileForm({ me, onSaved }: { me: Me; onSaved: (me: Me) => void })
     event.target.value = "";
     if (files.length === 0) return;
 
-    const valid = files.filter((file) => file.type.startsWith("image/") && file.size <= MAX_IMAGE_MB * 1024 * 1024);
-    if (valid.length < files.length) {
-      toast.error(`Skipped ${files.length - valid.length} file(s): only images up to ${MAX_IMAGE_MB}MB are allowed`);
-    }
+    // Quick checks first, so each wrong file is named with the reason.
+    const valid = files.filter((file) => {
+      const problem = imageFileError(file);
+      if (problem) toast.error(`${file.name}: ${problem}`);
+      return !problem;
+    });
     const slotsLeft = MAX_PHOTOS - photos.length - uploading;
     const accepted = valid.slice(0, Math.max(0, slotsLeft));
     if (valid.length > accepted.length) toast.error(`You can have up to ${MAX_PHOTOS} photos`);
@@ -252,7 +255,8 @@ function EditProfileForm({ me, onSaved }: { me: Me; onSaved: (me: Me) => void })
           )}
         </div>
         <FieldError id="photos-error" message={shown.photos} />
-        <input ref={fileInputRef} type="file" accept="image/*" multiple onChange={handleAddPhoto} className="hidden" />
+        <p className="mt-2 text-xs text-black/60 dark:text-white/60">{IMAGE_RULES_HINT}</p>
+        <input ref={fileInputRef} type="file" accept={IMAGE_ACCEPT} multiple onChange={handleAddPhoto} className="hidden" />
       </section>
 
       <section className="mt-6">
@@ -293,5 +297,40 @@ function FieldError({ id, message }: { id: string; message?: string }) {
     <p id={id} role="alert" className="animate-fade-up mt-2 text-xs" style={{ color: ERROR_COLOR }}>
       {message}
     </p>
+  );
+}
+
+/** Stands in for the form while the profile loads: bio, photos, interests and the save button. */
+function EditProfileSkeleton() {
+  const section = "mt-6 rounded-xl border border-black/10 bg-black/[0.02] p-5 dark:border-white/10 dark:bg-[#101010]";
+  return (
+    <SkeletonRegion label="Loading your profile" className="w-full px-6 pb-12 sm:px-10 lg:px-16 xl:px-24">
+      <Skeleton className="h-4 w-16" />
+      <Skeleton className="mt-4 h-8 w-48" />
+      <Skeleton className="mt-3 h-4 w-72 max-w-full" />
+      <div className={section}>
+        <Skeleton className="h-5 w-12" />
+        <Skeleton className="mt-2 h-3.5 w-40" />
+        <Skeleton className="mt-4 h-28 w-full rounded-lg" />
+      </div>
+      <div className="mt-6">
+        <Skeleton className="h-5 w-20" />
+        <Skeleton className="mt-2 h-3.5 w-64 max-w-full" />
+        <div className="mt-4 grid grid-cols-3 gap-3 sm:grid-cols-4 lg:grid-cols-6">
+          {[0, 1, 2, 3, 4, 5].map((photo) => (
+            <Skeleton key={photo} className="aspect-square rounded-lg" />
+          ))}
+        </div>
+      </div>
+      <div className="mt-6">
+        <Skeleton className="h-5 w-24" />
+        <div className="mt-4 flex flex-wrap gap-2">
+          {["w-16", "w-24", "w-20", "w-28", "w-16", "w-24", "w-20"].map((width, index) => (
+            <Skeleton key={index} className={`h-9 rounded-full ${width}`} />
+          ))}
+        </div>
+      </div>
+      <Skeleton className="mt-8 h-11 w-40 rounded-md" />
+    </SkeletonRegion>
   );
 }

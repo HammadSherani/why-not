@@ -447,13 +447,20 @@ export const planService = {
     await prisma.planSkip.deleteMany({ where: { userId, planId } });
   },
 
-  /** Counts a details view by someone other than the organizer. */
+  /** Counts a person (not the organizer) seeing the plan: its Discover card or its details. Once each. */
   async recordView(planId: string, viewerId: string) {
     if (!isObjectId(planId)) return;
-    await prisma.plan.updateMany({
-      where: { id: planId, organizerId: { not: viewerId } },
-      data: { viewCount: { increment: 1 } },
-    });
+    const plan = await prisma.plan.findUnique({ where: { id: planId }, select: { organizerId: true } });
+    if (!plan || plan.organizerId === viewerId) return;
+    // Once per viewer. The unique index catches two requests at the same moment.
+    if (await prisma.planView.findUnique({ where: { planId_userId: { planId, userId: viewerId } }, select: { id: true } })) return;
+    try {
+      await prisma.planView.create({ data: { planId, userId: viewerId } });
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") return;
+      throw error;
+    }
+    await prisma.plan.update({ where: { id: planId }, data: { viewCount: { increment: 1 } } });
   },
 
   /** Organizer cancels their plan; pending requests are declined. */

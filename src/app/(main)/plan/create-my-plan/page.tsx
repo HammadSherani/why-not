@@ -21,6 +21,7 @@ import { DateInput, TimeInput, toIsoDate } from "@/components/ui/DateTimeInputs"
 import { useCategories } from "@/hooks/use-taxonomy";
 import { iconFor } from "@/lib/icon-for";
 import { apiPost, errorMessage, uploadImage } from "@/lib/api-client";
+import { IMAGE_ACCEPT, IMAGE_RULES_HINT } from "@/lib/image-validation";
 import { paymentLabel, paymentOptions } from "@/lib/plans";
 import {
   PLAN_LIMITS,
@@ -437,7 +438,7 @@ export default function CreateMyPlanPage() {
           counter={`${photos.length} / ${PLAN_LIMITS.PHOTOS_MAX}`}
         >
           <p className="-mt-1 mb-3 text-xs text-black/60 dark:text-white/60">
-            The first photo is the cover people see while swiping. JPG, PNG or WebP, up to 5MB each.
+            The first photo is the cover people see while swiping. {IMAGE_RULES_HINT}.
           </p>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
             {photos.map((photo, index) => (
@@ -504,7 +505,7 @@ export default function CreateMyPlanPage() {
           <input
             ref={fileInputRef}
             type="file"
-            accept="image/jpeg,image/png,image/webp"
+            accept={IMAGE_ACCEPT}
             multiple
             onChange={handlePhotoSelect}
             className="hidden"

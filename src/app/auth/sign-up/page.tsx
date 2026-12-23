@@ -8,7 +8,17 @@ import toast from "react-hot-toast";
 import { User, Mail, Phone, Lock, Check, Circle } from "lucide-react";
 import InputField from "@/components/ui/InputField";
 import { apiPost, errorMessage, otpSentTimers, saveAuthFlow } from "@/lib/api-client";
-import { MIN_AGE, NAME_MAX, nameError, sanitizeName } from "@/lib/profile-validation";
+import {
+  EMAIL_MAX,
+  emailError,
+  MIN_AGE,
+  NAME_MAX,
+  nameError,
+  PHONE_INPUT_MAX,
+  phoneError,
+  sanitizeName,
+  sanitizePhone,
+} from "@/lib/profile-validation";
 import { cn } from "@/lib/utils";
 
 // Mirrors the server's password rules (auth.schema.ts) so users see them before submitting.
@@ -26,11 +36,16 @@ export default function SignupCard() {
   const [submitted, setSubmitted] = useState(false);
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
-  const [namesTouched, setNamesTouched] = useState({ first: false, last: false });
+  const [email, setEmail] = useState("");
+  const [phone, setPhone] = useState("");
+  const [touched, setTouched] = useState({ first: false, last: false, email: false, phone: false });
+  const touch = (field: keyof typeof touched) => setTouched((current) => ({ ...current, [field]: true }));
 
   // Shown once the field was left (or on submit), so nobody is told off mid-typing.
-  const firstNameError = submitted || namesTouched.first ? nameError(firstName, "First name") ?? undefined : undefined;
-  const lastNameError = submitted || namesTouched.last ? nameError(lastName, "Last name") ?? undefined : undefined;
+  const firstNameError = submitted || touched.first ? nameError(firstName, "First name") ?? undefined : undefined;
+  const lastNameError = submitted || touched.last ? nameError(lastName, "Last name") ?? undefined : undefined;
+  const emailFieldError = submitted || touched.email ? emailError(email) ?? undefined : undefined;
+  const phoneFieldError = submitted || touched.phone ? phoneError(phone) ?? undefined : undefined;
 
   const passwordValid = PASSWORD_RULES.every((rule) => rule.test(password));
   const passwordsMatch = password === confirmPassword;
@@ -46,14 +61,14 @@ export default function SignupCard() {
     event.preventDefault();
     setSubmitted(true);
     if (nameError(firstName, "First name") || nameError(lastName, "Last name")) return;
+    if (emailError(email) || phoneError(phone)) return;
     if (!passwordValid || !confirmPassword || !passwordsMatch) return;
 
-    const form = new FormData(event.currentTarget);
     const body = {
       firstName: firstName.trim(),
       lastName: lastName.trim(),
-      email: String(form.get("email") ?? ""),
-      phone: String(form.get("phone") ?? "") || undefined,
+      email: email.trim(),
+      phone: phone.trim() || undefined,
       password,
       confirmPassword,
     };
@@ -125,7 +140,7 @@ export default function SignupCard() {
               required
               value={firstName}
               onChange={(event) => setFirstName(sanitizeName(event.target.value))}
-              onBlur={() => setNamesTouched((current) => ({ ...current, first: true }))}
+              onBlur={() => touch("first")}
               error={firstNameError}
             />
             <InputField
@@ -138,11 +153,37 @@ export default function SignupCard() {
               required
               value={lastName}
               onChange={(event) => setLastName(sanitizeName(event.target.value))}
-              onBlur={() => setNamesTouched((current) => ({ ...current, last: true }))}
+              onBlur={() => touch("last")}
               error={lastNameError}
             />
-            <InputField icon={<Mail size={16} />} placeholder="Email" type="email" name="email" autoComplete="email" required />
-            <InputField icon={<Phone size={16} />} placeholder="Mobile Number" type="tel" name="phone" autoComplete="tel" />
+            <InputField
+              icon={<Mail size={16} />}
+              placeholder="Email"
+              aria-label="Email"
+              type="email"
+              name="email"
+              autoComplete="email"
+              maxLength={EMAIL_MAX}
+              required
+              value={email}
+              onChange={(event) => setEmail(event.target.value.replace(/\s/g, ""))}
+              onBlur={() => touch("email")}
+              error={emailFieldError}
+            />
+            <InputField
+              icon={<Phone size={16} />}
+              placeholder="Mobile number "
+              aria-label="Mobile number"
+              type="tel"
+              inputMode="tel"
+              name="phone"
+              autoComplete="tel"
+              maxLength={PHONE_INPUT_MAX}
+              value={phone}
+              onChange={(event) => setPhone(sanitizePhone(event.target.value))}
+              onBlur={() => touch("phone")}
+              error={phoneFieldError}
+            />
             <InputField
               icon={<Lock size={16} />}
               placeholder="Password"

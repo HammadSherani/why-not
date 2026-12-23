@@ -5,6 +5,8 @@ import { useEffect, useState, type ComponentProps, type FormEvent } from "react"
 import toast from "react-hot-toast";
 import { Eye, EyeOff, KeyRound, ShieldCheck, UserX } from "lucide-react";
 import SettingToggleRow from "@/components/ui/SettingToggleRow";
+import { Skeleton, SkeletonRegion } from "@/components/ui/Skeleton";
+import { ListRowsSkeleton } from "@/components/ui/page-skeletons";
 import { useMe } from "@/hooks/use-me";
 import { apiDelete, apiGet, apiPatch, apiPost, errorMessage } from "@/lib/api-client";
 import type { BlockedUser, Me } from "@/types";
@@ -129,13 +131,19 @@ export default function AccountSafetyPage() {
         <ShieldCheck size={15} /> Security
       </h2>
       <div className="mt-3">
-        <SettingToggleRow
-          icon={ShieldCheck}
-          title="Two-Factor Authentication"
-          description="Add an extra layer of security by requiring a code from your email at login."
-          checked={me?.twoFactorEnabled ?? false}
-          onChange={(enabled) => void handleTwoFactor(enabled)}
-        />
+        {me ? (
+          <SettingToggleRow
+            icon={ShieldCheck}
+            title="Two-Factor Authentication"
+            description="Add an extra layer of security by requiring a code from your email at login."
+            checked={me.twoFactorEnabled}
+            onChange={(enabled) => void handleTwoFactor(enabled)}
+          />
+        ) : (
+          <SkeletonRegion label="Loading security settings">
+            <Skeleton className="h-[76px] rounded-xl" />
+          </SkeletonRegion>
+        )}
       </div>
 
       <h2 className="mt-8 flex items-center gap-2 text-sm font-semibold text-[#ff5870]">
@@ -143,7 +151,9 @@ export default function AccountSafetyPage() {
       </h2>
       <div className="mt-3 space-y-3">
         {blockedUsers === null && (
-          <p className="text-sm text-black/60 dark:text-white/60">Loading...</p>
+          <SkeletonRegion label="Loading blocked users">
+            <ListRowsSkeleton rows={2} />
+          </SkeletonRegion>
         )}
         {blockedUsers?.map((user) => (
           <div

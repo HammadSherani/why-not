@@ -190,7 +190,7 @@ export const userService = {
    * status to PENDING and finishes the setup wizard. Only with a complete basic profile, and not
    * while a submission is pending or already approved.
    */
-  async submitVerification(id: string, selfie: PhotoInput) {
+  async submitVerification(id: string, selfie: PhotoInput, liveCheck = false) {
     assertOwnImages([selfie], id, "selfie");
     const before = await prisma.user.findUniqueOrThrow({
       where: { id },
@@ -219,7 +219,7 @@ export const userService = {
         data: { selfie: { set: selfie }, verificationStatus: "PENDING", profileCompleted: true },
         select: meSelect,
       }),
-      prisma.kycSubmission.create({ data: { userId: id, selfie, status: "PENDING" } }),
+      prisma.kycSubmission.create({ data: { userId: id, selfie, liveCheck, status: "PENDING" } }),
     ]);
 
     // Earlier submissions keep their selfie as review history. A selfie from before KYC history
