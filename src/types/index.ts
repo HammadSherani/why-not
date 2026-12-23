@@ -110,6 +110,18 @@ export interface RequestedPlan {
   plan: PlanSummary;
 }
 
+/** GET /api/plans/received: a request someone sent to one of your plans. */
+export interface ReceivedRequest {
+  id: string;
+  state: RequestedState;
+  requestedAt: string;
+  message: string | null;
+  /** Set once you accepted: the chat with them. */
+  matchId: string | null;
+  plan: { id: string; title: string; category: PlanCategory; startsAt: string; city: string; photos: Photo[]; status: PlanStatus };
+  requester: JoinRequest["requester"];
+}
+
 export interface JoinRequest {
   id: string;
   message: string | null;
@@ -148,7 +160,17 @@ export interface ChatUser {
 /** GET /api/matches */
 export interface Conversation {
   id: string;
-  plan: { id: string; title: string; category: PlanCategory; startsAt: string; status: PlanStatus };
+  plan: {
+    id: string;
+    title: string;
+    category: PlanCategory;
+    startsAt: string;
+    status: PlanStatus;
+    city: string;
+    photos: Photo[];
+  };
+  /** True when you made the plan (you accepted their request). */
+  isOrganizer: boolean;
   otherUser: ChatUser;
   lastMessageAt: string | null;
   lastMessagePreview: string | null;

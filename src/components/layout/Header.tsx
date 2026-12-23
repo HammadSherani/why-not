@@ -10,7 +10,7 @@ import HeaderActions, { Badge, useLogOut, useNotifications } from "@/components/
 const planMenuItems = [
   { label: "Create Plan", href: "/plan/create-my-plan" },
   { label: "My Plan", href: "/plan/my-plan" },
-  { label: "Requested", href: "/plan/requested" },
+  { label: "Requests", href: "/plan/requested" },
 ];
 
 export default function Header() {

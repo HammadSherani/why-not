@@ -92,7 +92,7 @@ export const chatService = {
           organizerId: true,
           organizerLastReadAt: true,
           participantLastReadAt: true,
-          plan: { select: { id: true, title: true, category: true, startsAt: true, status: true } },
+          plan: { select: { id: true, title: true, category: true, startsAt: true, status: true, city: true, photos: true } },
           organizer: { select: chatUserSelect },
           participant: { select: chatUserSelect },
         },
@@ -117,7 +117,8 @@ export const chatService = {
         });
         return {
           id: match.id,
-          plan: match.plan,
+          plan: { ...match.plan, photos: match.plan.photos.slice(0, 1) },
+          isOrganizer,
           otherUser: publicChatUser(other),
           lastMessageAt: match.lastMessageAt,
           lastMessagePreview: match.lastMessagePreview,

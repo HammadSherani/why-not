@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import Link from "next/link";
 import { useCategories } from "@/hooks/use-taxonomy";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useRef, useState, type FormEvent } from "react";
@@ -12,25 +13,22 @@ import {
   CheckCheck,
   Flag,
   Heart,
+  ChevronRight,
   Lock,
   MapPin,
   MessageCircle,
   MoreVertical,
-  Paperclip,
-  Phone,
   Search,
   Send,
-  Share2,
   Smile,
   Sparkles,
   UserRound,
-  Video,
 } from "lucide-react";
 import { useMe } from "@/hooks/use-me";
 import ReportUserModal from "@/components/safety/ReportUserModal";
 import { apiDelete, apiGet, apiPost, errorMessage } from "@/lib/api-client";
 import { formatPlanDateTime } from "@/lib/plans";
-import type { ChatMessage, ChatUser, Conversation, PlanPrivate } from "@/types";
+import type { ChatMessage, ChatUser, Conversation } from "@/types";
 
 // Chat is polled for now; real-time can replace these later.
 const MESSAGES_POLL_MS = 4_000;
@@ -132,14 +130,11 @@ function Chat() {
   const [search, setSearch] = useState("");
   const [draft, setDraft] = useState("");
   const [isSending, setIsSending] = useState(false);
-  const [shareablePlans, setShareablePlans] = useState<PlanPrivate[] | null>(null);
-  const [isShareOpen, setIsShareOpen] = useState(false);
   const [isEmojiOpen, setIsEmojiOpen] = useState(false);
   const [openPlanMenuId, setOpenPlanMenuId] = useState<string | null>(null);
   const [isHeaderMenuOpen, setIsHeaderMenuOpen] = useState(false);
   const [isReportModalOpen, setIsReportModalOpen] = useState(false);
 
-  const shareMenuRef = useRef<HTMLDivElement>(null);
   const emojiMenuRef = useRef<HTMLDivElement>(null);
   const planMenuRef = useRef<HTMLDivElement>(null);
   const headerMenuRef = useRef<HTMLDivElement>(null);
@@ -154,9 +149,6 @@ function Chat() {
 
   useEffect(() => {
     function handleClickOutside(event: MouseEvent) {
-      if (shareMenuRef.current && !shareMenuRef.current.contains(event.target as Node)) {
-        setIsShareOpen(false);
-      }
       if (emojiMenuRef.current && !emojiMenuRef.current.contains(event.target as Node)) {
         setIsEmojiOpen(false);
       }
@@ -258,7 +250,7 @@ function Chat() {
     setDraft("");
   }
 
-  async function sendMessage(body: { kind: "TEXT"; text: string } | { kind: "PLAN"; planId: string }) {
+  async function sendMessage(body: { kind: "TEXT"; text: string }) {
     if (!selected) return false;
     setIsSending(true);
     const result = await apiPost<ChatMessage>(`/api/matches/${selected.id}/messages`, body);
@@ -285,18 +277,6 @@ function Chat() {
     if (!(await sendMessage({ kind: "TEXT", text }))) setDraft(text);
   }
 
-  async function toggleShareMenu() {
-    setIsShareOpen((open) => !open);
-    if (shareablePlans) return;
-    const result = await apiGet<PlanPrivate[]>("/api/plans/mine?tab=active");
-    setShareablePlans(result.success ? result.data.filter((plan) => plan.status === "ACTIVE") : []);
-  }
-
-  async function handleSharePlan(plan: PlanPrivate) {
-    setIsShareOpen(false);
-    await sendMessage({ kind: "PLAN", planId: plan.id });
-  }
-
   async function handleCancelPlan(planId: string) {
     setOpenPlanMenuId(null);
     if (!window.confirm("Cancel this plan? Anyone waiting on it will be told it's off.")) return;
@@ -317,7 +297,6 @@ function Chat() {
         ]),
       ),
     );
-    setShareablePlans(null);
     toast.success("Plan cancelled");
   }
 
@@ -363,10 +342,6 @@ function Chat() {
       return;
     }
     router.push(`/users/${selected.otherUser.id}`);
-  }
-
-  function comingSoon(feature: string) {
-    toast(`${feature} coming soon`);
   }
 
   if (conversations === null || !me) {
@@ -509,6 +484,9 @@ function Chat() {
                         </span>
                       )}
                     </div>
+                    <p className="mt-1 truncate text-[11px] font-medium text-[#ff5870]">
+                      {conversation.isOrganizer ? "Your plan" : "Joined"} · {conversation.plan.title}
+                    </p>
                   </div>
                 </button>
               );
@@ -547,12 +525,6 @@ function Chat() {
                 </div>
               </div>
               <div className="flex shrink-0 items-center gap-4 text-black/60 dark:text-white/60">
-                <button type="button" aria-label="Call" onClick={() => comingSoon("Voice calls")} className="hidden sm:block hover:text-black dark:hover:text-white">
-                  <Phone size={18} />
-                </button>
-                <button type="button" aria-label="Video call" onClick={() => comingSoon("Video calls")} className="hidden sm:block hover:text-black dark:hover:text-white">
-                  <Video size={18} />
-                </button>
                 <div ref={headerMenuRef} className="relative">
                   <button
                     type="button"
@@ -591,13 +563,17 @@ function Chat() {
               </div>
             </div>
 
+            <PlanBanner conversation={selected} categoryLabel={categories.label(selected.plan.category)} />
+
             <div ref={scrollRef} className="flex-1 space-y-4 overflow-y-auto p-3 sm:p-4">
               {messages === undefined && (
                 <p className="py-10 text-center text-sm text-black/60 dark:text-white/60">Loading messages...</p>
               )}
               {messages?.length === 0 && (
                 <p className="py-10 text-center text-sm text-black/60 dark:text-white/60">
-                  You matched on {selected.plan.title}. Say hi to {selected.otherUser.firstName}!
+                  {selected.isOrganizer
+                    ? `You accepted ${selected.otherUser.firstName}'s request to join ${selected.plan.title}. Say hi!`
+                    : `${selected.otherUser.firstName} accepted your request to join ${selected.plan.title}. Say hi!`}
                 </p>
               )}
 
@@ -761,45 +737,6 @@ function Chat() {
               </div>
             ) : (
             <form onSubmit={handleSend} className="flex items-center gap-2 border-t border-black/10 p-3 sm:gap-3 sm:p-4 dark:border-white/10">
-              <button type="button" aria-label="Attach file" onClick={() => comingSoon("Attachments")} className="hidden sm:block text-black/60 hover:text-black dark:text-white/60 dark:hover:text-white">
-                <Paperclip size={19} />
-              </button>
-
-              <div ref={shareMenuRef} className="relative">
-                <button
-                  type="button"
-                  aria-label="Share a plan"
-                  onClick={toggleShareMenu}
-                  className="text-black/60 hover:text-black dark:text-white/60 dark:hover:text-white"
-                >
-                  <Share2 size={19} />
-                </button>
-                {isShareOpen && (
-                  <div className="absolute bottom-full left-0 z-10 mb-2 w-64 overflow-hidden rounded-lg border border-black/10 bg-white py-1 shadow-xl dark:border-white/15 dark:bg-[#1c1c1c]">
-                    <p className="px-3 pb-1.5 pt-2 text-[11px] font-semibold uppercase tracking-wide text-black/60 dark:text-white/60">
-                      Share a plan
-                    </p>
-                    {shareablePlans === null && (
-                      <p className="px-3 py-2 text-xs text-black/60 dark:text-white/60">Loading your plans...</p>
-                    )}
-                    {shareablePlans?.length === 0 && (
-                      <p className="px-3 py-2 text-xs text-black/60 dark:text-white/60">No active plans to share.</p>
-                    )}
-                    {shareablePlans?.map((plan) => (
-                      <button
-                        key={plan.id}
-                        type="button"
-                        onClick={() => handleSharePlan(plan)}
-                        className="flex w-full items-center gap-2 px-3 py-2 text-left text-xs text-black/80 hover:bg-black/5 dark:text-white/80 dark:hover:bg-white/5"
-                      >
-                        <span className="truncate">{plan.title}</span>
-                        <span className="ml-auto shrink-0 text-black/60 dark:text-white/60">{categories.label(plan.category)}</span>
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
-
               <div className="flex h-11 min-w-0 flex-1 items-center rounded-full border border-black/15 px-4 dark:border-white/15">
                 <input
                   value={draft}
@@ -866,6 +803,45 @@ function Chat() {
       />
     )}
     </>
+  );
+}
+
+/** Pinned at the top of a chat: which plan this match is for, and who accepted whom. */
+function PlanBanner({ conversation, categoryLabel }: { conversation: Conversation; categoryLabel: string }) {
+  const { plan, isOrganizer, otherUser } = conversation;
+  // Read the clock once per banner, not on every render.
+  const [now] = useState(() => Date.now());
+  const isPast = new Date(plan.startsAt).getTime() < now;
+  const state =
+    plan.status === "CANCELLED"
+      ? "Cancelled"
+      : plan.status === "COMPLETED" || isPast
+        ? "Finished"
+        : null;
+  return (
+    <Link
+      href={`/plan/my-plan/${plan.id}`}
+      className="flex items-center gap-3 border-b border-black/10 bg-[#ff5870]/5 px-3 py-2.5 transition-colors hover:bg-[#ff5870]/10 sm:px-4 dark:border-white/10"
+    >
+      <div className="relative size-11 shrink-0 overflow-hidden rounded-lg">
+        <Image src={plan.photos[0]?.url ?? FALLBACK_PLAN_IMAGE} alt="" fill sizes="44px" className="object-cover" />
+      </div>
+      <div className="min-w-0 flex-1">
+        <p className="truncate text-[11px] font-semibold uppercase tracking-wide text-[#ff5870]">
+          {isOrganizer ? `You accepted ${otherUser.firstName} for your plan` : `${otherUser.firstName} accepted you`}
+        </p>
+        <p className="truncate text-sm font-semibold">{plan.title}</p>
+        <p className="truncate text-xs text-black/60 dark:text-white/60">
+          {formatPlanDateTime(plan.startsAt)} · {plan.city} · {categoryLabel}
+        </p>
+      </div>
+      {state && (
+        <span className="shrink-0 rounded-full bg-black/5 px-2 py-0.5 text-[11px] font-semibold text-black/60 dark:bg-white/10 dark:text-white/60">
+          {state}
+        </span>
+      )}
+      <ChevronRight size={18} className="shrink-0 text-black/40 dark:text-white/40" />
+    </Link>
   );
 }
 

@@ -341,6 +341,75 @@ export const planService = {
   },
 
   /**
+   * Requests other people sent to the user's own plans, newest first, with where each stands.
+   * Plans and requesters are loaded in a batch, so a purged row can't break the list.
+   */
+  async listReceived(organizerId: string) {
+    const myPlans = await prisma.plan.findMany({
+      where: { organizerId },
+      select: { id: true, title: true, category: true, startsAt: true, city: true, photos: true, status: true },
+    });
+    if (myPlans.length === 0) return [];
+    const requests = await prisma.planRequest.findMany({
+      where: { planId: { in: myPlans.map((plan) => plan.id) } },
+      select: { id: true, planId: true, requesterId: true, status: true, message: true, createdAt: true, match: { select: { id: true } } },
+      orderBy: { createdAt: "desc" },
+      take: REQUESTED_LIMIT,
+    });
+    const [requesters, blocked] = await Promise.all([
+      prisma.user.findMany({
+        where: { id: { in: [...new Set(requests.map((r) => r.requesterId))] } },
+        select: { ...requesterSelect, deletedAt: true, suspendedAt: true },
+      }),
+      blockedUserIds(organizerId),
+    ]);
+    const planById = new Map(myPlans.map((plan) => [plan.id, plan]));
+    const userById = new Map(requesters.map((user) => [user.id, user]));
+    const now = new Date();
+
+    return requests.flatMap(({ planId, requesterId, match, ...request }) => {
+      const found = planById.get(planId);
+      const user = userById.get(requesterId);
+      if (!found || !user || blocked.includes(requesterId)) return [];
+      const { photos, ...rest } = found;
+      const plan = { ...rest, photos: photos.slice(0, 1) };
+      const gone = Boolean(user.deletedAt || user.suspendedAt);
+      const closed = plan.status !== "ACTIVE" || plan.startsAt < now;
+      const state: RequestedState =
+        request.status === "ACCEPTED"
+          ? "ACCEPTED"
+          : request.status === "CANCELLED"
+            ? "WITHDRAWN"
+            : request.status === "PENDING" && (closed || gone)
+              ? "CLOSED"
+              : request.status === "REJECTED"
+                ? plan.status === "CANCELLED" ? "CLOSED" : "DECLINED"
+                : "PENDING";
+      return [
+        {
+          id: request.id,
+          state,
+          requestedAt: request.createdAt,
+          message: request.message,
+          matchId: match?.id ?? null,
+          plan,
+          requester: user.deletedAt
+            ? { id: user.id, firstName: "Deleted user", lastName: "", age: null, location: null, avatar: null, verificationStatus: "NONE" as const }
+            : {
+                id: user.id,
+                firstName: user.firstName,
+                lastName: user.lastName,
+                age: ageFrom(user.birthDate),
+                location: user.location,
+                avatar: user.avatar,
+                verificationStatus: user.verificationStatus,
+              },
+        },
+      ];
+    });
+  },
+
+  /**
    * Takes back a request that the organizer hasn't answered yet. The request is removed, so the plan
    * comes back to Discover and the user may ask again later.
    */

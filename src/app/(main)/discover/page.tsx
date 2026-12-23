@@ -244,7 +244,7 @@ export default function DiscoverPage() {
 
     const action = apiPost(`/api/plans/${plan.id}/${direction === "right" ? "request" : "skip"}`, {}).then((result) => {
       if (!result.success) toast.error(errorMessage(result));
-      else if (direction === "right") toast.success(`Request sent to ${plan.organizer.firstName}. See it in Plans → Requested.`);
+      else if (direction === "right") toast.success(`Request sent to ${plan.organizer.firstName}. See it in Plan → Requests.`);
       else showUndoSkip(plan.id, action);
     });
     pendingActions.current.push(action);
