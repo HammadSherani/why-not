@@ -6,10 +6,14 @@ import toast from "react-hot-toast";
 import { useMe } from "@/hooks/use-me";
 import { SkeletonRegion } from "@/components/ui/Skeleton";
 import { ProfileCardSkeleton } from "@/components/ui/page-skeletons";
+import InterestTag from "@/components/profile/InterestTag";
 import {
   Bell,
+  CalendarCheck,
   CalendarDays,
   ChevronRight,
+  ClipboardList,
+  HeartHandshake,
   FileText,
   MapPin,
   Pencil,
@@ -61,10 +65,32 @@ const verificationBadge = {
 
 export default function ProfilePage() {
   const { me } = useMe();
+  const plural = (count: number, one: string, many: string) => (count === 1 ? one : many);
+  const connections = me?.stats.connections ?? 0;
+  const plansJoined = me?.stats.plansJoined ?? 0;
+  const plansHosted = me?.stats.plansHosted ?? 0;
   const stats = [
-    { label: "Connection", value: me?.stats.connections ?? 0 },
-    { label: "Plan Joined", value: me?.stats.plansJoined ?? 0 },
-    { label: "Plan Hosted", value: me?.stats.plansHosted ?? 0 },
+    {
+      label: plural(connections, "Connection", "Connections"),
+      value: connections,
+      icon: HeartHandshake,
+      href: "/chat",
+      hint: "People you matched with: your chats",
+    },
+    {
+      label: plural(plansJoined, "Plan Joined", "Plans Joined"),
+      value: plansJoined,
+      icon: CalendarCheck,
+      href: "/plan/requested",
+      hint: "Other people's plans you were accepted to",
+    },
+    {
+      label: plural(plansHosted, "Plan Hosted", "Plans Hosted"),
+      value: plansHosted,
+      icon: ClipboardList,
+      href: "/plan/my-plan",
+      hint: "Plans you created (cancelled ones not counted)",
+    },
   ];
   const joined = me
     ? new Date(me.createdAt).toLocaleDateString("en-US", { month: "long", year: "numeric" })
@@ -129,22 +155,35 @@ export default function ProfilePage() {
             </div>
 
             <div className="grid shrink-0 grid-cols-3 gap-3 sm:w-auto">
-              {stats.map(({ label, value }) => (
-                <div
-                  key={label}
-                  className="flex items-center gap-2.5 rounded-lg border border-black/10 bg-white px-3 py-2.5 dark:border-white/10 dark:bg-white/[0.02]"
+              {stats.map(({ label, value, icon: Icon, href, hint }) => (
+                <Link
+                  key={href}
+                  href={href}
+                  title={hint}
+                  className="flex min-w-0 flex-col items-start gap-2 rounded-lg border border-black/10 bg-white px-3 py-2.5 transition-colors hover:border-[#ff5870]/50 dark:border-white/10 dark:bg-white/[0.02] min-[480px]:flex-row min-[480px]:items-center min-[480px]:gap-2.5"
                 >
                   <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-[#ff5870]/10 text-[#ff5870]">
-                    <UserRound size={15} />
+                    <Icon size={15} />
                   </span>
-                  <div>
+                  <div className="min-w-0">
                     <p className="text-sm font-semibold leading-tight">{value}</p>
                     <p className="text-[11px] text-black/60 dark:text-white/60">{label}</p>
                   </div>
-                </div>
+                </Link>
               ))}
             </div>
           </div>
+
+          {me.interests.length > 0 && (
+            <div className="mt-5 flex flex-wrap items-center gap-2 border-t border-black/10 pt-4 dark:border-white/10">
+              {me.interests.map((interest) => (
+                <InterestTag key={interest} name={interest} />
+              ))}
+              <Link href="/profile/edit" className="ml-1 text-xs font-semibold text-[#ff5870] hover:underline">
+                Edit
+              </Link>
+            </div>
+          )}
         </div>
       ) : (
         <SkeletonRegion label="Loading your profile" className="mt-6">

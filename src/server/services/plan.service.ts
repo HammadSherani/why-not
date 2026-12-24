@@ -105,11 +105,13 @@ export const planService = {
       where,
       select: {
         ...privatePlanSelect,
+        viewCount: true,
         _count: { select: { requests: { where: { status: "PENDING", requesterId: { notIn: blocked } } } } },
       },
       orderBy: { startsAt: tab === "active" ? "asc" : "desc" },
+      take: 100,
     });
-    return plans.map(({ _count, ...plan }) => ({ ...plan, pendingRequests: _count.requests }));
+    return plans.map(({ _count, viewCount, ...plan }) => ({ ...plan, views: viewCount, pendingRequests: _count.requests }));
   },
 
   /**
@@ -163,12 +165,23 @@ export const planService = {
       };
     }
 
-    // Checked before the match: after a block, the venue is hidden from a matched participant too.
-    if ((await blockedUserIds(viewerId)).includes(organizerId)) throw notFound();
-
-    const match = await prisma.match.findFirst({ where: { planId, participantId: viewerId }, select: { id: true } });
+    const [blocks, match] = await Promise.all([
+      blockState(viewerId, organizerId),
+      prisma.match.findFirst({ where: { planId, participantId: viewerId }, select: { id: true } }),
+    ]);
     if (match) {
-      return { role: "participant" as const, plan: { ...publicPlan, venueName, venueAddress }, matchId: match.id };
+      // A plan you already joined stays visible after a block, with the block shown on it. If the
+      // organizer blocked you, where to meet is hidden.
+      const block = blocks.blockedByMe ? ("byMe" as const) : blocks.blockedMe ? ("byThem" as const) : null;
+      const plan = blocks.blockedMe ? publicPlan : { ...publicPlan, venueName, venueAddress };
+      return { role: "participant" as const, plan, matchId: match.id, block };
+    }
+    const organizerName = publicPlan.organizer?.firstName ?? "this person";
+    if (blocks.blockedByMe) {
+      throw new PlanError(403, "BLOCKED_BY_YOU", `You blocked ${organizerName}. Unblock them to see their plans.`);
+    }
+    if (blocks.blockedMe) {
+      throw new PlanError(403, "BLOCKED_YOU", `${organizerName} has blocked you, so you can't see their plans.`);
     }
 
     if (plan.status !== "ACTIVE" || !(await taxonomyService.isActiveCategory(plan.category))) {
@@ -187,12 +200,14 @@ export const planService = {
    * the skipped ones come round again, so the feed loops instead of running dry.
    */
   async discover(viewerId: string, query: DiscoverQuery) {
-    const [blocked, skipped, requested, activeKeys] = await Promise.all([
+    const [blocked, skipped, requested, activeKeys, viewer] = await Promise.all([
       blockedUserIds(viewerId),
       prisma.planSkip.findMany({ where: { userId: viewerId }, select: { planId: true } }),
       prisma.planRequest.findMany({ where: { requesterId: viewerId }, select: { planId: true } }),
       taxonomyService.activeCategoryKeys(),
+      prisma.user.findUnique({ where: { id: viewerId }, select: { interests: true } }),
     ]);
+    const preferred = new Set(await taxonomyService.categoriesForInterests(viewer?.interests ?? []));
     if (activeKeys.length === 0) return [];
     const activeSet = new Set(activeKeys);
     const categories =
@@ -206,11 +221,11 @@ export const planService = {
     const from = query.from && query.from > now ? query.from : now;
     const hourFilter = query.hourFrom !== undefined && query.hourTo !== undefined;
 
-    const find = async (excludeIds: string[]) => {
+    const findIn = async (categoryKeys: string[], excludeIds: string[]) => {
       const where: Prisma.PlanWhereInput = {
         status: "ACTIVE",
         organizerId: { notIn: [viewerId, ...blocked] },
-        category: { in: categories },
+        category: { in: categoryKeys },
         ...(excludeIds.length > 0 && { id: { notIn: excludeIds } }),
         startsAt: { gte: from, ...(query.to && { lte: query.to }) },
         ...(query.payment && { paymentSplit: query.payment }),
@@ -252,6 +267,17 @@ export const planService = {
           return from <= to ? hour >= from && hour < to : hour >= from || hour < to;
         })
         .slice(0, query.limit);
+    };
+
+    // Plans that fit the viewer's interests come first (soonest first), then everything else.
+    const liked = categories.filter((key) => preferred.has(key));
+    const others = categories.filter((key) => !preferred.has(key));
+    const find = async (excludeIds: string[]) => {
+      if (liked.length === 0 || others.length === 0) return findIn(categories, excludeIds);
+      const first = await findIn(liked, excludeIds);
+      if (first.length >= query.limit) return first;
+      const rest = await findIn(others, excludeIds);
+      return [...first, ...rest].slice(0, query.limit);
     };
 
     const fresh = await find([...requestedIds, ...skippedIds]);
@@ -452,6 +478,8 @@ export const planService = {
     if (!isObjectId(planId)) return;
     const plan = await prisma.plan.findUnique({ where: { id: planId }, select: { organizerId: true } });
     if (!plan || plan.organizerId === viewerId) return;
+    // Someone blocked either way can't see the plan, so they don't count as a view.
+    if ((await blockedUserIds(viewerId)).includes(plan.organizerId)) return;
     // Once per viewer. The unique index catches two requests at the same moment.
     if (await prisma.planView.findUnique({ where: { planId_userId: { planId, userId: viewerId } }, select: { id: true } })) return;
     try {

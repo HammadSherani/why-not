@@ -43,8 +43,8 @@ export default function ActivitiesCarousel() {
                 />
               </div>
               <div className="mt-3 flex items-center gap-2">
-                <Icon size={18} className="text-black" />
-                <span className="text-sm font-medium text-black sm:text-base">{label}</span>
+                <Icon size={18} className="text-black dark:text-white" />
+                <span className="text-sm font-medium text-black dark:text-white sm:text-base">{label}</span>
               </div>
             </Link>
           </SwiperSlide>

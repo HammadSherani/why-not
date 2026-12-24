@@ -485,6 +485,7 @@ function Chat() {
                       )}
                     </div>
                     <p className="mt-1 truncate text-[11px] font-medium text-[#ff5870]">
+                      {conversation.blockedByMe ? "Blocked · " : conversation.blockedMe ? "Blocked you · " : ""}
                       {conversation.isOrganizer ? "Your plan" : "Joined"} · {conversation.plan.title}
                     </p>
                   </div>
@@ -722,9 +723,16 @@ function Chat() {
               <p className="border-t border-black/10 p-4 text-sm text-black/60 dark:border-white/10 dark:text-white/60">
                 This account is no longer available.
               </p>
+            ) : selected.blockedMe ? (
+              <p className="flex items-center gap-2 border-t border-black/10 p-4 text-sm text-black/60 dark:border-white/10 dark:text-white/60">
+                <Ban size={15} className="shrink-0 text-[#ff5870]" />
+                {selected.otherUser.firstName} has blocked you. You can still read this chat, but you can&apos;t reply.
+              </p>
             ) : selected.blockedByMe ? (
               <div className="flex items-center justify-between gap-3 border-t border-black/10 p-4 dark:border-white/10">
-                <p className="text-sm text-black/60 dark:text-white/60">You&apos;ve blocked {fullName(selected.otherUser)}.</p>
+                <p className="text-sm text-black/60 dark:text-white/60">
+                  You&apos;ve blocked {fullName(selected.otherUser)}. Unblock to send messages again.
+                </p>
                 <button
                   type="button"
                   onClick={handleUnblock}

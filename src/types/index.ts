@@ -145,7 +145,14 @@ export type PlanDetail =
       stats: { views: number; likes: number; pending: number; accepted: number };
       requests: JoinRequest[];
     }
-  | { role: "participant"; plan: PlanPrivate; matchId: string }
+  | {
+      role: "participant";
+      /** No venue when the organizer has blocked you. */
+      plan: PlanPrivate | PlanSummary;
+      matchId: string;
+      /** A block between you and the organizer, by direction. */
+      block: "byMe" | "byThem" | null;
+    }
   | { role: "viewer"; plan: PlanSummary; myRequestStatus: RequestStatus | null };
 
 export interface ChatUser {
@@ -168,6 +175,8 @@ export interface Conversation {
     status: PlanStatus;
     city: string;
     photos: Photo[];
+    /** Where to meet; null when the other person has blocked you. */
+    venueName: string | null;
   };
   /** True when you made the plan (you accepted their request). */
   isOrganizer: boolean;
@@ -175,7 +184,10 @@ export interface Conversation {
   lastMessageAt: string | null;
   lastMessagePreview: string | null;
   unreadCount: number;
+  /** You blocked them: the chat stays, sending is off until you unblock. */
   blockedByMe: boolean;
+  /** They blocked you: you can read the chat but not reply. */
+  blockedMe: boolean;
   createdAt: string;
 }
 
@@ -237,6 +249,8 @@ export interface UserProfile {
   plans: PlanSummary[];
   /** The chat between you two, if you've matched. */
   matchId: string | null;
+  /** Plans they have hosted (cancelled ones not counted). */
+  stats: { plansHosted: number };
 }
 
 export type NotificationType =
@@ -246,7 +260,8 @@ export type NotificationType =
   | "REQUEST_ACCEPTED"
   | "REQUEST_DECLINED"
   | "ANNOUNCEMENT"
-  | "ACCOUNT_WARNING";
+  | "ACCOUNT_WARNING"
+  | "USER_BLOCKED";
 
 export interface NotificationItem {
   id: string;

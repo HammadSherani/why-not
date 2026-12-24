@@ -3,10 +3,10 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import toast from "react-hot-toast";
-import { Bell, Mail, MessageCircle, Trash2, TriangleAlert } from "lucide-react";
+import { Bell, Loader2, Mail, MessageCircle, Send, Trash2, TriangleAlert } from "lucide-react";
 import SettingToggleRow from "@/components/ui/SettingToggleRow";
 import { clearMeCache, useMe } from "@/hooks/use-me";
-import { apiDelete, apiPatch, errorMessage } from "@/lib/api-client";
+import { apiDelete, apiPatch, apiPost, errorMessage } from "@/lib/api-client";
 import { PUSH_STATUS_EVENT, detachPush, enablePush, pushStatus, type PushStatus } from "@/lib/push-client";
 import { Skeleton, SkeletonRegion } from "@/components/ui/Skeleton";
 import type { NotificationSettings } from "@/types";
@@ -23,6 +23,7 @@ export default function PreferencesPage() {
   const [isDeleteOpen, setIsDeleteOpen] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const [browserPush, setBrowserPush] = useState<PushStatus | null>(null);
+  const [isTestingPush, setIsTestingPush] = useState(false);
   const notifications = me?.notifications ?? defaultNotifications;
   // The toggles wait for the saved settings (and the browser check) so they never flip after showing.
   const ready = me !== null && browserPush !== null;
@@ -52,6 +53,17 @@ export default function PreferencesPage() {
     if (!result.success) {
       setMe(previous);
       toast.error(errorMessage(result));
+    }
+  }
+
+  async function sendTestPush() {
+    setIsTestingPush(true);
+    try {
+      const res = await apiPost<{ devices: number; sent: number }>("/api/me/push/test");
+      if (res.success) toast.success("Test notification sent. It should pop up in a few seconds.");
+      else toast.error(res.error);
+    } finally {
+      setIsTestingPush(false);
     }
   }
 
@@ -135,21 +147,39 @@ export default function PreferencesPage() {
       </SectionHeading>
       <div className="mt-3">
         {ready ? (
-          <SettingToggleRow
-            icon={Bell}
-            title="Enable Push Notifications"
-            description={
-              browserPush === "denied"
-                ? "Blocked in your browser settings — allow notifications for this site to turn them on."
-                : browserPush === "unsupported"
-                  ? "Not supported in this browser context (requires HTTPS or localhost)."
-                  : notifications.push && browserPush === "off"
-                    ? "Not yet enabled on this browser — toggle on to allow push alerts here."
-                    : "Receive instant updates in your browser, even when you're not on WhyNot."
-            }
-            checked={notifications.push && browserPush === "on"}
-            onChange={(value) => void toggleBrowserPush(value)}
-          />
+          <>
+            <SettingToggleRow
+              icon={Bell}
+              title="Enable Push Notifications"
+              description={
+                browserPush === "denied"
+                  ? "Blocked in your browser settings — allow notifications for this site to turn them on."
+                  : browserPush === "unsupported"
+                    ? "Not supported in this browser context (requires HTTPS or localhost)."
+                    : notifications.push && browserPush === "off"
+                      ? "Not yet enabled on this browser — toggle on to allow push alerts here."
+                      : "Receive instant updates in your browser, even when you're not on WhyNot."
+              }
+              checked={notifications.push && browserPush === "on"}
+              onChange={(value) => void toggleBrowserPush(value)}
+            />
+            {notifications.push && browserPush === "on" && (
+              <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                <p className="text-xs text-black/60 dark:text-white/60">
+                  Not seeing alerts? Send one to this browser to check.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => void sendTestPush()}
+                  disabled={isTestingPush}
+                  className="flex shrink-0 items-center justify-center gap-2 rounded-md border border-black/15 px-4 py-2 text-sm font-semibold text-black/80 hover:bg-black/5 disabled:opacity-60 dark:border-white/20 dark:text-white/85 dark:hover:bg-white/10"
+                >
+                  {isTestingPush ? <Loader2 size={16} className="animate-spin" /> : <Send size={16} />}
+                  Send test notification
+                </button>
+              </div>
+            )}
+          </>
         ) : (
           <ToggleRowsSkeleton rows={1} label="Loading push settings" />
         )}

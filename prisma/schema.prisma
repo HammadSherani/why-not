@@ -47,6 +47,8 @@ enum NotificationType {
   ANNOUNCEMENT
   /// An admin warned the user after a report.
   ACCOUNT_WARNING
+  /// Someone blocked the user.
+  USER_BLOCKED
 }
 
 enum PaymentSplit {

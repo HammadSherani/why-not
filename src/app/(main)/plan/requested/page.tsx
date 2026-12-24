@@ -9,6 +9,7 @@ import { BadgeCheck, CalendarDays, Clock, Heart, Inbox, MapPin, MessageCircle, S
 import { useCategories } from "@/hooks/use-taxonomy";
 import { apiDelete, apiGet, apiPost, errorMessage } from "@/lib/api-client";
 import { formatPlanWhen, planImage } from "@/lib/plans";
+import { celebrateMatch } from "@/components/plans/MatchCelebration";
 import type { ReceivedRequest, RequestedPlan, RequestedState } from "@/types";
 
 type Side = "sent" | "received";
@@ -360,7 +361,6 @@ function SentRequests() {
 
 function ReceivedRequests() {
   const categories = useCategories();
-  const router = useRouter();
   const { items, error, load } = useList<ReceivedRequest>("/api/plans/received");
   const [filter, setFilter] = useState<Filter>("all");
   const { armedId, confirm } = useArm();
@@ -375,8 +375,8 @@ function ReceivedRequests() {
       void load();
       return;
     }
-    toast.success(`You accepted ${item.requester.firstName}. Say hi in chat!`);
-    router.push(`/chat?match=${result.data.match.id}`);
+    celebrateMatch(result.data.match.id);
+    void load();
   }
 
   async function decline(item: ReceivedRequest) {

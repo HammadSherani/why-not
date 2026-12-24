@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import Header from "@/components/layout/Header";
+import MatchCelebration from "@/components/plans/MatchCelebration";
 import { pathForStep } from "@/lib/kyc";
 import { onboardingStep } from "@/server/auth/access";
 import { getCurrentUser, signedOutPath } from "@/server/auth/session";
@@ -21,6 +22,7 @@ export default async function MainLayout({ children }: { children: React.ReactNo
     <div className="min-h-screen overflow-x-hidden bg-white text-black dark:bg-black dark:text-white">
       <Header />
       {children}
+      <MatchCelebration />
     </div>
   );
 }

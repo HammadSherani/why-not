@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type KeyboardEvent } from "react";
-import { Plus, X } from "lucide-react";
+import { Plus, Sparkles, X } from "lucide-react";
 import { iconFor } from "@/lib/icon-for";
 import { interestNameError, INTEREST_MAX, INTEREST_NAME_MAX, PROFILE_INTERESTS } from "@/lib/profile-interests";
 
@@ -104,8 +104,9 @@ export default function InterestPicker({ value, onChange, invalid, surface = "au
               aria-pressed="true"
               aria-label={`Remove ${name}`}
               onClick={() => toggle(name)}
-              className="flex items-center gap-1.5 rounded-md border border-[#ff5870] bg-[#ff5870] px-3 py-2 text-xs font-medium text-white transition-colors hover:bg-[#e0435a] sm:px-4 sm:py-2.5 sm:text-sm"
+              className="flex items-center gap-2 rounded-md border border-[#ff5870] bg-[#ff5870] px-3 py-2 text-xs font-medium text-white transition-colors hover:bg-[#e0435a] sm:px-4 sm:py-2.5 sm:text-sm"
             >
+              <Sparkles size={15} aria-hidden />
               {name}
               <X size={13} aria-hidden />
             </button>

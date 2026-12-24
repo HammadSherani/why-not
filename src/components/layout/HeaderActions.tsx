@@ -20,6 +20,7 @@ import {
   syncPush,
   type PushStatus,
 } from "@/lib/push-client";
+import { NOTIFICATIONS_EVENT } from "@/components/plans/MatchCelebration";
 import type { NotificationSummary } from "@/types";
 
 const NOTIFICATIONS_POLL_MS = 30_000;
@@ -58,7 +59,10 @@ export function useNotifications() {
 
   const load = useCallback(async () => {
     const result = await apiGet<NotificationSummary>("/api/me/notifications");
-    if (result.success) setNotifications(result.data);
+    if (result.success) {
+      setNotifications(result.data);
+      window.dispatchEvent(new CustomEvent(NOTIFICATIONS_EVENT, { detail: result.data }));
+    }
   }, []);
 
   useEffect(() => {

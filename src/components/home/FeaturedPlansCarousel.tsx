@@ -53,7 +53,7 @@ export default function FeaturedPlansCarousel() {
       >
         {[...plans, ...plans].map(({ badge, title, image, location, time, host, payment }, index) => (
           <SwiperSlide key={`${title}-${index}`}>
-            <div className="overflow-hidden rounded-2xl bg-white text-left shadow-sm ring-1 ring-black/5">
+            <div className="overflow-hidden rounded-2xl bg-white text-left shadow-sm ring-1 ring-black/5 dark:bg-[#141414] dark:shadow-none dark:ring-white/10">
               <div className="relative aspect-[4/3]">
                 <Image src={image} alt={title} fill className="object-cover" />
                 <span className="absolute left-3 top-3 inline-flex items-center gap-1.5 rounded-full bg-black/50 px-3 py-1 text-xs font-medium text-white backdrop-blur-sm">
@@ -70,9 +70,9 @@ export default function FeaturedPlansCarousel() {
               </div>
 
               <div className="p-5">
-                <h3 className="text-lg font-semibold text-black">{title}</h3>
+                <h3 className="text-lg font-semibold text-black dark:text-white">{title}</h3>
 
-                <div className="mt-3 space-y-1.5 text-sm text-black/60">
+                <div className="mt-3 space-y-1.5 text-sm text-black/60 dark:text-white/60">
                   <div className="flex items-center gap-2">
                     <MapPin size={15} />
                     {location}

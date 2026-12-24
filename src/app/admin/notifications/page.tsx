@@ -39,6 +39,7 @@ const TYPE_LABEL: Record<NotificationType, string> = {
   REQUEST_DECLINED: "Request declined",
   ANNOUNCEMENT: "Announcement",
   ACCOUNT_WARNING: "Warning",
+  USER_BLOCKED: "Blocked",
 };
 
 const AUDIENCES: { value: AdminAnnouncementAudience; label: string; hint: string }[] = [
@@ -49,7 +50,6 @@ const AUDIENCES: { value: AdminAnnouncementAudience; label: string; hint: string
 
 const TITLE_MAX = 80;
 const BODY_MAX = 300;
-const LINK_MAX = 200;
 
 export default function AdminNotificationsPage() {
   const [sendOpen, setSendOpen] = useState(false);
@@ -168,28 +168,24 @@ function SendAnnouncementModal({ onClose, onSent }: { onClose: () => void; onSen
   const [audience, setAudience] = useState<AdminAnnouncementAudience>("ALL");
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
-  const [link, setLink] = useState("");
   const [tried, setTried] = useState(false);
   const [isSending, setIsSending] = useState(false);
 
   const trimmedTitle = title.trim();
   const trimmedBody = body.trim();
-  const trimmedLink = link.trim();
   const titleError = trimmedTitle.length < 2 ? "Add a title (at least 2 characters)" : trimmedTitle.length > TITLE_MAX ? `Keep under ${TITLE_MAX} characters` : null;
   const bodyError = trimmedBody.length < 5 ? "Add a message (at least 5 characters)" : trimmedBody.length > BODY_MAX ? `Keep under ${BODY_MAX} characters` : null;
-  const linkError = trimmedLink && !trimmedLink.startsWith("/") ? "Internal link must start with / (e.g. /discover)" : trimmedLink.length > LINK_MAX ? `Keep under ${LINK_MAX} characters` : null;
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setTried(true);
-    if (titleError || bodyError || linkError) return;
+    if (titleError || bodyError) return;
 
     setIsSending(true);
     const result = await apiPost<{ sent: number; sentAt: string }>("/api/admin/notifications", {
       audience,
       title: trimmedTitle,
       body: trimmedBody,
-      link: trimmedLink || undefined,
     });
     setIsSending(false);
 
@@ -296,24 +292,6 @@ function SendAnnouncementModal({ onClose, onSent }: { onClose: () => void; onSen
               {trimmedBody.length} / {BODY_MAX}
             </span>
           </div>
-        </div>
-
-        <div>
-          <label htmlFor="announcement-link" className="block text-[13px] font-medium">
-            Target link <span className="font-normal text-black/60 dark:text-white/60">(optional, defaults to /notifications)</span>
-          </label>
-          <input
-            id="announcement-link"
-            value={link}
-            onChange={(event) => setLink(event.target.value)}
-            maxLength={LINK_MAX}
-            placeholder="/discover"
-            aria-invalid={tried && !!linkError}
-            className={`mt-1.5 h-10 w-full rounded-lg border bg-transparent px-3 text-[13px] outline-none focus:border-[#ff5870] ${
-              tried && linkError ? "border-[#ff5870]" : "border-black/15 dark:border-white/15"
-            }`}
-          />
-          {tried && linkError && <p className="mt-1 text-[11px] text-[#e5364f]">{linkError}</p>}
         </div>
 
         <div className="rounded-xl border border-black/[0.07] bg-black/[0.02] p-3.5 dark:border-white/10 dark:bg-white/[0.03]">

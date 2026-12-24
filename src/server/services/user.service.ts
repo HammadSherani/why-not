@@ -92,7 +92,7 @@ export const userService = {
   async getMe(id: string) {
     const [user, plansHosted, plansJoined, connections] = await Promise.all([
       prisma.user.findUniqueOrThrow({ where: { id }, select: meSelect }),
-      prisma.plan.count({ where: { organizerId: id } }),
+      prisma.plan.count({ where: { organizerId: id, status: { not: "CANCELLED" } } }),
       prisma.match.count({ where: { participantId: id } }),
       prisma.match.count({ where: { OR: [{ organizerId: id }, { participantId: id }] } }),
     ]);
@@ -116,7 +116,7 @@ export const userService = {
     if (suspendedAt) return null;
 
     const activeCategories = await taxonomyService.activeCategoryKeys();
-    const [plans, match] = await Promise.all([
+    const [plans, match, plansHosted] = await Promise.all([
       prisma.plan.findMany({
         where: {
           organizerId: id,
@@ -138,10 +138,11 @@ export const userService = {
         select: { id: true },
         orderBy: { createdAt: "desc" },
       }),
+      prisma.plan.count({ where: { organizerId: id, status: { not: "CANCELLED" } } }),
     ]);
 
     const { birthDate, ...profile } = user;
-    return { ...profile, age: ageFrom(birthDate), plans, matchId: match?.id ?? null };
+    return { ...profile, age: ageFrom(birthDate), plans, matchId: match?.id ?? null, stats: { plansHosted } };
   },
 
   /** Partial profile/settings update for the signed-in user. Replaced photos are removed from Cloudinary. */

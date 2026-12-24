@@ -79,7 +79,10 @@ async function loadMatch(matchId: string, userId: string) {
 }
 
 export const chatService = {
-  /** Conversations for the chat sidebar, newest activity first. Chats with someone who blocked you are hidden. */
+  /**
+   * Conversations for the chat sidebar, newest activity first. A block keeps the chat and its history
+   * on both sides; it only stops new messages (blockedByMe / blockedMe say which way).
+   */
   async listMatches(userId: string) {
     const [matches, blocks] = await Promise.all([
       prisma.match.findMany({
@@ -92,7 +95,7 @@ export const chatService = {
           organizerId: true,
           organizerLastReadAt: true,
           participantLastReadAt: true,
-          plan: { select: { id: true, title: true, category: true, startsAt: true, status: true, city: true, photos: true } },
+          plan: { select: { id: true, title: true, category: true, startsAt: true, status: true, city: true, photos: true, venueName: true } },
           organizer: { select: chatUserSelect },
           participant: { select: chatUserSelect },
         },
@@ -109,21 +112,21 @@ export const chatService = {
       matches.map(async (match) => {
         const isOrganizer = match.organizerId === userId;
         const other = isOrganizer ? match.participant : match.organizer;
-        if (blockedMe.has(other.id)) return null;
-
         const lastReadAt = isOrganizer ? match.organizerLastReadAt : match.participantLastReadAt;
         const unreadCount = await prisma.message.count({
           where: { matchId: match.id, senderId: other.id, ...(lastReadAt && { createdAt: { gt: lastReadAt } }) },
         });
         return {
           id: match.id,
-          plan: { ...match.plan, photos: match.plan.photos.slice(0, 1) },
+          // Where to meet is only for people still on speaking terms.
+          plan: { ...match.plan, photos: match.plan.photos.slice(0, 1), venueName: blockedMe.has(other.id) ? null : match.plan.venueName },
           isOrganizer,
           otherUser: publicChatUser(other),
           lastMessageAt: match.lastMessageAt,
           lastMessagePreview: match.lastMessagePreview,
           unreadCount,
           blockedByMe: iBlocked.has(other.id),
+          blockedMe: blockedMe.has(other.id),
           createdAt: match.createdAt,
         };
       })
@@ -134,8 +137,8 @@ export const chatService = {
   },
 
   async listMessages(matchId: string, userId: string, query: MessagesQuery) {
-    const { other } = await loadMatch(matchId, userId);
-    if ((await blockState(userId, other.id)).blockedMe) throw matchNotFound();
+    // History stays readable after a block, either way; only sending stops.
+    await loadMatch(matchId, userId);
 
     if (query.after) {
       // Polling: `gte` so a message sharing the last one's millisecond is never skipped; the client dedupes by id.
@@ -160,9 +163,11 @@ export const chatService = {
     const { match, isOrganizer, other } = await loadMatch(matchId, userId);
 
     const blocks = await blockState(userId, other.id);
-    if (blocks.blockedMe) throw matchNotFound();
     if (blocks.blockedByMe) {
       throw new ServiceError(HTTP_STATUS.FORBIDDEN, "BLOCKED", "Unblock this person to send a message");
+    }
+    if (blocks.blockedMe) {
+      throw new ServiceError(HTTP_STATUS.FORBIDDEN, "BLOCKED_YOU", `${other.firstName} has blocked you, so you can't send messages here`);
     }
     if (other.deletedAt || other.suspendedAt) {
       throw new ServiceError(HTTP_STATUS.CONFLICT, "USER_UNAVAILABLE", "This account is no longer available");

@@ -23,6 +23,12 @@ const STALE_CODES = new Set([
 /** The browser's own push service refused: its subscription was revoked (permission reset, site data cleared). */
 const isRevoked = (message: string) => /THIRD_PARTY_PERMISSION_DENIED|UNREGISTERED|NOT_FOUND/.test(message);
 
+/** How many of the user's browsers Firebase accepted the push for. */
+export interface PushResult {
+  devices: number;
+  sent: number;
+}
+
 let app: App | null | undefined;
 
 /** Firebase Admin from env, created once. Null when the FIREBASE_* values are not set. */
@@ -30,6 +36,9 @@ function firebaseApp(): App | null {
   if (app !== undefined) return app;
   const { FIREBASE_PROJECT_ID: projectId, FIREBASE_CLIENT_EMAIL: clientEmail, FIREBASE_PRIVATE_KEY: key } = env;
   if (!projectId || !clientEmail || !key) {
+    if (process.env.NODE_ENV === "production") {
+      console.warn("Push is off: FIREBASE_PROJECT_ID, FIREBASE_CLIENT_EMAIL or FIREBASE_PRIVATE_KEY is not set");
+    }
     app = null;
     return app;
   }
@@ -66,12 +75,12 @@ export function schedulePush(userId: string, message: PushMessage, setting?: "ne
  * Data-only message: the service worker (public/push-sw.js) shows it, so the
  * click opens our link and open tabs refresh their bell.
  */
-export async function sendPush(userId: string, message: PushMessage) {
+export async function sendPush(userId: string, message: PushMessage): Promise<PushResult> {
   const firebase = firebaseApp();
-  if (!firebase) return;
+  if (!firebase) return { devices: 0, sent: 0 };
 
   const devices = await prisma.pushDevice.findMany({ where: { userId }, select: { fid: true } });
-  if (devices.length === 0) return;
+  if (devices.length === 0) return { devices: 0, sent: 0 };
   const fids = devices.map((device) => device.fid);
 
   const result = await getMessaging(firebase).sendEachForMulticast({
@@ -90,4 +99,5 @@ export async function sendPush(userId: string, message: PushMessage) {
     }
   });
   if (stale.length > 0) await prisma.pushDevice.deleteMany({ where: { fid: { in: stale } } });
+  return { devices: fids.length, sent: result.successCount };
 }

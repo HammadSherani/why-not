@@ -6,13 +6,27 @@ import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import toast from "react-hot-toast";
-import { ArrowLeft, BadgeCheck, Ban, CalendarDays, Flag, Link2, MapPin, MessageCircle } from "lucide-react";
+import {
+  ArrowLeft,
+  BadgeCheck,
+  Ban,
+  Cake,
+  CalendarDays,
+  ClipboardList,
+  Flag,
+  Link2,
+  MapPin,
+  MessageCircle,
+  ShieldCheck,
+  UserRound,
+} from "lucide-react";
+import InterestTag from "@/components/profile/InterestTag";
 import ReportUserModal from "@/components/safety/ReportUserModal";
 import { Skeleton, SkeletonRegion } from "@/components/ui/Skeleton";
 import { PlanCardsSkeleton, ProfileCardSkeleton } from "@/components/ui/page-skeletons";
 import { apiGet, apiPost, errorMessage } from "@/lib/api-client";
 import { formatPlanWhen, planImage } from "@/lib/plans";
-import type { UserProfile } from "@/types";
+import type { Gender, UserProfile, VerificationStatus } from "@/types";
 
 const socialLabels = {
   website: "My Links",
@@ -23,6 +37,14 @@ const socialLabels = {
 } as const;
 
 const isUrl = (value: string) => /^https?:\/\//i.test(value);
+
+const genderLabels: Partial<Record<Gender, string>> = { MALE: "Male", FEMALE: "Female", OTHER: "Other" };
+const verificationLabels: Record<VerificationStatus, string> = {
+  VERIFIED: "Verified",
+  PENDING: "Verification pending",
+  REJECTED: "Not verified",
+  NONE: "Not verified",
+};
 
 export default function UserProfilePage() {
   const categories = useCategories();
@@ -84,6 +106,12 @@ export default function UserProfilePage() {
         {backLink}
         <SkeletonRegion label="Loading profile" className="mt-4">
           <ProfileCardSkeleton />
+          <Skeleton className="mt-8 h-5 w-32" />
+          <div className="mt-4 grid grid-cols-1 gap-3 min-[420px]:grid-cols-2 lg:grid-cols-3">
+            {[0, 1, 2, 3, 4, 5].map((item) => (
+              <Skeleton key={item} className="h-16.5 rounded-xl" />
+            ))}
+          </div>
           <Skeleton className="mt-8 h-5 w-20" />
           <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
             {[0, 1, 2, 3, 4].map((photo) => (
@@ -99,6 +127,20 @@ export default function UserProfilePage() {
 
   const name = `${profile.firstName} ${profile.lastName}`.trim();
   const joined = new Date(profile.createdAt).toLocaleDateString("en-US", { month: "long", year: "numeric" });
+  // Main photo first, then the gallery: the same order the user set in Edit Profile.
+  const gallery = profile.avatar ? [profile.avatar, ...profile.photos] : profile.photos;
+  const about = [
+    { icon: UserRound, label: "Gender", value: profile.gender ? genderLabels[profile.gender] : undefined },
+    { icon: Cake, label: "Age", value: profile.age ? `${profile.age} years` : undefined },
+    { icon: MapPin, label: "Location", value: profile.location ?? undefined },
+    { icon: CalendarDays, label: "Member since", value: joined },
+    { icon: ShieldCheck, label: "Identity", value: verificationLabels[profile.verificationStatus] },
+    {
+      icon: ClipboardList,
+      label: "Plans hosted",
+      value: `${profile.stats.plansHosted} ${profile.stats.plansHosted === 1 ? "plan" : "plans"}`,
+    },
+  ].filter((item): item is typeof item & { value: string } => Boolean(item.value));
   const links = (Object.keys(socialLabels) as (keyof typeof socialLabels)[]).flatMap((key) => {
     const value = profile.socialLinks?.[key];
     return value ? [{ key, label: socialLabels[key], value }] : [];
@@ -168,12 +210,7 @@ export default function UserProfilePage() {
         {profile.interests.length > 0 && (
           <div className="mt-5 flex flex-wrap gap-2">
             {profile.interests.map((interest) => (
-              <span
-                key={interest}
-                className="rounded-full border border-[#ff5870]/40 bg-[#ff5870]/10 px-3 py-1 text-xs font-medium text-[#ff5870]"
-              >
-                {interest}
-              </span>
+              <InterestTag key={interest} name={interest} />
             ))}
           </div>
         )}
@@ -201,17 +238,40 @@ export default function UserProfilePage() {
         )}
       </div>
 
-      {profile.photos.length > 0 && (
-        <>
-          <h2 className="mt-8 text-lg font-semibold">Photos</h2>
-          <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
-            {profile.photos.map((photo, index) => (
-              <div key={photo.publicId} className="relative aspect-[3/4] overflow-hidden rounded-xl">
-                <Image src={photo.url} alt={`${profile.firstName}'s photo ${index + 1}`} fill sizes="240px" className="object-cover" />
-              </div>
-            ))}
+      <h2 className="mt-8 text-lg font-semibold">About {profile.firstName}</h2>
+      <dl className="mt-4 grid grid-cols-1 gap-3 min-[420px]:grid-cols-2 lg:grid-cols-3">
+        {about.map(({ icon: Icon, label, value }) => (
+          <div
+            key={label}
+            className="flex items-center gap-3 rounded-xl border border-black/10 bg-white p-3.5 dark:border-white/10 dark:bg-[#111]"
+          >
+            <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-[#ff5870]/10 text-[#ff5870]">
+              <Icon size={17} />
+            </span>
+            <div className="min-w-0">
+              <dt className="text-xs text-black/60 dark:text-white/60">{label}</dt>
+              <dd className="truncate text-sm font-semibold">{value}</dd>
+            </div>
           </div>
-        </>
+        ))}
+      </dl>
+
+      <h2 className="mt-8 text-lg font-semibold">
+        Photos {gallery.length > 0 && <span className="font-normal text-black/50 dark:text-white/50">({gallery.length})</span>}
+      </h2>
+      {gallery.length === 0 ? (
+        <p className="mt-3 text-sm text-black/60 dark:text-white/60">{profile.firstName} hasn&apos;t added any photos yet.</p>
+      ) : (
+        <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+          {gallery.map((photo, index) => (
+            <div key={photo.publicId} className="relative aspect-[3/4] overflow-hidden rounded-xl bg-black/[0.04] dark:bg-white/[0.06]">
+              <Image src={photo.url} alt={`${profile.firstName}'s photo ${index + 1}`} fill sizes="(max-width: 640px) 50vw, 240px" className="object-cover" />
+              {index === 0 && profile.avatar && (
+                <span className="absolute left-2 top-2 rounded-full bg-black/60 px-2 py-0.5 text-[10px] font-semibold text-white">Main</span>
+              )}
+            </div>
+          ))}
+        </div>
       )}
 
       <h2 className="mt-8 text-lg font-semibold">Upcoming plans</h2>

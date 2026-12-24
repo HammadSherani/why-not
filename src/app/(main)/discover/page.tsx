@@ -2,6 +2,7 @@
 
 import Image from "next/image";
 import {
+  BadgeCheck,
   CalendarDays,
   Check,
   ChevronDown,
@@ -11,6 +12,7 @@ import {
   Info,
   MapPin,
   Search,
+  UserRound,
   X,
 } from "lucide-react";
 import Link from "next/link";
@@ -879,9 +881,33 @@ function PlanDetailsModal({
         </div>
 
         <p className="mt-5 text-sm leading-6 text-black/70 dark:text-white/80">{plan.description}</p>
-        <p className="mt-2 text-xs text-black/60 dark:text-white/60">
-          Hosted by {plan.organizer.firstName}, {plan.organizerAge}
-        </p>
+        <div className="mt-4 flex items-center justify-between gap-3 rounded-lg border border-black/10 bg-black/[0.02] p-3 dark:border-white/15 dark:bg-white/[0.03]">
+          <div className="flex min-w-0 items-center gap-3">
+            <span className="relative flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-full bg-gradient-to-br from-[#ff9472] to-[#ff5870] text-sm font-semibold text-white">
+              {plan.organizer.firstName.charAt(0)}
+              {plan.organizer.avatar && (
+                <Image src={plan.organizer.avatar.url} alt="" fill sizes="40px" className="object-cover" />
+              )}
+            </span>
+            <div className="min-w-0 leading-tight">
+              <p className="text-[11px] text-black/60 dark:text-white/60">Hosted by</p>
+              <p className="truncate text-sm font-semibold">
+                {plan.organizer.firstName}, {plan.organizerAge}
+              </p>
+              {plan.organizer.verificationStatus === "VERIFIED" && (
+                <p className="mt-0.5 flex items-center gap-1 text-[11px] text-[#1f9d5c] dark:text-[#4ade80]">
+                  <BadgeCheck size={11} /> Verified
+                </p>
+              )}
+            </div>
+          </div>
+          <Link
+            href={`/users/${plan.organizer.id}`}
+            className="flex h-9 shrink-0 items-center gap-1.5 rounded-md border border-[#ff5870] px-3 text-xs font-semibold text-[#ff5870] transition-colors hover:bg-[#ff5870]/10"
+          >
+            <UserRound size={14} /> View profile
+          </Link>
+        </div>
 
         <div className="mt-5 space-y-3 border-t border-black/10 pt-4 dark:border-white/25">
           {details.map(([label, value]) => (

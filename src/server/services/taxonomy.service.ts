@@ -38,6 +38,23 @@ const DEFAULTS: Record<TaxonomyKind, { key: string; name: string; icon: string }
   ],
 };
 
+/**
+ * Plan categories that fit each default interest, for ranking the Discover feed.
+ * Interests and categories are separate admin lists, so besides this map an interest
+ * also fits any category with the same key or name (e.g. a new "Bike" interest and "Bike" category).
+ */
+const INTEREST_CATEGORIES: Record<string, string[]> = {
+  MUSIC: ["MUSIC", "NIGHTLIFE"],
+  TRAVEL: ["TRAVEL", "HIKING", "PARK", "PICNIC"],
+  SPORTS: ["SPORTS", "HIKING", "BIKE"],
+  GYM: ["SPORTS", "HIKING", "BIKE"],
+  GAMES: ["SPORTS", "NIGHTLIFE"],
+  MOVIE: ["NIGHTLIFE", "DINNER"],
+  FOOD: ["DINNER", "COFFEE", "WINE", "PICNIC"],
+  TECHNOLOGY: ["COFFEE"],
+  ART_DESIGN: ["COFFEE", "PARK", "MUSIC"],
+};
+
 const LABEL: Record<TaxonomyKind, string> = { category: "category", interest: "interest" };
 
 // Category and Interest are identical models; one delegate type keeps the code below shared.
@@ -136,6 +153,20 @@ export const taxonomyService = {
   },
 
   /** Keys of all currently active categories (used to hide plans whose category was turned off). */
+  /** Keys of the active categories that fit the given interests (stored on profiles by name). */
+  async categoriesForInterests(interestNames: string[]) {
+    if (interestNames.length === 0) return [];
+    await Promise.all([ensureSeeded("category"), ensureSeeded("interest")]);
+    const [interests, categories] = await Promise.all([
+      prisma.interest.findMany({ where: { name: { in: interestNames } }, select: { key: true, name: true } }),
+      prisma.category.findMany({ where: { active: true }, select: { key: true, name: true } }),
+    ]);
+    const lower = (value: string) => value.trim().toLowerCase();
+    const keys = new Set(interests.flatMap((interest) => [interest.key, ...(INTEREST_CATEGORIES[interest.key] ?? [])]));
+    const names = new Set(interestNames.map(lower));
+    return categories.filter((category) => keys.has(category.key) || names.has(lower(category.name))).map((category) => category.key);
+  },
+
   async activeCategoryKeys() {
     await ensureSeeded("category");
     const rows = await prisma.category.findMany({ where: { active: true }, select: { key: true } });

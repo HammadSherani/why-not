@@ -1,4 +1,4 @@
-import { BadgeCheck, CalendarX2, Heart, Megaphone, ShieldAlert, TriangleAlert, UserPlus, type LucideIcon } from "lucide-react";
+import { BadgeCheck, Ban, CalendarX2, Heart, Megaphone, ShieldAlert, TriangleAlert, UserPlus, type LucideIcon } from "lucide-react";
 import type { NotificationType } from "@/types";
 
 const STYLE: Record<NotificationType, { icon: LucideIcon; className: string }> = {
@@ -9,6 +9,7 @@ const STYLE: Record<NotificationType, { icon: LucideIcon; className: string }> =
   REQUEST_DECLINED: { icon: CalendarX2, className: "bg-black/[0.06] text-black/60 dark:bg-white/10 dark:text-white/60" },
   ACCOUNT_WARNING: { icon: TriangleAlert, className: "bg-[#fff0ee] text-[#e5364f]" },
   ANNOUNCEMENT: { icon: Megaphone, className: "bg-[#fff4e5] text-[#d97706]" },
+  USER_BLOCKED: { icon: Ban, className: "bg-black/[0.06] text-black/60 dark:bg-white/10 dark:text-white/60" },
 };
 
 /** Round icon for a notification, coloured by its type. */

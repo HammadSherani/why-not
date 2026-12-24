@@ -1,6 +1,7 @@
 import { HTTP_STATUS } from "@/constants";
 import { prisma } from "@/lib/prisma";
 import { ServiceError, isObjectId } from "@/server/errors";
+import { notificationService } from "@/server/services/notification.service";
 import type { ReportInput } from "@/server/validations/chat.schema";
 
 const userNotFound = () => new ServiceError(HTTP_STATUS.NOT_FOUND, "USER_NOT_FOUND", "This user could not be found");
@@ -31,6 +32,30 @@ export async function blockState(userId: string, otherId: string) {
   };
 }
 
+const NOTIFY_AGAIN_AFTER_MS = 24 * 60 * 60 * 1000;
+
+/** Tells the blocked person, without spamming them if someone blocks, unblocks and blocks again. */
+async function notifyBlocked(blockerId: string, blockedId: string) {
+  try {
+    const blocker = await prisma.user.findUnique({ where: { id: blockerId }, select: { firstName: true } });
+    const title = `${blocker?.firstName || "Someone"} blocked you`;
+    const recent = await prisma.notification.findFirst({
+      where: { userId: blockedId, type: "USER_BLOCKED", title, createdAt: { gte: new Date(Date.now() - NOTIFY_AGAIN_AFTER_MS) } },
+      select: { id: true },
+    });
+    if (recent) return;
+    await notificationService.createSafely({
+      userId: blockedId,
+      type: "USER_BLOCKED",
+      title,
+      body: "You won't see their plans or profile anymore, and you can't message them.",
+      link: "/notifications",
+    });
+  } catch (error) {
+    console.error("Could not notify the blocked user", error);
+  }
+}
+
 async function assertOtherUser(userId: string, targetId: string) {
   if (targetId === userId) throw new ServiceError(HTTP_STATUS.BAD_REQUEST, "SELF", "You can't do that to yourself");
   if (!isObjectId(targetId)) throw userNotFound();
@@ -51,14 +76,23 @@ export const safetyService = {
     return blocks.map((block) => ({ ...block.blocked, blockedAt: block.createdAt }));
   },
 
-  /** Idempotent. Blocked users disappear from each other's Discover and can no longer message. */
+  /**
+   * Idempotent. Blocked users disappear from each other's Discover, plans and profiles and can no
+   * longer message. The blocked person is told once (not again for a re-block within a day).
+   */
   async block(userId: string, targetId: string) {
     await assertOtherUser(userId, targetId);
+    const existing = await prisma.block.findUnique({
+      where: { blockerId_blockedId: { blockerId: userId, blockedId: targetId } },
+      select: { id: true },
+    });
+    if (existing) return;
     await prisma.block.upsert({
       where: { blockerId_blockedId: { blockerId: userId, blockedId: targetId } },
       create: { blockerId: userId, blockedId: targetId },
       update: {},
     });
+    await notifyBlocked(userId, targetId);
   },
 
   async unblock(userId: string, targetId: string) {

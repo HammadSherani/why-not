@@ -3,7 +3,6 @@
 import Image from "next/image";
 import { useCategories } from "@/hooks/use-taxonomy";
 import Link from "next/link";
-import { Dancing_Script } from "next/font/google";
 import { useParams, useRouter } from "next/navigation";
 import { useEffect, useState, type ComponentType } from "react";
 import toast from "react-hot-toast";
@@ -11,6 +10,7 @@ import {
   ArrowLeft,
   ArrowLeftRight,
   BadgeCheck,
+  Ban,
   CalendarDays,
   CheckCircle2,
   Clock3,
@@ -18,16 +18,15 @@ import {
   Heart,
   MapPin,
   Shirt,
-  Sparkles,
   UserRound,
 } from "lucide-react";
 import { apiGet, apiPost, errorMessage } from "@/lib/api-client";
 import { formatDuration, formatPlanDateTime, paymentLabel, planImage } from "@/lib/plans";
 import { Skeleton, SkeletonRegion } from "@/components/ui/Skeleton";
 import { ListRowsSkeleton } from "@/components/ui/page-skeletons";
+import { celebrateMatch } from "@/components/plans/MatchCelebration";
 import type { JoinRequest, PlanDetail } from "@/types";
 
-const scriptFont = Dancing_Script({ subsets: ["latin"], weight: "700" });
 
 const avatarGradients = [
   "from-[#ff9472] to-[#ff5870]",
@@ -40,13 +39,13 @@ export default function MyPlanDetailPage() {
   const categories = useCategories();
   const params = useParams<{ id: string }>();
   const [detail, setDetail] = useState<PlanDetail | null>(null);
-  const [notFound, setNotFound] = useState(false);
+  // Why the plan can't be shown: not found, or a block between you and the organizer.
+  const [notFound, setNotFound] = useState<{ message: string; code?: string } | null>(null);
   // When the detail was loaded; "Live" vs "Ended" is judged against it rather than during render.
   const [loadedAt, setLoadedAt] = useState(0);
   const router = useRouter();
   const [busyRequestId, setBusyRequestId] = useState<string | null>(null);
   const [isRequesting, setIsRequesting] = useState(false);
-  const [match, setMatch] = useState<{ name: string; photo: string | null; matchId: string } | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -55,12 +54,20 @@ export default function MyPlanDetailPage() {
       if (result.success) {
         setDetail(result.data);
         setLoadedAt(Date.now());
-      } else setNotFound(true);
+      } else setNotFound({ message: result.error, code: result.code });
     });
     return () => {
       cancelled = true;
     };
   }, [params.id]);
+
+  // Opened from a card's requests button (…#requests): the list only exists once the plan has loaded.
+  const isOrganizer = detail?.role === "organizer";
+  useEffect(() => {
+    if (isOrganizer && window.location.hash === "#requests") {
+      document.getElementById("requests")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+  }, [isOrganizer]);
 
   async function handleAccept(request: JoinRequest) {
     if (detail?.role !== "organizer") return;
@@ -78,11 +85,7 @@ export default function MyPlanDetailPage() {
       stats: { ...detail.stats, pending: 0, accepted: detail.stats.accepted + 1 },
       requests: [],
     });
-    setMatch({
-      name: request.requester.firstName,
-      photo: request.requester.avatar?.url ?? null,
-      matchId: result.data.match.id,
-    });
+    celebrateMatch(result.data.match.id);
   }
 
   async function handleRequestToJoin() {
@@ -120,7 +123,17 @@ export default function MyPlanDetailPage() {
         <Link href="/plan/my-plan" className="inline-flex items-center gap-1.5 text-sm text-black/60 hover:text-black dark:text-white/60 dark:hover:text-white">
           <ArrowLeft size={15} /> Back to My Plan
         </Link>
-        <p className="mt-6 text-sm text-black/60 dark:text-white/60">This plan could not be found.</p>
+        <div className="mt-6 flex max-w-lg items-start gap-3 rounded-xl border border-black/10 bg-black/[0.02] p-4 dark:border-white/10 dark:bg-[#101010]">
+          {notFound.code?.startsWith("BLOCKED") && <Ban size={18} className="mt-0.5 shrink-0 text-[#ff5870]" />}
+          <div>
+            <p className="text-sm text-black/70 dark:text-white/70">{notFound.message}</p>
+            {notFound.code === "BLOCKED_BY_YOU" && (
+              <Link href="/profile/account-safety" className="mt-2 inline-block text-sm font-semibold text-[#ff5870] hover:underline">
+                Manage blocked people
+              </Link>
+            )}
+          </div>
+        </div>
       </div>
     );
   }
@@ -227,6 +240,23 @@ export default function MyPlanDetailPage() {
             </div>
           )}
 
+          {detail.role === "participant" && detail.block && (
+            <p className="flex items-start gap-2 rounded-lg border border-[#ff5870]/30 bg-[#ff5870]/10 p-3 text-sm text-black/70 lg:w-64 dark:text-white/70">
+              <Ban size={16} className="mt-0.5 shrink-0 text-[#ff5870]" />
+              {detail.block === "byMe" ? (
+                <span>
+                  You blocked {plan.organizer.firstName}. Your chat is still there, but no new messages until you{" "}
+                  <Link href="/profile/account-safety" className="font-semibold text-[#ff5870] hover:underline">
+                    unblock
+                  </Link>
+                  .
+                </span>
+              ) : (
+                <span>{plan.organizer.firstName} has blocked you. You can read your chat but can&apos;t send messages.</span>
+              )}
+            </p>
+          )}
+
           {detail.role === "participant" && (
             <Link
               href={`/chat?match=${detail.matchId}`}
@@ -264,7 +294,9 @@ export default function MyPlanDetailPage() {
 
       {detail.role === "organizer" && (
         <>
-          <h2 className="mt-8 text-lg font-semibold">Responses: {detail.requests.length}</h2>
+          <h2 id="requests" className="mt-8 scroll-mt-24 text-lg font-semibold">
+            Responses: {detail.requests.length}
+          </h2>
 
           <div className="mt-4 space-y-3">
             {detail.requests.map((request, index) => {
@@ -333,15 +365,6 @@ export default function MyPlanDetailPage() {
         </>
       )}
 
-      {match && venue && (
-        <MatchModal
-          name={match.name}
-          photo={match.photo}
-          venue={venue}
-          matchId={match.matchId}
-          onClose={() => setMatch(null)}
-        />
-      )}
     </div>
   );
 }
@@ -371,100 +394,6 @@ function InitialAvatar({
       className={`relative flex items-center justify-center overflow-hidden rounded-full border-2 border-black/10 bg-gradient-to-br font-semibold text-white dark:border-white/20 ${gradient} ${className}`}
     >
       {photo ? <Image src={photo} alt={name} fill sizes="112px" className="object-cover" /> : name.charAt(0)}
-    </div>
-  );
-}
-
-const confetti = [
-  { top: "6%", left: "10%", size: 14, rotate: -15, opacity: 0.55, icon: Heart },
-  { top: "12%", left: "84%", size: 11, rotate: 20, opacity: 0.4, icon: Sparkles },
-  { top: "68%", left: "6%", size: 13, rotate: 10, opacity: 0.4, icon: Heart },
-  { top: "76%", left: "90%", size: 16, rotate: -20, opacity: 0.5, icon: Heart },
-  { top: "42%", left: "3%", size: 9, rotate: 5, opacity: 0.35, icon: Sparkles },
-  { top: "38%", left: "94%", size: 11, rotate: -10, opacity: 0.4, icon: Heart },
-  { top: "4%", left: "48%", size: 10, rotate: 0, opacity: 0.35, icon: Sparkles },
-  { top: "90%", left: "48%", size: 12, rotate: 15, opacity: 0.4, icon: Heart },
-];
-
-function MatchModal({
-  name,
-  photo,
-  venue,
-  matchId,
-  onClose,
-}: {
-  name: string;
-  photo: string | null;
-  venue: string;
-  matchId: string;
-  onClose: () => void;
-}) {
-  const router = useRouter();
-  return (
-    <div
-      role="presentation"
-      onMouseDown={(event) => {
-        if (event.target === event.currentTarget) onClose();
-      }}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-4 backdrop-blur-sm"
-    >
-      <section
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="match-title"
-        onMouseDown={(event) => event.stopPropagation()}
-        className="relative w-full max-w-sm overflow-hidden rounded-2xl border border-black/10 bg-gradient-to-b from-[#ffe1e7] via-white to-[#fff3ee] px-6 pb-6 pt-8 text-center text-[#2b0e15] shadow-2xl dark:border-white/10 dark:from-[#3a0f1e] dark:via-[#1c0a12] dark:to-black dark:text-white"
-      >
-        {confetti.map(({ top, left, size, rotate, opacity, icon: Icon }, index) => (
-          <Icon
-            key={index}
-            size={size}
-            style={{ position: "absolute", top, left, opacity, transform: `rotate(${rotate}deg)` }}
-            className="fill-[#ff5870] text-[#ff5870]"
-          />
-        ))}
-
-        <h2 id="match-title" className={`${scriptFont.className} text-5xl leading-tight`}>
-          It&apos;s a match
-        </h2>
-
-        <div className="mt-6 flex justify-center">
-          <div className="relative inline-flex items-center">
-            <InitialAvatar name={name} photo={photo} gradient="from-[#ff9472] to-[#ff5870]" className="size-28 border-4 text-3xl" />
-            <InitialAvatar name="You" gradient="from-[#6a5cff] to-[#3d2b9e]" className="-ml-6 size-28 border-4 text-3xl" />
-            <span className="absolute left-1/2 top-1/2 flex size-9 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-white text-[#ff5870] shadow-lg">
-              <Heart size={16} fill="currentColor" />
-            </span>
-          </div>
-        </div>
-
-        <p className="mt-6 text-base font-semibold">
-          You and {name} are going to {venue}!
-        </p>
-        <p className="mt-2 text-sm text-black/60 dark:text-white/60">
-          Get ready for a great time, memorable moments, and an even better conversation.
-        </p>
-
-        <div className="mt-6 space-y-3">
-          <button
-            type="button"
-            onClick={() => router.push(`/chat?match=${matchId}`)}
-            className="h-12 w-full rounded-md bg-gradient-to-r from-[#ff5870] to-[#ff7651] text-sm font-semibold text-white hover:opacity-90"
-          >
-            Open Chat Now
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              onClose();
-              router.push("/discover");
-            }}
-            className="h-12 w-full rounded-md border border-black/20 text-sm font-semibold text-black hover:bg-black/5 dark:border-white/25 dark:text-white dark:hover:bg-white/10"
-          >
-            Keep Browsing Plans
-          </button>
-        </div>
-      </section>
     </div>
   );
 }

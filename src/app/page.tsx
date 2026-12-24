@@ -5,6 +5,7 @@ import ActivitiesCarousel from "@/components/home/ActivitiesCarousel";
 import FeaturedPlansCarousel from "@/components/home/FeaturedPlansCarousel";
 import Footer from "@/components/layout/Footer";
 import LandingAccountActions from "@/components/layout/LandingAccountActions";
+import ThemeToggleButton from "@/components/theme/ThemeToggleButton";
 import { getCurrentUser } from "@/server/auth/session";
 import VerificationBanner from "@/components/verification/VerificationBanner";
 import { VERIFICATION_PATH, pathForStep, type OnboardingStep } from "@/lib/kyc";
@@ -170,6 +171,7 @@ export default async function Home() {
                 <LandingAccountActions />
               ) : (
                 <div className="flex items-center gap-2.5">
+                  <ThemeToggleButton onDark />
                   <Link
                     href="/auth/login"
                     className="rounded-full border border-white/40 px-4 py-2 text-xs font-medium text-white hover:bg-white/10"
@@ -252,23 +254,23 @@ export default async function Home() {
           </div>
         </div>
 
-      <section id="how-it-works" className="scroll-mt-4 bg-white px-5 py-16 text-center sm:px-8 sm:py-20 lg:px-12 xl:px-20">
-        <div className="mx-auto inline-flex items-center gap-1.5 rounded-full bg-pink-50 px-4 py-1.5 text-xs font-semibold uppercase tracking-wide text-[#ff5870]">
+      <section id="how-it-works" className="scroll-mt-4 bg-white px-5 dark:bg-[#0a0a0a] py-16 text-center sm:px-8 sm:py-20 lg:px-12 xl:px-20">
+        <div className="mx-auto inline-flex items-center gap-1.5 rounded-full bg-pink-50 px-4 py-1.5 text-xs font-semibold uppercase tracking-wide text-[#ff5870] dark:bg-[#ff5870]/10">
           <Workflow size={14} />
           How It Works
         </div>
 
-        <h2 className="mt-4 text-3xl font-bold text-black sm:text-4xl">Meet New People in Just 3 Steps</h2>
+        <h2 className="mt-4 text-3xl font-bold text-black dark:text-white sm:text-4xl">Meet New People in Just 3 Steps</h2>
 
-        <p className="mx-auto mt-3 max-w-xl text-sm text-black/60 sm:text-base">
+        <p className="mx-auto mt-3 max-w-xl text-sm text-black/60 dark:text-white/60 sm:text-base">
           Simple safe and fun discover exciting plans meet genuine people and start building meaningful real life
           connections today.
         </p>
 
         <div className="mx-auto mt-10 mb-10     grid max-w-6xl grid-cols-1 gap-6 text-left sm:grid-cols-2 lg:grid-cols-3">
           {steps.map(({ step, title, description, image }) => (
-            <div key={step} className="overflow-hidden rounded-3xl bg-gray-50">
-              <div className="flex items-center justify-center opacity-80 bg-gradient-to-br from-[#f3ecfb] to-[#fdeef6] p-6">
+            <div key={step} className="overflow-hidden rounded-3xl bg-gray-50 ring-1 ring-transparent dark:bg-[#141414] dark:ring-white/10">
+              <div className="flex items-center justify-center bg-gradient-to-br from-[#f3ecfb] to-[#fdeef6] p-6 opacity-80 dark:from-[#241a33] dark:to-[#2a1724] dark:opacity-100">
                 <Image
                   src={image}
                   alt={title}
@@ -278,26 +280,26 @@ export default async function Home() {
                 />
               </div>
               <div className="p-6">
-                <span className="inline-flex rounded-full bg-white px-3 py-1 text-xs font-medium text-black/70 shadow-sm">
+                <span className="inline-flex rounded-full bg-white px-3 py-1 text-xs font-medium text-black/70 shadow-sm dark:bg-white/10 dark:text-white/80 dark:shadow-none">
                   {step}
                 </span>
-                <h3 className="mt-3 text-lg font-semibold text-black">{title}</h3>
-                <p className="mt-2 text-sm text-black/60">{description}</p>
+                <h3 className="mt-3 text-lg font-semibold text-black dark:text-white">{title}</h3>
+                <p className="mt-2 text-sm text-black/60 dark:text-white/60">{description}</p>
               </div>
             </div>
           ))}
         </div>
       </section>
 
-      <section id="features" className="scroll-mt-4 overflow-hidden bg-gradient-to-br from-[#fdf1ee] via-[#fdf4f2] to-[#eef0fb] px-5 py-16 text-center sm:px-8 sm:py-20 lg:px-12 xl:px-20">
-        <div className="mx-auto inline-flex items-center gap-1.5 rounded-full bg-white px-4 py-1.5 text-xs font-semibold uppercase tracking-wide text-[#ff5870] shadow-sm">
+      <section id="features" className="scroll-mt-4 overflow-hidden bg-gradient-to-br from-[#fdf1ee] via-[#fdf4f2] to-[#eef0fb] px-5 dark:from-[#170e10] dark:via-[#120d10] dark:to-[#0e0f1c] py-16 text-center sm:px-8 sm:py-20 lg:px-12 xl:px-20">
+        <div className="mx-auto inline-flex items-center gap-1.5 rounded-full bg-white px-4 py-1.5 text-xs font-semibold uppercase tracking-wide text-[#ff5870] shadow-sm dark:bg-white/[0.06] dark:shadow-none">
           <Sparkles size={14} />
           Why Choose WhyNot?
         </div>
 
-        <h2 className="mt-4 text-3xl font-bold text-black sm:text-4xl">More Than Just Another Social App</h2>
+        <h2 className="mt-4 text-3xl font-bold text-black dark:text-white sm:text-4xl">More Than Just Another Social App</h2>
 
-        <p className="mx-auto mt-3 max-w-xl text-sm text-black/60 sm:text-base">
+        <p className="mx-auto mt-3 max-w-xl text-sm text-black/60 dark:text-white/60 sm:text-base">
           Why Not? turns spontaneous plans into meaningful real life connections through a platform built around
           trust privacy and mutual choice.
         </p>
@@ -305,16 +307,16 @@ export default async function Home() {
         <div className="mx-auto mt-12 grid max-w-6xl grid-cols-1 items-center gap-6 text-left lg:grid-cols-3">
           <div className="flex flex-col gap-6">
             {[whyChooseFeatures[0], whyChooseFeatures[2]].map(({ number, icon: Icon, title, description }) => (
-              <div key={number} className="rounded-2xl bg-white p-6 shadow-sm">
+              <div key={number} className="rounded-2xl bg-white p-6 shadow-sm dark:bg-[#141414] dark:shadow-none dark:ring-1 dark:ring-white/10">
                 <div className="flex items-center gap-2">
-                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-pink-50 text-[#ff5870]">
+                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-pink-50 text-[#ff5870] dark:bg-[#ff5870]/15">
                     <Icon size={16} />
                   </span>
-                  <h3 className="text-base font-semibold text-black">
+                  <h3 className="text-base font-semibold text-black dark:text-white">
                     {number}. {title}
                   </h3>
                 </div>
-                <p className="mt-3 text-sm text-black/60">{description}</p>
+                <p className="mt-3 text-sm text-black/60 dark:text-white/60">{description}</p>
               </div>
             ))}
           </div>
@@ -331,16 +333,16 @@ export default async function Home() {
 
           <div className="flex flex-col gap-6">
             {[whyChooseFeatures[1], whyChooseFeatures[3]].map(({ number, icon: Icon, title, description }) => (
-              <div key={number} className="rounded-2xl bg-white p-6 shadow-sm">
+              <div key={number} className="rounded-2xl bg-white p-6 shadow-sm dark:bg-[#141414] dark:shadow-none dark:ring-1 dark:ring-white/10">
                 <div className="flex items-center gap-2">
-                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-pink-50 text-[#ff5870]">
+                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-pink-50 text-[#ff5870] dark:bg-[#ff5870]/15">
                     <Icon size={16} />
                   </span>
-                  <h3 className="text-base font-semibold text-black">
+                  <h3 className="text-base font-semibold text-black dark:text-white">
                     {number}. {title}
                   </h3>
                 </div>
-                <p className="mt-3 text-sm text-black/60">{description}</p>
+                <p className="mt-3 text-sm text-black/60 dark:text-white/60">{description}</p>
               </div>
             ))}
           </div>
@@ -355,45 +357,45 @@ export default async function Home() {
         </Link>
       </section>
 
-      <section className="bg-[#f1eefa] px-5 py-16 text-center sm:px-8 sm:py-20 lg:px-12 xl:px-20">
-        <div className="mx-auto inline-flex items-center gap-1.5 rounded-full bg-white px-4 py-1.5 text-xs font-semibold uppercase tracking-wide text-[#ff5870] shadow-sm">
+      <section className="bg-[#f1eefa] px-5 dark:bg-[#0f0d1a] py-16 text-center sm:px-8 sm:py-20 lg:px-12 xl:px-20">
+        <div className="mx-auto inline-flex items-center gap-1.5 rounded-full bg-white px-4 py-1.5 text-xs font-semibold uppercase tracking-wide text-[#ff5870] shadow-sm dark:bg-white/[0.06] dark:shadow-none">
           <Compass size={14} />
           Explore Activities
         </div>
 
-        <h2 className="mt-4 text-3xl font-bold text-black sm:text-4xl">Find a Plan for Today</h2>
+        <h2 className="mt-4 text-3xl font-bold text-black dark:text-white sm:text-4xl">Find a Plan for Today</h2>
 
-        <p className="mx-auto mt-3 max-w-xl text-sm text-black/60 sm:text-base">
+        <p className="mx-auto mt-3 max-w-xl text-sm text-black/60 dark:text-white/60 sm:text-base">
           Explore spontaneous activities happening around Madrid and join the one that matches your mood.
         </p>
 
         <ActivitiesCarousel />
       </section>
 
-      <section className="bg-white px-5 py-16 text-center sm:px-8 sm:py-20 lg:px-12 xl:px-20">
-        <div className="mx-auto inline-flex items-center gap-1.5 rounded-full bg-pink-50 px-4 py-1.5 text-xs font-semibold uppercase tracking-wide text-[#ff5870]">
+      <section className="bg-white px-5 dark:bg-[#0a0a0a] py-16 text-center sm:px-8 sm:py-20 lg:px-12 xl:px-20">
+        <div className="mx-auto inline-flex items-center gap-1.5 rounded-full bg-pink-50 px-4 py-1.5 text-xs font-semibold uppercase tracking-wide text-[#ff5870] dark:bg-[#ff5870]/10">
           <CalendarRange size={14} />
           Featured Plans
         </div>
 
-        <h2 className="mt-4 text-3xl font-bold text-black sm:text-4xl">Discover What&apos;s Happening Today</h2>
+        <h2 className="mt-4 text-3xl font-bold text-black dark:text-white sm:text-4xl">Discover What&apos;s Happening Today</h2>
 
-        <p className="mx-auto mt-3 max-w-xl text-sm text-black/60 sm:text-base">
+        <p className="mx-auto mt-3 max-w-xl text-sm text-black/60 dark:text-white/60 sm:text-base">
           Explore exciting plans created by our community and join activities that match your interests.
         </p>
 
         <FeaturedPlansCarousel />
       </section>
 
-      <section id="community" className="scroll-mt-4 bg-[#fdf1ee] px-5 py-16 text-center sm:px-8 sm:py-20 lg:px-12 xl:px-20">
-        <div className="mx-auto inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-[#ff5870]">
+      <section id="community" className="scroll-mt-4 bg-[#fdf1ee] px-5 dark:bg-[#130d0c] py-16 text-center sm:px-8 sm:py-20 lg:px-12 xl:px-20">
+        <div className="mx-auto inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-[#e0435a] dark:text-[#ff5870]">
           <User size={14} />
           Our Community
         </div>
 
-        <h2 className="mt-4 text-3xl font-bold text-black sm:text-4xl">Trusted by People Who Love Real Experiences</h2>
+        <h2 className="mt-4 text-3xl font-bold text-black dark:text-white sm:text-4xl">Trusted by People Who Love Real Experiences</h2>
 
-        <p className="mx-auto mt-3 max-w-2xl text-sm text-black/60 sm:text-base">
+        <p className="mx-auto mt-3 max-w-2xl text-sm text-black/60 dark:text-white/60 sm:text-base">
           A growing community built around real plans, genuine connections, meaningful experiences, and unforgettable
           memories that continue to last.
         </p>
@@ -401,11 +403,11 @@ export default async function Home() {
         <div className="mx-auto mt-12 grid max-w-5xl grid-cols-2 gap-y-10 lg:grid-cols-4">
           {communityStats.map(({ value, label, description }) => (
             <div key={label}>
-              <p className="text-4xl font-bold text-black sm:text-5xl">{value}</p>
-              <p className="mx-auto mt-2 inline-block border-b-2 border-[#ff5870] pb-2 text-sm font-semibold text-black">
+              <p className="text-4xl font-bold text-black dark:text-white sm:text-5xl">{value}</p>
+              <p className="mx-auto mt-2 inline-block border-b-2 border-[#ff5870] pb-2 text-sm font-semibold text-black dark:text-white">
                 {label}
               </p>
-              <p className="mt-2 text-sm text-black/60">{description}</p>
+              <p className="mt-2 text-sm text-black/60 dark:text-white/60">{description}</p>
             </div>
           ))}
         </div>
