@@ -31,7 +31,7 @@ function InputField({ icon, error, type = "text", className, ...inputProps }: In
           aria-invalid={error ? true : undefined}
           aria-describedby={error ? errorId : undefined}
           {...inputProps}
-          className="w-full bg-transparent text-sm text-white placeholder-white/60 outline-none"
+          className="w-full bg-transparent text-base text-white placeholder-white/60 outline-none sm:text-sm"
         />
         {isPassword && (
           <button

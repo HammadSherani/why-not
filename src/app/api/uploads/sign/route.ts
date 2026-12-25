@@ -19,9 +19,13 @@ export async function POST(req: Request) {
   const { data, response } = await parseBody(req, signSchema);
   if (response) return response;
 
-  // Profile photos and selfies are needed during sign-up; plan photos only once verified.
+  // Profile photos and selfies are needed during sign-up; plan photos only once verified. The admin
+  // can't create plans, so gets no plan photo uploads either.
   const step = onboardingStep(user);
-  if (data.kind === "plan" && step !== "DONE" && step !== "ADMIN") {
+  if (data.kind === "plan" && step === "ADMIN") {
+    return fail(HTTP_STATUS.FORBIDDEN, "Admins can't create plans.", { code: "ADMIN_NOT_ALLOWED" });
+  }
+  if (data.kind === "plan" && step !== "DONE") {
     return fail(HTTP_STATUS.FORBIDDEN, "Please complete your identity verification first.", { code: "KYC_REQUIRED" });
   }
   if (data.kind === "selfie" && (step === "PENDING" || step === "DONE")) {

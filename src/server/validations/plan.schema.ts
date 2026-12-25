@@ -75,9 +75,20 @@ export const discoverQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(50).default(20),
 });
 
+/** Home page "Featured Plans": the viewer's local day, as ISO instants (start inclusive, end exclusive). */
+export const todayPlansQuerySchema = z
+  .object({
+    from: z.coerce.date({ error: "Start of day is required" }),
+    to: z.coerce.date({ error: "End of day is required" }),
+  })
+  .refine(({ from, to }) => to > from && to.getTime() - from.getTime() <= 26 * 60 * 60 * 1000, {
+    error: "The range must be one day",
+  });
+
 export const myPlansQuerySchema = z.object({ tab: z.enum(["active", "previous"]).default("active") });
 
 export const joinRequestSchema = z.object({ message: z.string().trim().max(300).optional() });
 
 export type CreatePlanInput = z.infer<typeof createPlanSchema>;
 export type DiscoverQuery = z.infer<typeof discoverQuerySchema>;
+export type TodayPlansQuery = z.infer<typeof todayPlansQuerySchema>;

@@ -41,7 +41,7 @@ export function SummaryTiles({ tiles }: { tiles: SummaryTile[] }) {
                 <span className="inline-block h-5 w-8 animate-pulse rounded bg-black/[0.06] dark:bg-white/10" />
               )}
             </span>
-            <span className="block truncate text-xs text-black/60 dark:text-white/60" title={label}>
+            <span className="line-clamp-2 block text-xs leading-snug text-black/60 dark:text-white/60" title={label}>
               {label}
             </span>
           </span>

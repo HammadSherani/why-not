@@ -7,7 +7,7 @@ import { destroyImages, isOwnImage } from "@/server/cloudinary";
 import { ageFrom } from "@/server/age";
 import { isObjectId } from "@/server/errors";
 import { blockState, blockedUserIds } from "@/server/services/safety.service";
-import type { CreatePlanInput, DiscoverQuery } from "@/server/validations/plan.schema";
+import type { CreatePlanInput, DiscoverQuery, TodayPlansQuery } from "@/server/validations/plan.schema";
 import { containsText } from "@/server/text-match";
 
 export class PlanError extends Error {
@@ -77,7 +77,80 @@ const REQUESTED_LIMIT = 100;
 /** Local hour of a UTC date for a client whose Date#getTimezoneOffset() is `tz` minutes. */
 const localHour = (date: Date, tz: number) => new Date(date.getTime() - tz * 60_000).getUTCHours();
 
+/** The home page shows at most this many of today's plans. */
+const TODAY_LIMIT = 12;
+
 export const planService = {
+  /**
+   * Home page "Featured Plans": open plans starting later today (the viewer's day), soonest first.
+   * Public, so only card fields go out: no venue, no organizer id or avatar. A signed-in viewer
+   * doesn't see their own plans or people blocked either way.
+   */
+  async today(query: TodayPlansQuery, viewerId: string | null) {
+    const now = new Date();
+    if (query.to <= now) return [];
+    const [blocked, categories] = await Promise.all([
+      viewerId ? blockedUserIds(viewerId) : Promise.resolve([]),
+      taxonomyService.list("category"),
+    ]);
+    const active = categories.filter((category) => category.active);
+    if (active.length === 0) return [];
+    const hidden = viewerId ? [viewerId, ...blocked] : [];
+
+    const rows = await prisma.plan.findMany({
+      where: {
+        status: "ACTIVE",
+        category: { in: active.map((category) => category.key) },
+        startsAt: { gte: query.from > now ? query.from : now, lt: query.to },
+        ...(hidden.length > 0 && { organizerId: { notIn: hidden } }),
+      },
+      select: {
+        id: true,
+        category: true,
+        title: true,
+        startsAt: true,
+        city: true,
+        organizerAge: true,
+        paymentSplit: true,
+        photos: true,
+        organizerId: true,
+      },
+      orderBy: { startsAt: "asc" },
+      // Extra rows in case some organizers are gone or suspended.
+      take: TODAY_LIMIT * 2,
+    });
+
+    const organizers = await prisma.user.findMany({
+      where: {
+        id: { in: [...new Set(rows.map((row) => row.organizerId))] },
+        // Not deleted and not suspended. MongoDB leaves unset fields out, so "missing" counts as null.
+        AND: [
+          { OR: [{ deletedAt: null }, { deletedAt: { isSet: false } }] },
+          { OR: [{ suspendedAt: null }, { suspendedAt: { isSet: false } }] },
+        ],
+      },
+      select: { id: true, firstName: true },
+    });
+    const nameOf = new Map(organizers.map((organizer) => [organizer.id, organizer.firstName]));
+    const categoryOf = new Map(active.map((category) => [category.key, category]));
+
+    return rows
+      .flatMap(({ organizerId, photos, category, ...plan }) => {
+        const hostName = nameOf.get(organizerId);
+        const found = categoryOf.get(category);
+        if (!hostName || !found) return [];
+        return [
+          {
+            ...plan,
+            photo: photos[0]?.url ?? null,
+            category: { key: found.key, name: found.name, icon: found.icon },
+            hostName,
+          },
+        ];
+      })
+      .slice(0, TODAY_LIMIT);
+  },
+
   async create(organizerId: string, input: CreatePlanInput) {
     if (!(await taxonomyService.isActiveCategory(input.category))) {
       throw new PlanError(400, "INVALID_CATEGORY", "Please pick a category");

@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import AuthHomeLogo from "@/components/auth/AuthHomeLogo";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Eye, EyeOff, Lock, Mail } from "lucide-react";
@@ -74,18 +75,19 @@ function LoginForm() {
 
   return (
     <main className="min-h-screen overflow-hidden bg-[#111827]">
-      <div className="relative min-h-screen w-full overflow-hidden rounded-3xl">
+      <div className="relative min-h-screen w-full overflow-hidden md:rounded-3xl">
         <Image
           src="/assets/login.jpeg"
           alt="Mountain sunset background"
           fill
           priority
-          className="rounded-3xl object-cover"
+          className="object-cover md:rounded-3xl"
         />
 
         <div className="absolute inset-0 bg-black/35" />
+        <AuthHomeLogo />
 
-        <div className="relative z-10 flex min-h-screen items-center justify-center px-4 md:justify-end md:pr-[6%]">
+        <div className="relative z-10 flex min-h-screen items-center justify-center px-4 pt-20 pb-6 md:justify-end md:py-6 md:pr-[6%]">
           <div className="w-full max-w-sm rounded-2xl border border-white/20 bg-white/[0.08] p-6 shadow-2xl backdrop-blur-xl">
             <div className="mb-3 flex justify-center">
               <Image

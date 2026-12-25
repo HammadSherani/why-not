@@ -123,7 +123,7 @@ function PlansTable() {
                   <span className="relative size-10 shrink-0 overflow-hidden rounded-lg bg-black/5 dark:bg-white/10">
                     <PlanThumb url={plan.photos[0]?.url} sizes="40px" />
                   </span>
-                  <div className="min-w-0 max-w-[220px]">
+                  <div className="min-w-0 max-w-[140px] min-[420px]:max-w-[180px] sm:max-w-[220px]">
                     <Link
                       href={`/admin/plans/${plan.id}`}
                       onClick={(event) => event.stopPropagation()}

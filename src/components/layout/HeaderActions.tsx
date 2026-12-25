@@ -259,7 +259,8 @@ export default function HeaderActions({
   // Until KYC is approved the app pages are closed, so the menu routes directly to the active step.
   const menuItems =
     me?.role === "ADMIN"
-      ? [{ label: "Admin panel", href: "/admin", icon: LayoutDashboard }, ...profileMenuItems]
+      ? // The admin has no member profile: only the panel and the legal pages.
+        [{ label: "Admin panel", href: "/admin", icon: LayoutDashboard }, ...profileMenuItems.filter((item) => item.href !== "/profile")]
       : me && me.step !== "DONE"
         ? [
             me.step === "PROFILE"
@@ -275,7 +276,8 @@ export default function HeaderActions({
 
   return (
     <div className="flex items-center gap-1 sm:gap-1.5">
-      {/* Notifications */}
+      {/* Notifications (members only: the admin has no member notifications page) */}
+      {me?.role !== "ADMIN" && (
       <div ref={notificationsRef} className="relative">
         <button
           type="button"
@@ -349,6 +351,7 @@ export default function HeaderActions({
           </div>
         )}
       </div>
+      )}
 
       {/* Theme */}
       <button

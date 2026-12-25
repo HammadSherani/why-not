@@ -229,3 +229,23 @@ select.profile-input {
 .thin-scrollbar::-webkit-scrollbar-track {
   background: transparent;
 }
+
+/* Landing page: the hero starts hidden so GSAP can bring it in without a flash. The animation is a
+   fail-safe that shows it anyway after 2.5s (no JavaScript, slow load). */
+@media (prefers-reduced-motion: no-preference) {
+  .gsap-pending :is([data-hero-header], [data-hero-item], [data-line], [data-hero-stagger] > *) {
+    opacity: 0;
+    animation: gsap-failsafe 0s 2.5s forwards;
+  }
+}
+
+@keyframes gsap-failsafe {
+  to {
+    opacity: 1;
+  }
+}
+
+/* Smooth jumps to #features etc. on the landing page only, so route changes elsewhere stay instant. */
+html:has(.gsap-pending) {
+  scroll-behavior: smooth;
+}

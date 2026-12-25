@@ -13,8 +13,8 @@ const footerColumns = [
       { label: "Discover Plans", href: "/discover" },
       { label: "Create a Plan", href: "/plan/create-my-plan" },
       { label: "How It Works", href: "/#how-it-works" },
-      { label: "Featured Activities", href: "/#features" },
-      { label: "Popular Meetups", href: "/discover" },
+      { label: "Explore Activities", href: "/#activities" },
+      { label: "Today's Plans", href: "/#featured" },
       { label: "Community Stories", href: "/#community" },
     ],
   },
@@ -61,7 +61,19 @@ const bottomLinks = [
   { label: "Support", href: comingSoonHref("help-center") },
 ];
 
-export default function Footer() {
+/** Member pages the admin can't use, swapped for the matching admin page. */
+function forAdmin(link: { label: string; href: string }) {
+  if (link.href === "/discover") return { label: "Admin panel", href: "/admin" };
+  if (link.href === "/plan/create-my-plan") return { label: "Review plans", href: "/admin/plans" };
+  if (link.href === "/profile") return { label: "Manage users", href: "/admin/users" };
+  if (link.href.startsWith("/discover")) return { ...link, href: "/admin/plans" };
+  return link;
+}
+
+export default function Footer({ admin = false }: { admin?: boolean }) {
+  const columns = admin
+    ? footerColumns.map((column) => ({ ...column, links: column.links.map(forAdmin) }))
+    : footerColumns;
   return (
     <footer id="contact" className="scroll-mt-4 bg-black px-5 py-14 text-white sm:px-8 sm:py-16 lg:px-12 xl:px-20">
       <div className="mx-auto max-w-6xl text-center">
@@ -77,7 +89,7 @@ export default function Footer() {
         </p>
 
         <div className="mt-12 grid grid-cols-2 gap-x-6 gap-y-10 text-left sm:grid-cols-4">
-          {footerColumns.map(({ title, links }) => (
+          {columns.map(({ title, links }) => (
             <div key={title}>
               <h3 className="text-sm font-semibold text-white">{title}</h3>
               <ul className="mt-4 space-y-3">
@@ -96,7 +108,7 @@ export default function Footer() {
         <div className="mt-12 border-t border-[#ff5870]/40" />
 
         <div className="mt-6 flex flex-col items-center justify-between gap-4 sm:flex-row">
-          <p className="text-xs text-white/60">&copy;WhyNot 2026, All Rights Reserved</p>
+          <p className="text-xs text-white/60">&copy; {new Date().getFullYear()} WhyNot. All rights reserved.</p>
           <div className="flex flex-wrap items-center justify-center gap-5">
             {bottomLinks.map(({ label, href }) => (
               <Link key={label} href={href} className="text-xs text-white/60 hover:text-white">

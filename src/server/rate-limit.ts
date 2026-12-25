@@ -43,6 +43,8 @@ export const rateRules = {
   uploadSign: { name: "upload-sign", limit: 40, windowMs: 60 * MINUTE, message: "Too many uploads" },
   /** Turning push notifications on/off for a browser. */
   pushDevice: { name: "push-device", limit: 20, windowMs: 15 * MINUTE, message: "Too many notification changes" },
+  /** Home page "Featured Plans" (public). */
+  todayPlansIp: { name: "today-plans-ip", limit: 60, windowMs: MINUTE, message: "Too many requests" },
   /** "Send test notification" in Preferences. */
   pushTest: { name: "push-test", limit: 5, windowMs: 15 * MINUTE, message: "Too many test notifications. Try again later." },
 } satisfies Record<string, RateRule>;

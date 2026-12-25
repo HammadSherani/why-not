@@ -3,11 +3,14 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import toast from "react-hot-toast";
-import { Bell, Loader2, Mail, MessageCircle, Send, Trash2, TriangleAlert } from "lucide-react";
+import { Bell, CircleCheck, CircleX, Loader2, Mail, MessageCircle, RotateCw, Send, Trash2, TriangleAlert } from "lucide-react";
 import SettingToggleRow from "@/components/ui/SettingToggleRow";
 import { clearMeCache, useMe } from "@/hooks/use-me";
 import { apiDelete, apiPatch, apiPost, errorMessage } from "@/lib/api-client";
-import { PUSH_STATUS_EVENT, detachPush, enablePush, pushStatus, type PushStatus } from "@/lib/push-client";
+import { PUSH_STATUS_EVENT, detachPush, enablePush, onPushMessage, pushStatus, type PushStatus } from "@/lib/push-client";
+
+/** How long to wait for the test push to reach this browser before calling it lost. */
+const TEST_WAIT_MS = 15_000;
 import { Skeleton, SkeletonRegion } from "@/components/ui/Skeleton";
 import type { NotificationSettings } from "@/types";
 
@@ -24,6 +27,9 @@ export default function PreferencesPage() {
   const [isDeleting, setIsDeleting] = useState(false);
   const [browserPush, setBrowserPush] = useState<PushStatus | null>(null);
   const [isTestingPush, setIsTestingPush] = useState(false);
+  /** Where the last test push got to: this browser received it, or it never arrived. */
+  const [testResult, setTestResult] = useState<"received" | "missing" | null>(null);
+  const [isReconnecting, setIsReconnecting] = useState(false);
   const notifications = me?.notifications ?? defaultNotifications;
   // The toggles wait for the saved settings (and the browser check) so they never flip after showing.
   const ready = me !== null && browserPush !== null;
@@ -56,14 +62,56 @@ export default function PreferencesPage() {
     }
   }
 
+  /**
+   * Sends a push and waits for this browser's service worker to report it. That tells apart "it never
+   * reached this browser" (fix: reconnect) from "it arrived but the computer hid the popup" (fix: OS
+   * or browser notification settings), which look the same to the user.
+   */
   async function sendTestPush() {
     setIsTestingPush(true);
+    setTestResult(null);
+    let stop = () => {};
+    const arrived = new Promise<boolean>((resolve) => {
+      const timer = window.setTimeout(() => resolve(false), TEST_WAIT_MS);
+      const unsubscribe = onPushMessage((payload) => {
+        if (payload?.tag !== "PUSH_TEST") return;
+        window.clearTimeout(timer);
+        resolve(true);
+      });
+      stop = () => {
+        window.clearTimeout(timer);
+        unsubscribe();
+      };
+    });
     try {
       const res = await apiPost<{ devices: number; sent: number }>("/api/me/push/test");
-      if (res.success) toast.success("Test notification sent. It should pop up in a few seconds.");
-      else toast.error(res.error);
+      if (!res.success) {
+        toast.error(res.error);
+        return;
+      }
+      setTestResult((await arrived) ? "received" : "missing");
     } finally {
+      stop();
       setIsTestingPush(false);
+    }
+  }
+
+  /** Throws away this browser's push registration and makes a new one. */
+  async function reconnectPush() {
+    setIsReconnecting(true);
+    try {
+      const next = await enablePush();
+      setBrowserPush(next);
+      if (next === "on") {
+        setTestResult(null);
+        toast.success("This browser is reconnected. Send a test notification again.");
+      } else {
+        toast.error("Notifications are blocked or not available in this browser.");
+      }
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Couldn't reconnect this browser");
+    } finally {
+      setIsReconnecting(false);
     }
   }
 
@@ -175,7 +223,45 @@ export default function PreferencesPage() {
                   className="flex shrink-0 items-center justify-center gap-2 rounded-md border border-black/15 px-4 py-2 text-sm font-semibold text-black/80 hover:bg-black/5 disabled:opacity-60 dark:border-white/20 dark:text-white/85 dark:hover:bg-white/10"
                 >
                   {isTestingPush ? <Loader2 size={16} className="animate-spin" /> : <Send size={16} />}
-                  Send test notification
+                  {isTestingPush ? "Waiting for it…" : "Send test notification"}
+                </button>
+              </div>
+            )}
+            {notifications.push && browserPush === "on" && testResult === "received" && (
+              <div role="status" className="mt-3 rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-4 text-sm">
+                <p className="flex items-center gap-2 font-semibold text-emerald-700 dark:text-emerald-300">
+                  <CircleCheck size={17} aria-hidden />
+                  The test reached this browser.
+                </p>
+                <p className="mt-1.5 text-black/70 dark:text-white/70">
+                  If no popup appeared, your computer is hiding it. Check these, then send another test:
+                </p>
+                <ul className="mt-2 list-disc space-y-1 pl-5 text-black/70 dark:text-white/70">
+                  <li>Windows: Settings → System → Notifications: notifications on, your browser (Chrome / Edge) on, and Do not disturb off.</li>
+                  <li>Mac: System Settings → Notifications → your browser: Allow notifications, and Focus off.</li>
+                  <li>Browser: the lock icon next to the address → Notifications → Allow.</li>
+                  <li>Missed popups wait in the notification centre (Windows key + N on Windows).</li>
+                </ul>
+              </div>
+            )}
+            {notifications.push && browserPush === "on" && testResult === "missing" && (
+              <div role="alert" className="mt-3 rounded-xl border border-[#ff5870]/30 bg-[#ff5870]/10 p-4 text-sm">
+                <p className="flex items-center gap-2 font-semibold text-[#e0435a] dark:text-[#ff8a92]">
+                  <CircleX size={17} aria-hidden />
+                  The test didn&apos;t reach this browser.
+                </p>
+                <p className="mt-1.5 text-black/70 dark:text-white/70">
+                  Its push connection has probably gone stale, or another account signed in on this browser since.
+                  Reconnect it, then send another test. Private / incognito windows can&apos;t receive push.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => void reconnectPush()}
+                  disabled={isReconnecting}
+                  className="mt-3 inline-flex items-center gap-2 rounded-md bg-[#ff5870] px-4 py-2 text-sm font-semibold text-white hover:opacity-90 disabled:opacity-60"
+                >
+                  {isReconnecting ? <Loader2 size={16} className="animate-spin" /> : <RotateCw size={16} />}
+                  Reconnect this browser
                 </button>
               </div>
             )}

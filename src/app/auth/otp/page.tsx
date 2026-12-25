@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import AuthHomeLogo from "@/components/auth/AuthHomeLogo";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ClipboardEvent, type FormEvent, type KeyboardEvent } from "react";
@@ -221,19 +222,20 @@ export default function OtpPage() {
 
   return (
     <main className="min-h-screen overflow-hidden bg-[#111827]">
-      <div className="relative min-h-screen w-full overflow-hidden rounded-3xl">
+      <div className="relative min-h-screen w-full overflow-hidden md:rounded-3xl">
         <Image
           src="/assets/forgot-screen.jpeg"
           alt="Couple enjoying a city rooftop at night"
           fill
           priority
           sizes="100vw"
-          className="rounded-3xl object-cover"
+          className="object-cover md:rounded-3xl"
         />
 
         <div className="absolute inset-0 bg-black/10" />
+        <AuthHomeLogo />
 
-        <div className="relative z-10 flex min-h-screen items-center justify-center px-4 py-8 md:justify-end md:pr-[5%]">
+        <div className="relative z-10 flex min-h-screen items-center justify-center px-4 pt-20 pb-8 md:justify-end md:py-8 md:pr-[5%]">
           <div className="w-full max-w-sm rounded-2xl border border-white/20 bg-black/45 p-6 shadow-2xl backdrop-blur-xs">
             <div className="mb-3 flex justify-center">
               <Image

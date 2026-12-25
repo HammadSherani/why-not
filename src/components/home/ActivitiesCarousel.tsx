@@ -15,13 +15,13 @@ const activities = [
   { label: "Nightlife", icon: Music2, image: "/assets/website-images/h-6.png" },
 ];
 
-export default function ActivitiesCarousel() {
+/** `href`: where a tile leads, /discover for members (the admin is sent to the admin's Plans page). */
+export default function ActivitiesCarousel({ href = "/discover" }: { href?: string }) {
   return (
-    <div className="mx-auto mt-10 max-w-6xl">
+    <div data-stagger=".swiper-slide" className="mx-auto mt-10 max-w-6xl">
       <Swiper
         spaceBetween={20}
         slidesPerView={2.2}
-        loop
         grabCursor
         breakpoints={{
           640: { slidesPerView: 3.2 },
@@ -32,7 +32,7 @@ export default function ActivitiesCarousel() {
       >
         {activities.map(({ label, icon: Icon, image }) => (
           <SwiperSlide key={label}>
-            <Link href="/discover" className="group block text-left">
+            <Link href={href === "/discover" ? `/discover?category=${label.toUpperCase()}` : href} className="group block text-left">
               <div className="aspect-square overflow-hidden rounded-2xl">
                 <Image
                   src={image}

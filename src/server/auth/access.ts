@@ -56,14 +56,24 @@ export async function requireUser() {
 }
 
 /**
- * For every user feature (plans, discover, chat, requests, reports, blocks, profiles):
- * only verified users — and the admin — get through. Others get 403 KYC_REQUIRED with their step.
+ * For every user feature (plans, discover, chat, requests, reports, blocks, profiles): only verified
+ * members get through. The admin runs the platform from /admin and gets 403 ADMIN_NOT_ALLOWED: no
+ * creating or joining plans, no chats. Others get 403 KYC_REQUIRED with their step.
  */
 export async function requireVerifiedUser() {
   const user = await getCurrentUser();
   if (!user) return { response: await signedOutResponse() } as const;
   const step = onboardingStep(user);
-  if (step !== "DONE" && step !== "ADMIN") {
+  if (step === "ADMIN") {
+    return {
+      response: fail(
+        HTTP_STATUS.FORBIDDEN,
+        "Admins manage WhyNot? from the admin panel and can't create, join or chat about plans.",
+        { code: "ADMIN_NOT_ALLOWED" }
+      ),
+    } as const;
+  }
+  if (step !== "DONE") {
     return {
       response: fail(
         HTTP_STATUS.FORBIDDEN,

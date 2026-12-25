@@ -93,6 +93,19 @@ export interface PlanSummary {
   organizer: { id: string; firstName: string; avatar: Photo | null; verificationStatus: VerificationStatus };
 }
 
+/** A card in the home page's "Featured Plans": today's open plans. */
+export interface TodayPlan {
+  id: string;
+  title: string;
+  startsAt: string;
+  city: string;
+  organizerAge: number;
+  paymentSplit: PaymentSplit;
+  photo: string | null;
+  category: { key: string; name: string; icon: string };
+  hostName: string;
+}
+
 /** Organizer / matched participant view. */
 export interface PlanPrivate extends PlanSummary {
   venueName: string;
