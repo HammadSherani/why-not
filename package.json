@@ -12,6 +12,7 @@
     "prisma:push": "prisma db push",
     "prisma:studio": "prisma studio",
     "seed:admin": "node --env-file=.env scripts/seed-admin.mjs",
+    "seed:demo": "node --env-file=.env scripts/seed-demo.mjs",
     "seed": "node --env-file=.env scripts/seed.mjs"
   },
   "dependencies": {
