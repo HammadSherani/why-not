@@ -97,6 +97,8 @@ interface SwipeFeedback {
 export default function DiscoverPage() {
   const [plans, setPlans] = useState<PlanSummary[] | null>(null);
   const [isFetching, setIsFetching] = useState(true);
+  // The last load failed (network or server): show "try again" instead of an empty-deck message.
+  const [loadFailed, setLoadFailed] = useState(false);
   const [planIndex, setPlanIndex] = useState(0);
   const [isFilterOpen, setIsFilterOpen] = useState(false);
   const [isDetailsOpen, setIsDetailsOpen] = useState(false);
@@ -194,6 +196,7 @@ export default function DiscoverPage() {
     const result = await apiGet<PlanSummary[]>(`/api/discover?${query}`);
     if (requestId !== latestRequest.current) return;
     setIsFetching(false);
+    setLoadFailed(!result.success);
     if (!result.success) {
       toast.error(errorMessage(result));
       setPlans([]);
@@ -580,6 +583,8 @@ export default function DiscoverPage() {
                   />
                 ) : (
                   <EmptyDeck
+                    failed={loadFailed}
+                    onRetry={() => void loadPlans()}
                     hasFilters={selectedCategories.length > 0 || !!debouncedSearch || applied !== defaultFilters}
                     onReset={resetAllFilters}
                   />
@@ -956,12 +961,35 @@ function PlanDetailsModal({
 }
 
 function EmptyDeck({
+  failed,
+  onRetry,
   hasFilters,
   onReset,
 }: {
+  failed: boolean;
+  onRetry: () => void;
   hasFilters: boolean;
   onReset: () => void;
 }) {
+  if (failed) {
+    return (
+      <div
+        role="alert"
+        className="absolute left-1/2 top-1/2 flex h-[410px] w-64 -translate-x-1/2 -translate-y-1/2 flex-col items-center justify-center gap-3 rounded-2xl border border-dashed border-black/20 p-6 text-center dark:border-white/25 sm:h-[430px] sm:w-72"
+      >
+        <p className="text-base font-semibold">Couldn&apos;t load plans</p>
+        <p className="text-sm text-black/60 dark:text-white/60">Check your connection, then try again.</p>
+        <button
+          type="button"
+          onClick={onRetry}
+          className="mt-2 rounded-md bg-gradient-to-r from-[#ff5870] to-[#ff7651] px-4 py-2 text-sm font-semibold text-white hover:opacity-90"
+        >
+          Try again
+        </button>
+      </div>
+    );
+  }
+
   return (
     <div className="absolute left-1/2 top-1/2 flex h-[410px] w-64 -translate-x-1/2 -translate-y-1/2 flex-col items-center justify-center gap-3 rounded-2xl border border-dashed border-black/20 p-6 text-center dark:border-white/25 sm:h-[430px] sm:w-72">
       <p className="text-base font-semibold">No more plans right now</p>

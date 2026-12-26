@@ -19,6 +19,8 @@ const envSchema = z.object({
   SMTP_PASS: blank(z.string().optional()),
   RESEND_API_KEY: blank(z.string().optional()),
   MAIL_FROM: blank(z.string().optional()),
+  /** Where contact-form messages go. Falls back to the admin account's email. */
+  SUPPORT_EMAIL: blank(z.string().email().optional()),
 
   // Cloudinary (image uploads). Upload endpoints return 503 until these are set.
   CLOUDINARY_CLOUD_NAME: z.string().optional(),

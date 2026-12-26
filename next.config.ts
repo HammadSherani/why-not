@@ -47,6 +47,19 @@ const nextConfig: NextConfig = {
     return [
       { source: "/profile/legal", destination: "/legal/terms", permanent: false },
       { source: "/profile/privacy", destination: "/legal/privacy", permanent: false },
+      // Placeholder "coming soon" pages that now have real pages.
+      ...Object.entries({
+        "help-center": "/help",
+        "contact-support": "/contact?topic=support",
+        "safety-center": "/safety",
+        "community-guidelines": "/community-guidelines",
+        "report-a-user": "/report-a-user",
+        about: "/about",
+        partners: "/partners",
+        "contact-us": "/contact",
+        faqs: "/faqs",
+      }).map(([slug, destination]) => ({ source: `/coming-soon/${slug}`, destination, permanent: true })),
+      { source: "/coming-soon/:slug*", destination: "/help", permanent: false },
     ];
   },
 };

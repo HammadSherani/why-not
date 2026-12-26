@@ -23,8 +23,24 @@ const protectedPrefixes = [
 
 const matches = (path: string, prefix: string) => path === prefix || path.startsWith(`${prefix}/`);
 
+const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
+
 export async function proxy(req: NextRequest) {
   const path = req.nextUrl.pathname;
+
+  // CSRF defence in depth. The SameSite=Lax cookie already keeps other sites from acting as the
+  // user, but a cross-site POST still reached the API without it, got a 401 and that reply cleared
+  // the session cookie: any site could log a visitor out. Browsers mark such requests.
+  if (path.startsWith("/api/")) {
+    if (!SAFE_METHODS.has(req.method) && req.headers.get("sec-fetch-site") === "cross-site") {
+      return NextResponse.json(
+        { success: false, error: "Cross-site requests are not allowed.", code: "CROSS_SITE" },
+        { status: 403 },
+      );
+    }
+    return NextResponse.next();
+  }
+
   const session = await verifyToken(req.cookies.get(SESSION_COOKIE)?.value, "session");
 
   if (!session && protectedPrefixes.some((prefix) => matches(path, prefix))) {
@@ -38,6 +54,7 @@ export async function proxy(req: NextRequest) {
 
 export const config = {
   matcher: [
+    "/api/:path*",
     "/discover/:path*",
     "/chat/:path*",
     "/plan/:path*",

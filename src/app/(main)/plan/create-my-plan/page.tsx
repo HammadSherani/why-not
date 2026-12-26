@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useRef, useState, type ChangeEvent, type DragEvent, type FormEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ChangeEvent, type DragEvent, type FormEvent, type ReactNode } from "react";
 import toast from "react-hot-toast";
 import {
   CalendarDays,
@@ -563,6 +563,15 @@ function ReviewModal({
   onBack: () => void;
   onConfirm: () => void;
 }) {
+  // Escape goes back to the form, like the Back button (not while the plan is being published).
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !isPublishing) onBack();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [isPublishing, onBack]);
+
   return (
     <div
       role="presentation"

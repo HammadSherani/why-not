@@ -34,6 +34,16 @@ export default function PreferencesPage() {
   // The toggles wait for the saved settings (and the browser check) so they never flip after showing.
   const ready = me !== null && browserPush !== null;
 
+  // Escape closes the delete-account dialog, like its Cancel button (not while deleting).
+  useEffect(() => {
+    if (!isDeleteOpen) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !isDeleting) setIsDeleteOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [isDeleteOpen, isDeleting]);
+
   useEffect(() => {
     let active = true;
     const refresh = () => {

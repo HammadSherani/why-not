@@ -6,6 +6,8 @@ interface MailInput {
   subject: string;
   html: string;
   text: string;
+  /** Replies go here instead of the sender address (e.g. the contact form's visitor). */
+  replyTo?: string;
 }
 
 let smtp: Transporter | null = null;
@@ -27,7 +29,7 @@ function smtpTransport() {
  * Sends an email through SMTP if configured, otherwise Resend.
  * In development with neither configured it logs instead.
  */
-export async function sendMail({ to, subject, html, text }: MailInput) {
+export async function sendMail({ to, subject, html, text, replyTo }: MailInput) {
   if (env.SMTP_USER && env.SMTP_PASS) {
     await smtpTransport().sendMail({
       from: env.MAIL_FROM ?? `Why Not? <${env.SMTP_USER}>`,
@@ -35,20 +37,28 @@ export async function sendMail({ to, subject, html, text }: MailInput) {
       subject,
       html,
       text,
+      replyTo,
     });
     return;
   }
 
   if (!env.RESEND_API_KEY) {
     if (env.NODE_ENV === "production") throw new Error("No email provider configured (SMTP_USER/SMTP_PASS or RESEND_API_KEY)");
-    console.info(`\n[mail:dev] to=${to} subject="${subject}"\n${text}\n`);
+    console.info(`\n[mail:dev] to=${to}${replyTo ? ` reply-to=${replyTo}` : ""} subject="${subject}"\n${text}\n`);
     return;
   }
 
   const res = await fetch("https://api.resend.com/emails", {
     method: "POST",
     headers: { Authorization: `Bearer ${env.RESEND_API_KEY}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ from: env.MAIL_FROM ?? "Why Not? <onboarding@resend.dev>", to, subject, html, text }),
+    body: JSON.stringify({
+      from: env.MAIL_FROM ?? "Why Not? <onboarding@resend.dev>",
+      to,
+      subject,
+      html,
+      text,
+      ...(replyTo ? { reply_to: replyTo } : {}),
+    }),
   });
 
   if (!res.ok) {

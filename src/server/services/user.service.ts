@@ -153,13 +153,19 @@ export const userService = {
     if (rest.username && !(await userService.isUsernameAvailable(id, rest.username))) {
       throw new UsernameTakenError();
     }
-    const newPhotos = [...(avatar ? [avatar] : []), ...(photos ?? [])];
-    assertOwnImages(newPhotos, id, "profile");
-
     const before = await prisma.user.findUniqueOrThrow({
       where: { id },
       select: { avatar: true, photos: true, birthDate: true, verificationStatus: true },
     });
+    // Photos already on the profile are kept as they are (they may predate the signed upload flow,
+    // like the demo profiles); only photos added now must be the user's own uploads.
+    const onProfile = new Set(
+      [before.avatar, ...before.photos].filter(Boolean).map((photo) => `${photo!.publicId}|${photo!.url}`),
+    );
+    const newPhotos = [...(avatar ? [avatar] : []), ...(photos ?? [])].filter(
+      (photo) => !onProfile.has(`${photo.publicId}|${photo.url}`),
+    );
+    assertOwnImages(newPhotos, id, "profile");
     // The admin checked the age together with the selfie, so it can't change afterwards.
     const isReviewed = before.verificationStatus === "VERIFIED" || before.verificationStatus === "PENDING";
     if (rest.birthDate && before.birthDate && isReviewed) {

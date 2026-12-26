@@ -1,6 +1,6 @@
 # why-not
 
-Next.js 16 + TypeScript + Prisma + MongoDB starter, production-grade folder structure.
+WhyNot? — meet people over real plans. Next.js 16 + TypeScript + Prisma (MongoDB), custom JWT auth, Cloudinary uploads, email OTP, KYC selfie review and Firebase web push.
 
 ## Stack
 
@@ -34,6 +34,7 @@ Next.js 16 + TypeScript + Prisma + MongoDB starter, production-grade folder stru
 - `npm run prisma:generate` — regenerate Prisma client
 - `npm run prisma:push` — sync schema to MongoDB (no migrations for MongoDB)
 - `npm run prisma:studio` — open Prisma Studio
+- `npm run seed` / `npm run seed:demo` — admin + seed user / demo members and plans (see below)
 
 ## Folder structure
 

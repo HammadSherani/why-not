@@ -43,8 +43,15 @@ export const usernameSchema = z
 
 export const usernameQuerySchema = z.object({ username: usernameSchema });
 
+// A full URL, or a path on this site (built-in images such as the demo profiles). The services still
+// accept a photo only if it is the user's own Cloudinary upload or one already on their profile.
+const SITE_PATH = /^\/(?!\/)[\w./-]+$/;
+
 export const photoSchema = z.object({
-  url: z.string().url().max(500),
+  url: z
+    .string()
+    .max(500)
+    .refine((value) => SITE_PATH.test(value) || z.url({ protocol: /^https?$/ }).safeParse(value).success, { error: "Invalid URL" }),
   publicId: z.string().min(1).max(300),
 });
 

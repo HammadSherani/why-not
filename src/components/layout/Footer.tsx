@@ -1,6 +1,5 @@
 import Image from "next/image";
 import Link from "next/link";
-import { comingSoonHref } from "@/lib/coming-soon";
 
 // Landing-page sections use "/#id" so the links also work from other pages.
 // Activity links open Discover with that category already filtered.
@@ -21,11 +20,11 @@ const footerColumns = [
   {
     title: "Support",
     links: [
-      { label: "Help Center", href: comingSoonHref("help-center") },
-      { label: "Contact Support", href: comingSoonHref("contact-support") },
-      { label: "Safety Center", href: comingSoonHref("safety-center") },
-      { label: "Community Guidelines", href: comingSoonHref("community-guidelines") },
-      { label: "Report a User", href: comingSoonHref("report-a-user") },
+      { label: "Help Center", href: "/help" },
+      { label: "Contact Support", href: "/contact?topic=support" },
+      { label: "Safety Center", href: "/safety" },
+      { label: "Community Guidelines", href: "/community-guidelines" },
+      { label: "Report a User", href: "/report-a-user" },
       { label: "Manage Account", href: "/profile" },
     ],
   },
@@ -43,12 +42,11 @@ const footerColumns = [
   {
     title: "About",
     links: [
-      { label: "About WhyNot", href: comingSoonHref("about") },
+      { label: "About WhyNot", href: "/about" },
       { label: "Our Community", href: "/#community" },
-      { label: "Careers", href: comingSoonHref("careers") },
-      { label: "Partners", href: comingSoonHref("partners") },
-      { label: "Contact Us", href: comingSoonHref("contact-us") },
-      { label: "FAQs", href: comingSoonHref("faqs") },
+      { label: "Partners", href: "/partners" },
+      { label: "Contact Us", href: "/contact" },
+      { label: "FAQs", href: "/faqs" },
     ],
   },
 ];
@@ -58,7 +56,7 @@ const bottomLinks = [
   { label: "Terms of Service", href: "/legal/terms" },
   // The privacy policy has the cookies section.
   { label: "Cookie Policy", href: "/legal/privacy" },
-  { label: "Support", href: comingSoonHref("help-center") },
+  { label: "Support", href: "/help" },
 ];
 
 /** Member pages the admin can't use, swapped for the matching admin page. */

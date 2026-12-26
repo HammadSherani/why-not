@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Suspense, useCallback, useEffect, useState } from "react";
+import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import toast from "react-hot-toast";
 import { ArrowDownUp, BadgeCheck, CalendarDays, Clock3, Eye, MapPin, RotateCcw, Trash2, UserX, Users, type LucideIcon } from "lucide-react";
@@ -72,6 +72,8 @@ function UsersTable() {
   const query = useDebounce(search.trim(), 350);
   const [data, setData] = useState<AdminUsersPage | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  // Typing in search starts a request per keystroke; only the newest one may update the list.
+  const latest = useRef(0);
   const [deleting, setDeleting] = useState<AdminUserRow | null>(null);
 
   /** Filters, search and page live in the URL so the view survives a refresh and can be linked. */
@@ -99,10 +101,12 @@ function UsersTable() {
   }, [query, params, setParams]);
 
   const load = useCallback(async () => {
+    const requestId = ++latest.current;
     setIsLoading(true);
     const url = new URLSearchParams({ status, page: String(page), sort, joined: joinedWithin });
     if (query) url.set("q", query);
     const result = await apiGet<AdminUsersPage>(`/api/admin/users?${url}`);
+    if (requestId !== latest.current) return; // a newer request replaced this one
     setIsLoading(false);
     if (result.success) setData(result.data);
     else toast.error(errorMessage(result));
