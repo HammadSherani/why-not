@@ -1,5 +1,5 @@
 import { randomUUID } from "crypto";
-import type { OtpPurpose, User } from "@prisma/client";
+import { Prisma, type OtpPurpose, type User } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { hashPassword, verifyPassword } from "@/server/auth/password";
 import { signToken, verifyToken } from "@/server/auth/jwt";
@@ -83,7 +83,15 @@ export const authService = {
     if (existing) {
       await prisma.user.update({ where: { id: existing.id }, data });
     } else {
-      await prisma.user.create({ data: { ...data, email: input.email, notifications: {} } });
+      try {
+        await prisma.user.create({ data: { ...data, email: input.email, notifications: {} } });
+      } catch (error) {
+        // Two signups with the same email at once (double click, two tabs): the unique index lets one
+        // through. The other is treated as a retry of the same unverified signup.
+        if (!(error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002")) throw error;
+        const { count } = await prisma.user.updateMany({ where: { email: input.email, emailVerified: false }, data });
+        if (count === 0) throw new AuthError(409, "EMAIL_TAKEN", "An account with this email already exists. Please log in.");
+      }
     }
 
     // Submitting signup twice within the cooldown is fine: the code from the first attempt is still valid.
@@ -177,25 +185,42 @@ export const authService = {
     const blocked = blockedAccountError(user);
     if (blocked) throw blocked;
 
-    const updated = await prisma.user.update({
-      where: { id: user.id },
-      data: { passwordHash: await hashPassword(password), tokenVersion: { increment: 1 }, emailVerified: true },
-    });
+    const [updated] = await prisma.$transaction([
+      prisma.user.update({
+        where: { id: user.id },
+        data: { passwordHash: await hashPassword(password), tokenVersion: { increment: 1 }, emailVerified: true },
+      }),
+      // The logged-out devices stop getting push; this browser signs up again on its next visit.
+      prisma.pushDevice.deleteMany({ where: { userId: user.id } }),
+    ]);
     await createSession(updated);
     return { user: updated };
   },
 
-  async changePassword(user: User, currentPassword: string, newPassword: string) {
+  /** Ends every session of this user, on every device: sessions carry tokenVersion, so bumping it voids them. */
+  async logoutEverywhere(userId: string) {
+    // Signed-out devices should stop getting push notifications too.
+    await prisma.$transaction([
+      prisma.user.update({ where: { id: userId }, data: { tokenVersion: { increment: 1 } } }),
+      prisma.pushDevice.deleteMany({ where: { userId } }),
+    ]);
+  },
+
+  async changePassword(user: User, currentPassword: string, newPassword: string, keepPushFid?: string) {
     if (!(await verifyPassword(currentPassword, user.passwordHash))) {
       throw new AuthError(400, "INVALID_CREDENTIALS", "Current password is incorrect");
     }
     if (currentPassword === newPassword) {
       throw new AuthError(400, "SAME_PASSWORD", "Your new password must be different from the current one");
     }
-    const updated = await prisma.user.update({
-      where: { id: user.id },
-      data: { passwordHash: await hashPassword(newPassword), tokenVersion: { increment: 1 } },
-    });
+    const [updated] = await prisma.$transaction([
+      prisma.user.update({
+        where: { id: user.id },
+        data: { passwordHash: await hashPassword(newPassword), tokenVersion: { increment: 1 } },
+      }),
+      // The logged-out devices stop getting push; this browser keeps its own.
+      prisma.pushDevice.deleteMany({ where: { userId: user.id, ...(keepPushFid ? { fid: { not: keepPushFid } } : {}) } }),
+    ]);
     await createSession(updated); // keep this device signed in, others are logged out
   },
 };

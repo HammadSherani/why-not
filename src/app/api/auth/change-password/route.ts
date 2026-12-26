@@ -17,7 +17,7 @@ export async function POST(req: Request) {
   if (limited) return limited;
 
   try {
-    await authService.changePassword(user, data.currentPassword, data.newPassword);
+    await authService.changePassword(user, data.currentPassword, data.newPassword, data.keepPushFid);
     return ok({ changed: true });
   } catch (error) {
     return handleAuthError(error);

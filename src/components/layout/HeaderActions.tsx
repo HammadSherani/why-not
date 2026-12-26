@@ -111,9 +111,18 @@ export function useNotifications() {
 
 export function useLogOut() {
   const router = useRouter();
-  return useCallback(async () => {
-    await detachPush();
-    await apiPost("/api/auth/logout");
+  /** `everywhere` also ends the account's sessions on every other device; returns false if that failed. */
+  return useCallback(async (options?: { everywhere?: boolean }) => {
+    const everywhere = options?.everywhere === true;
+    if (everywhere) {
+      // The server removes every push device of the account; this only tidies up this browser.
+      const result = await apiPost("/api/auth/logout-all");
+      if (!result.success) return false;
+      await detachPush();
+    } else {
+      await detachPush();
+      await apiPost("/api/auth/logout");
+    }
     clearMeCache();
     try {
       for (let i = sessionStorage.length - 1; i >= 0; i--) {
@@ -127,6 +136,7 @@ export function useLogOut() {
     }
     router.replace("/auth/login");
     router.refresh();
+    return true;
   }, [router]);
 }
 

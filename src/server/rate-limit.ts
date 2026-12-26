@@ -47,6 +47,11 @@ export const rateRules = {
   todayPlansIp: { name: "today-plans-ip", limit: 60, windowMs: MINUTE, message: "Too many requests" },
   /** "Send test notification" in Preferences. */
   pushTest: { name: "push-test", limit: 5, windowMs: 15 * MINUTE, message: "Too many test notifications. Try again later." },
+  /**
+   * Not a block: the host hears about one person's request to one plan once per 6 hours, so
+   * withdrawing and asking again can't flood their bell and phone. Keyed by requester + plan.
+   */
+  requestNotify: { name: "request-notify", limit: 1, windowMs: 360 * MINUTE, message: "" },
 } satisfies Record<string, RateRule>;
 
 export interface RateResult {

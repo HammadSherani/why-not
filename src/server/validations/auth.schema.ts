@@ -39,8 +39,8 @@ export const signupSchema = z
 
 export const loginSchema = z.object({
   /** Email or username. */
-  identifier: z.string().trim().min(1, "Email or username is required"),
-  password: z.string().min(1, "Password is required"),
+  identifier: z.string().trim().min(1, "Email or username is required").max(254, "That email or username is too long"),
+  password: z.string().min(1, "Password is required").max(200, "That password is too long"),
   remember: z.boolean().optional(),
 });
 
@@ -54,7 +54,12 @@ export const forgotPasswordSchema = z.object({ email });
 
 export const resetPasswordSchema = z.object({ resetToken: z.string().min(1), password });
 
-export const changePasswordSchema = z.object({ currentPassword: z.string().min(1), newPassword: password });
+export const changePasswordSchema = z.object({
+  currentPassword: z.string().min(1),
+  newPassword: password,
+  /** This browser's push ID, so it keeps its notifications while the other devices lose theirs. */
+  keepPushFid: z.string().trim().max(512).regex(/^[\w:-]+$/).optional(),
+});
 
 export type SignupInput = z.infer<typeof signupSchema>;
 export type LoginInput = z.infer<typeof loginSchema>;

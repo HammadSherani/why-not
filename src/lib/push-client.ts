@@ -5,6 +5,15 @@ import { firebaseWebConfig as config } from "@/config/firebase";
 /** Browser side of web push (Firebase Cloud Messaging). Uses Firebase's default web push key. */
 const SW_URL = "/push-sw.js";
 const FID_KEY = "whynot:push-fid";
+
+/** This browser's push ID, if push is on here. */
+export function currentPushFid(): string | undefined {
+  try {
+    return localStorage.getItem(FID_KEY) ?? undefined;
+  } catch {
+    return undefined;
+  }
+}
 const SYNCED_KEY = "whynot:push-synced";
 export const PUSH_EVENT = "whynot:push";
 export const PUSH_STATUS_EVENT = "whynot:push-status";

@@ -14,7 +14,6 @@
 // Nothing outside the demo data is deleted. Photos are served from /public, nothing is uploaded.
 //
 // Reads from .env: DATABASE_URL, and DEMO_USER_PASSWORD (or SEED_USER_PASSWORD) as the demo login password.
-import { randomBytes } from "crypto";
 import bcrypt from "bcryptjs";
 import { PrismaClient } from "@prisma/client";
 
@@ -256,9 +255,6 @@ const FROM_SEED_USER = [
 const DECLINED_BY_MATCH = [{ plan: "zara-cowork", from: "ayse" }];
 
 // ---------- helpers ----------
-
-const newObjectId = () =>
-  Math.floor(Date.now() / 1000).toString(16).padStart(8, "0") + randomBytes(8).toString("hex");
 
 const ageOn = (birth, day) => {
   let age = day.getUTCFullYear() - birth.getUTCFullYear();

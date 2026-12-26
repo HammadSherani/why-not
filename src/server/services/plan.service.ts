@@ -9,6 +9,7 @@ import { isObjectId } from "@/server/errors";
 import { blockState, blockedUserIds } from "@/server/services/safety.service";
 import type { CreatePlanInput, DiscoverQuery, TodayPlansQuery } from "@/server/validations/plan.schema";
 import { containsText } from "@/server/text-match";
+import { hit, rateRules } from "@/server/rate-limit";
 
 export class PlanError extends Error {
   constructor(
@@ -384,7 +385,9 @@ export const planService = {
         data: { planId, requesterId, message: message || null },
         select: { id: true, status: true, createdAt: true, requester: { select: { firstName: true } } },
       });
-      await notificationService.createSafely({
+      // Asking again after a withdraw doesn't ping the host a second time; the request still shows on the plan.
+      const { allowed: notify } = await hit(rateRules.requestNotify, `${requesterId}:${planId}`).catch(() => ({ allowed: true }));
+      if (notify) await notificationService.createSafely({
         userId: plan.organizerId,
         type: "REQUEST_RECEIVED",
         title: "New join request",
@@ -567,18 +570,22 @@ export const planService = {
   /** Organizer cancels their plan; pending requests are declined. */
   async cancel(planId: string, organizerId: string) {
     if (!isObjectId(planId)) throw notFound();
-    const plan = await prisma.plan.findUnique({ where: { id: planId }, select: { organizerId: true, photos: true, status: true, title: true } });
-    if (!plan || plan.organizerId !== organizerId) throw notFound();
-    if (plan.status === "CANCELLED") return;
-    const [waiting, matches] = await Promise.all([
-      waitingRequests([planId]),
-      plan.status === "MATCHED" ? prisma.match.findMany({ where: { planId }, select: { id: true, participantId: true } }) : [],
-    ]);
-
-    await prisma.$transaction([
-      prisma.plan.update({ where: { id: planId }, data: { status: "CANCELLED" } }),
-      prisma.planRequest.updateMany({ where: { planId, status: "PENDING" }, data: { status: "REJECTED" } }),
-    ]);
+    // Cancelling while a request is being accepted makes MongoDB abort one transaction with a
+    // write conflict. Retrying re-reads the plan, so a match made meanwhile is told about the cancel.
+    let closed;
+    for (let attempt = 1; ; attempt++) {
+      try {
+        closed = await cancelOnce(planId, organizerId);
+        break;
+      } catch (error) {
+        const conflict = error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2034";
+        if (!conflict) throw error;
+        if (attempt === 5) throw new PlanError(409, "TRY_AGAIN", "Something changed while cancelling. Please try again.");
+        await new Promise((resolve) => setTimeout(resolve, attempt * (20 + Math.random() * 60)));
+      }
+    }
+    if (!closed) return;
+    const { plan, waiting, matches } = closed;
     await notifyPlansClosed(waiting);
     await Promise.all(
       matches.map((match) =>
@@ -655,6 +662,30 @@ export const planService = {
     });
   },
 };
+
+/**
+ * One attempt at cancelling a plan: marks it CANCELLED and declines its pending requests.
+ * Returns null when it was already cancelled, else what the caller needs to notify people.
+ */
+function cancelOnce(planId: string, organizerId: string) {
+  return prisma.$transaction(async (tx) => {
+    const plan = await tx.plan.findUnique({
+      where: { id: planId },
+      select: { organizerId: true, photos: true, status: true, title: true },
+    });
+    if (!plan || plan.organizerId !== organizerId) throw notFound();
+    if (plan.status === "CANCELLED") return null;
+    // Read inside the transaction, so a request accepted at the same moment is either
+    // in this snapshot or makes the transaction retry.
+    const [waiting, matches] = await Promise.all([
+      waitingRequests([planId], tx),
+      plan.status === "MATCHED" ? tx.match.findMany({ where: { planId }, select: { id: true, participantId: true } }) : [],
+    ]);
+    await tx.plan.update({ where: { id: planId }, data: { status: "CANCELLED" } });
+    await tx.planRequest.updateMany({ where: { planId, status: "PENDING" }, data: { status: "REJECTED" } });
+    return { plan, waiting, matches };
+  });
+}
 
 /** One attempt at accepting a request: creates the Match, marks the plan MATCHED, declines the rest. */
 function acceptOnce(requestId: string, organizerId: string) {

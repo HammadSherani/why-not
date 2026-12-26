@@ -1,3 +1,4 @@
+import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { notificationService } from "@/server/services/notification.service";
 
@@ -6,15 +7,21 @@ export interface WaitingRequest {
   title: string;
 }
 
-/** People waiting for an answer on these plans. Read this before closing them, then `notifyPlansClosed`. */
-export async function waitingRequests(planIds: string[]): Promise<WaitingRequest[]> {
+/**
+ * People waiting for an answer on these plans. Read this before closing them, then `notifyPlansClosed`.
+ * Pass `db` to read inside a transaction.
+ */
+export async function waitingRequests(
+  planIds: string[],
+  db: Prisma.TransactionClient = prisma
+): Promise<WaitingRequest[]> {
   if (planIds.length === 0) return [];
   const [requests, plans] = await Promise.all([
-    prisma.planRequest.findMany({
+    db.planRequest.findMany({
       where: { planId: { in: planIds }, status: "PENDING" },
       select: { requesterId: true, planId: true },
     }),
-    prisma.plan.findMany({ where: { id: { in: planIds } }, select: { id: true, title: true } }),
+    db.plan.findMany({ where: { id: { in: planIds } }, select: { id: true, title: true } }),
   ]);
   const titleOf = new Map(plans.map((plan) => [plan.id, plan.title]));
   return requests.map(({ requesterId, planId }) => ({ requesterId, title: titleOf.get(planId) ?? "A plan" }));

@@ -3,11 +3,13 @@
 import Image from "next/image";
 import { useEffect, useState, type ComponentProps, type FormEvent } from "react";
 import toast from "react-hot-toast";
-import { Eye, EyeOff, KeyRound, ShieldCheck, UserX } from "lucide-react";
+import { Eye, EyeOff, KeyRound, Loader2, LogOut, ShieldCheck, UserX } from "lucide-react";
 import SettingToggleRow from "@/components/ui/SettingToggleRow";
 import { Skeleton, SkeletonRegion } from "@/components/ui/Skeleton";
 import { ListRowsSkeleton } from "@/components/ui/page-skeletons";
 import { useMe } from "@/hooks/use-me";
+import { useLogOut } from "@/components/layout/HeaderActions";
+import { currentPushFid } from "@/lib/push-client";
 import { apiDelete, apiGet, apiPatch, apiPost, errorMessage } from "@/lib/api-client";
 import type { BlockedUser, Me } from "@/types";
 
@@ -37,6 +39,20 @@ export default function AccountSafetyPage() {
     };
   }, []);
   const [isUpdatingPassword, setIsUpdatingPassword] = useState(false);
+  const logOut = useLogOut();
+  const [isConfirmingLogout, setIsConfirmingLogout] = useState(false);
+  const [isLoggingOutAll, setIsLoggingOutAll] = useState(false);
+
+  async function handleLogoutEverywhere() {
+    setIsLoggingOutAll(true);
+    const done = await logOut({ everywhere: true });
+    if (!done) {
+      setIsLoggingOutAll(false);
+      toast.error("Couldn't log you out everywhere. Please try again.");
+      return;
+    }
+    toast.success("Logged out on all devices");
+  }
 
   async function handleUpdatePassword(event: FormEvent) {
     event.preventDefault();
@@ -54,7 +70,7 @@ export default function AccountSafetyPage() {
     }
 
     setIsUpdatingPassword(true);
-    const result = await apiPost("/api/auth/change-password", { currentPassword, newPassword });
+    const result = await apiPost("/api/auth/change-password", { currentPassword, newPassword, keepPushFid: currentPushFid() });
     setIsUpdatingPassword(false);
     if (!result.success) {
       toast.error(errorMessage(result));
@@ -144,6 +160,50 @@ export default function AccountSafetyPage() {
             <Skeleton className="h-[76px] rounded-xl" />
           </SkeletonRegion>
         )}
+      </div>
+      <div className="mt-3 rounded-xl border border-black/10 bg-white p-4 dark:border-white/10 dark:bg-[#111]">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-start gap-3">
+            <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-[#ff5870]/10 text-[#ff5870]">
+              <LogOut size={16} />
+            </span>
+            <div>
+              <p className="text-sm font-semibold">Log out of all devices</p>
+              <p className="mt-0.5 text-sm text-black/60 dark:text-white/60">
+                Signs you out everywhere, including this browser. Use it if you lost a phone or logged in on a shared computer.
+              </p>
+            </div>
+          </div>
+          {isConfirmingLogout ? (
+            <div className="flex shrink-0 gap-2">
+              <button
+                type="button"
+                onClick={() => setIsConfirmingLogout(false)}
+                disabled={isLoggingOutAll}
+                className="rounded-md border border-black/20 px-4 py-2 text-sm font-semibold hover:bg-black/5 disabled:opacity-60 dark:border-white/25 dark:hover:bg-white/10"
+              >
+                Keep me in
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleLogoutEverywhere()}
+                disabled={isLoggingOutAll}
+                className="inline-flex items-center gap-2 rounded-md bg-[#e5364f] px-4 py-2 text-sm font-semibold text-white hover:opacity-90 disabled:opacity-60"
+              >
+                {isLoggingOutAll && <Loader2 size={15} className="animate-spin" />}
+                Yes, log out everywhere
+              </button>
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setIsConfirmingLogout(true)}
+              className="shrink-0 rounded-md border border-[#e5364f]/50 px-4 py-2 text-sm font-semibold text-[#e5364f] hover:bg-[#e5364f]/10"
+            >
+              Log out everywhere
+            </button>
+          )}
+        </div>
       </div>
 
       <h2 className="mt-8 flex items-center gap-2 text-sm font-semibold text-[#ff5870]">
