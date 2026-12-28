@@ -56,7 +56,7 @@ export default function Header() {
   ];
 
   return (
-    <header className="relative flex items-center justify-between gap-4 px-6 py-6 sm:px-10 sm:py-8 lg:px-16 xl:px-24">
+    <header className="relative z-40 flex items-center justify-between gap-4 px-6 py-6 sm:px-10 sm:py-8 lg:px-16 xl:px-24">
       <Link href="/" aria-label="WhyNot home" className="shrink-0">
         <Image src="/assets/logo.png" alt="WhyNot" width={90} height={58} className="hidden h-auto w-16 dark:block" />
         <Image

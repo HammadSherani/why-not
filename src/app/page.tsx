@@ -152,7 +152,7 @@ export default async function Home() {
         {/* <div className="absolute inset-0 bg-gradient-to-r from-[#0b0620] via-[#0b0620]/70 to-transparent" /> */}
 
           <div className="relative z-10 flex flex-1 flex-col">
-            <header data-hero-header className="flex items-center justify-between gap-4 px-5 py-5 sm:px-8 sm:py-6 lg:px-12 xl:px-20">
+            <header data-hero-header className="relative z-40 flex items-center justify-between gap-4 px-5 py-5 sm:px-8 sm:py-6 lg:px-12 xl:px-20">
               <Link href="/" className="flex items-center gap-2">
                 <Image src="/assets/logo.png" alt="WhyNot" width={72} height={46} className="h-auto w-[52px]" />
               </Link>
