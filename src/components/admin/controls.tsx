@@ -316,7 +316,7 @@ export function AdminModal({
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        className={`animate-fade-up flex max-h-[calc(100vh-2rem)] w-full ${width} flex-col overflow-hidden rounded-2xl bg-white shadow-2xl dark:bg-[#161616]`}
+        className={`animate-fade-up flex max-h-[calc(100dvh-2rem)] w-full ${width} flex-col overflow-hidden rounded-2xl bg-white shadow-2xl dark:bg-[#161616]`}
       >
         <div className="flex items-start justify-between gap-4 border-b border-black/[0.06] px-5 py-4 dark:border-white/10">
           <div>

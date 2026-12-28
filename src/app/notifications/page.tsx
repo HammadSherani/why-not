@@ -53,7 +53,7 @@ export default function NotificationsPage() {
   const unread = items?.filter((item) => !item.readAt).length ?? 0;
 
   return (
-    <div className="min-h-screen bg-white text-black dark:bg-black dark:text-white">
+    <div className="min-h-dvh bg-white text-black dark:bg-black dark:text-white">
       <Header />
       <main className="mx-auto w-full max-w-2xl px-4 pb-16 pt-6 sm:px-6">
         <div className="flex items-end justify-between gap-4">

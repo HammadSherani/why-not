@@ -290,7 +290,7 @@ export default function AdminShell({
   const sidebarClass = "border-r border-black/[0.07] bg-white dark:border-white/10 dark:bg-[#0f0f0f]";
 
   return (
-    <div className="min-h-screen bg-[#f7f7f8] text-[#111] dark:bg-[#0a0a0a] dark:text-white">
+    <div className="min-h-dvh bg-[#f7f7f8] text-[#111] dark:bg-[#0a0a0a] dark:text-white">
       <aside className={`fixed inset-y-0 left-0 z-30 hidden w-60 lg:block ${sidebarClass}`}>
         <Sidebar pending={pending} />
       </aside>

@@ -46,7 +46,7 @@ export function DiscoverPageSkeleton() {
 
       <DiscoverCategoriesSkeleton />
 
-      <div className="mt-10 grid gap-12 lg:min-h-[calc(100vh-15rem)] lg:grid-cols-[0.85fr_1.15fr] lg:items-center xl:gap-20">
+      <div className="mt-10 grid gap-12 lg:min-h-[calc(100dvh-15rem)] lg:grid-cols-[0.85fr_1.15fr] lg:items-center xl:gap-20">
         <section className="space-y-4">
           <div className="h-9 w-72 max-w-full animate-pulse rounded-md bg-black/[0.08] dark:bg-white/10" />
           <div className="h-4 w-80 max-w-full animate-pulse rounded bg-black/[0.06] dark:bg-white/[0.08]" />

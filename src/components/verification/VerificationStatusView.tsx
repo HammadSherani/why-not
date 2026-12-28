@@ -55,7 +55,7 @@ function StatusView({ firstName, initial }: { firstName: string; initial: Verifi
   }, [state.status, refresh]);
 
   return (
-    <main className="min-h-screen bg-[#f4f4f5] text-[#202020]">
+    <main className="min-h-dvh bg-[#f4f4f5] text-[#202020]">
       <header className="flex items-center justify-between px-5 py-4 sm:px-8">
         <Link href="/" className="flex items-center gap-2">
           <Image src="/assets/logo-black.png" alt="WhyNot" width={64} height={41} className="h-auto w-12" />

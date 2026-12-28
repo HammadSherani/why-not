@@ -19,7 +19,7 @@ export default function StatusPage({
   children: React.ReactNode;
 }) {
   return (
-    <main className="flex min-h-screen flex-col items-center justify-center bg-white px-5 py-16 text-center text-black dark:bg-black dark:text-white">
+    <main className="flex min-h-dvh flex-col items-center justify-center bg-white px-5 py-16 text-center text-black dark:bg-black dark:text-white">
       <Image src="/assets/logo.png" alt="WhyNot" width={90} height={58} className="hidden h-auto w-16 dark:block" />
       <Image src="/assets/logo-black.png" alt="WhyNot" width={90} height={58} className="block h-auto w-16 dark:hidden" />
       {code && <p className="mt-8 text-6xl font-bold text-[#ff5870]">{code}</p>}

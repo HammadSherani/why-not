@@ -92,7 +92,7 @@ export default function SignupCard() {
   }
 
   return (
-    <div className="relative min-h-screen w-full overflow-hidden md:rounded-3xl">
+    <div className="relative min-h-dvh w-full overflow-hidden md:rounded-3xl">
       {/* Background image */}
       <Image
         src="/assets/sign-up.jpeg"
@@ -107,7 +107,7 @@ export default function SignupCard() {
       <AuthHomeLogo />
 
       {/* Card wrapper - positioned right on desktop, centered on mobile */}
-      <div className="relative z-10 flex min-h-screen items-center justify-center px-4 pt-14 md:justify-end md:pt-0 md:pr-24">
+      <div className="relative z-10 flex min-h-dvh items-center justify-center px-4 pt-14 md:justify-end md:pt-0 md:pr-24">
         <div className="my-6 w-full max-w-sm rounded-2xl border border-white/20 bg-white/[0.08] p-5 backdrop-blur-xl shadow-2xl">
           {/* Logo */}
           <div className="mb-3 flex justify-center">

@@ -12,7 +12,7 @@ const nav = [
 /** Public help, safety and company pages (linked from the footer). */
 export default function InfoLayout({ children }: { children: React.ReactNode }) {
   return (
-    <div className="flex min-h-screen flex-col bg-white text-black dark:bg-black dark:text-white">
+    <div className="flex min-h-dvh flex-col bg-white text-black dark:bg-black dark:text-white">
       <header className="flex items-center justify-between gap-4 px-6 py-6 sm:px-10 sm:py-8 lg:px-16 xl:px-24">
         <Link href="/" aria-label="WhyNot home" className="shrink-0">
           <Image src="/assets/logo.png" alt="WhyNot" width={90} height={58} className="hidden h-auto w-16 dark:block" />

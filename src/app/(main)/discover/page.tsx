@@ -484,7 +484,7 @@ export default function DiscoverPage() {
           </div>
         )}
 
-        <div id="discover" className="mt-4 grid gap-10 lg:mt-10 lg:gap-12 lg:min-h-[calc(100vh-15rem)] lg:grid-cols-[0.85fr_1.15fr] lg:items-center xl:gap-20">
+        <div id="discover" className="mt-4 grid gap-10 lg:mt-10 lg:gap-12 lg:min-h-[calc(100dvh-15rem)] lg:grid-cols-[0.85fr_1.15fr] lg:items-center xl:gap-20">
           {/* Phones: the plans come first, the how-to below them. */}
           <section className="order-2 lg:order-1">
             <h1 className="text-3xl font-semibold sm:text-4xl">Simple Swipe-Based Discovery</h1>
@@ -630,7 +630,7 @@ export default function DiscoverPage() {
             aria-modal="true"
             aria-labelledby="filter-title"
             onMouseDown={(event) => event.stopPropagation()}
-            className="animate-fade-up flex max-h-[92vh] w-full max-w-[560px] flex-col overflow-hidden rounded-t-2xl border border-black/10 bg-white text-black shadow-2xl dark:border-white/15 dark:bg-[#0b0b0b] dark:text-white sm:max-h-[calc(100vh-2rem)] sm:rounded-2xl"
+            className="animate-fade-up flex max-h-[92dvh] w-full max-w-[560px] flex-col overflow-hidden rounded-t-2xl border border-black/10 bg-white text-black shadow-2xl dark:border-white/15 dark:bg-[#0b0b0b] dark:text-white sm:max-h-[calc(100dvh-2rem)] sm:rounded-2xl"
           >
             {/* Header stays put; only the options scroll. */}
             <div className="flex items-start justify-between gap-4 border-b border-black/10 px-5 py-4 dark:border-white/10 sm:px-6">
@@ -862,7 +862,7 @@ function PlanDetailsModal({
         aria-modal="true"
         aria-labelledby="plan-details-title"
         onMouseDown={(event) => event.stopPropagation()}
-        className={`max-h-[calc(100vh-2rem)] w-full max-w-[540px] overflow-y-auto rounded-xl border border-[#ff5870] bg-white p-5 text-black shadow-2xl transition-all duration-250 ease-out dark:bg-[#050505] dark:text-white sm:p-6 ${
+        className={`max-h-[calc(100dvh-2rem)] w-full max-w-[540px] overflow-y-auto rounded-xl border border-[#ff5870] bg-white p-5 text-black shadow-2xl transition-all duration-250 ease-out dark:bg-[#050505] dark:text-white sm:p-6 ${
           visible ? "translate-y-0 scale-100 opacity-100" : "translate-y-3 scale-95 opacity-0"
         }`}
       >

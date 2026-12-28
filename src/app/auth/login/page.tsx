@@ -74,8 +74,8 @@ function LoginForm() {
   }
 
   return (
-    <main className="min-h-screen overflow-hidden bg-[#111827]">
-      <div className="relative min-h-screen w-full overflow-hidden md:rounded-3xl">
+    <main className="min-h-dvh overflow-hidden bg-[#111827]">
+      <div className="relative min-h-dvh w-full overflow-hidden md:rounded-3xl">
         <Image
           src="/assets/login.jpeg"
           alt="Mountain sunset background"
@@ -87,7 +87,7 @@ function LoginForm() {
         <div className="absolute inset-0 bg-black/35" />
         <AuthHomeLogo />
 
-        <div className="relative z-10 flex min-h-screen items-center justify-center px-4 pt-20 pb-6 md:justify-end md:py-6 md:pr-[6%]">
+        <div className="relative z-10 flex min-h-dvh items-center justify-center px-4 pt-20 pb-6 md:justify-end md:py-6 md:pr-[6%]">
           <div className="w-full max-w-sm rounded-2xl border border-white/20 bg-white/[0.08] p-6 shadow-2xl backdrop-blur-xl">
             <div className="mb-3 flex justify-center">
               <Image

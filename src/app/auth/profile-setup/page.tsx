@@ -190,7 +190,7 @@ function ProfileSetupForm({ me, onSaved }: { me: Me; onSaved: (me: Me) => void }
   const usernameInvalid = usernameBlocked && (usernameStatus.state === "taken" || showUsernameInvalid);
 
   return (
-    <main className="min-h-screen bg-[#d0d0d0] px-3 py-6 sm:px-6 sm:py-10">
+    <main className="min-h-dvh bg-[#d0d0d0] px-3 py-6 sm:px-6 sm:py-10">
       <div className="animate-fade-up mx-auto w-full max-w-3xl rounded-xl bg-white p-5 shadow-sm sm:p-8">
         <div className="flex items-center justify-between text-[11px] font-medium text-[#303030]">
           <span>Step 1</span>

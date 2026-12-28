@@ -10,7 +10,7 @@ const Bar = ({ className }: { className: string }) => (
  */
 export default function SetupSkeleton({ wide = false }: { wide?: boolean }) {
   return (
-    <main className="min-h-screen bg-[#d0d0d0] px-3 py-6 sm:px-6 sm:py-10" aria-busy="true">
+    <main className="min-h-dvh bg-[#d0d0d0] px-3 py-6 sm:px-6 sm:py-10" aria-busy="true">
       <div
         className={`mx-auto w-full rounded-xl bg-white p-5 shadow-sm sm:p-8 ${wide ? "max-w-5xl" : "max-w-3xl"}`}
       >

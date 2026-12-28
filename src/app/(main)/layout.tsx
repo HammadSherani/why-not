@@ -19,7 +19,7 @@ export default async function MainLayout({ children }: { children: React.ReactNo
   if (step !== "DONE") redirect(pathForStep(step));
 
   return (
-    <div className="min-h-screen overflow-x-hidden bg-white text-black dark:bg-black dark:text-white">
+    <div className="min-h-dvh overflow-x-hidden bg-white text-black dark:bg-black dark:text-white">
       <Header />
       {children}
       <MatchCelebration />

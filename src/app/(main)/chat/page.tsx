@@ -228,6 +228,16 @@ function Chat() {
   const selected = conversations?.find((conversation) => conversation.id === selectedId) ?? null;
   const messages = selectedId ? messagesByMatch[selectedId] : undefined;
 
+  // On phones an open chat fills the screen: keep the page behind it from scrolling.
+  useEffect(() => {
+    if (!selectedId || !window.matchMedia("(max-width: 767px)").matches) return;
+    const { overflow } = document.body.style;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = overflow;
+    };
+  }, [selectedId]);
+
   // Keep the newest message in view.
   useEffect(() => {
     const element = scrollRef.current;
@@ -393,7 +403,13 @@ function Chat() {
   return (
     <>
     <div className="w-full px-3 pb-6 sm:px-10 sm:pb-12 lg:px-16 xl:px-24">
-      <div className="flex h-[calc(100dvh-9rem)] min-h-[420px] overflow-hidden md:h-[640px] rounded-xl border border-black/10 bg-white dark:border-white/10 dark:bg-[#0d0d0d]">
+      <div
+        className={`flex overflow-hidden bg-white dark:bg-[#0d0d0d] md:static md:z-auto md:h-[640px] md:min-h-0 md:rounded-xl md:border md:border-black/10 md:dark:border-white/10 ${
+          selected
+            ? "fixed inset-0 z-40 h-dvh"
+            : "h-[calc(100dvh-9rem)] min-h-[420px] rounded-xl border border-black/10 dark:border-white/10"
+        }`}
+      >
         <aside
           className={`w-full shrink-0 flex-col border-black/10 md:flex md:max-w-[300px] md:border-r dark:border-white/10 ${
             selected ? "hidden" : "flex"
@@ -438,7 +454,7 @@ function Chat() {
             </div>
           </div>
 
-          <div className="flex-1 space-y-1 overflow-y-auto px-2 pb-2">
+          <div className="flex-1 space-y-1 overflow-y-auto overscroll-contain px-2 pb-2">
             {visibleConversations.length === 0 && (
               <p className="px-2 py-6 text-center text-xs text-black/60 dark:text-white/60">No chats match.</p>
             )}
@@ -566,7 +582,7 @@ function Chat() {
 
             <PlanBanner conversation={selected} categoryLabel={categories.label(selected.plan.category)} />
 
-            <div ref={scrollRef} className="flex-1 space-y-4 overflow-y-auto p-3 sm:p-4">
+            <div ref={scrollRef} className="flex-1 space-y-4 overflow-y-auto overscroll-contain p-3 sm:p-4">
               {messages === undefined && <MessagesSkeleton />}
               {messages?.length === 0 && (
                 <p className="py-10 text-center text-sm text-black/60 dark:text-white/60">
@@ -742,7 +758,7 @@ function Chat() {
                 </button>
               </div>
             ) : (
-            <form onSubmit={handleSend} className="flex items-center gap-2 border-t border-black/10 p-3 sm:gap-3 sm:p-4 dark:border-white/10">
+            <form onSubmit={handleSend} className="flex items-center gap-2 border-t border-black/10 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:gap-3 sm:p-4 dark:border-white/10">
               <div className="flex h-11 min-w-0 flex-1 items-center rounded-full border border-black/15 px-4 dark:border-white/15">
                 <input
                   value={draft}

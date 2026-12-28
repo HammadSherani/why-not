@@ -24,7 +24,7 @@ export default function VerifyIdentityPage() {
   if (!me || needsBasics || needsAvatar) return <SetupSkeleton wide />;
 
   return (
-    <main className="min-h-screen bg-[#d0d0d0] px-3 py-6 sm:px-6 sm:py-10">
+    <main className="min-h-dvh bg-[#d0d0d0] px-3 py-6 sm:px-6 sm:py-10">
       <div className="animate-fade-up mx-auto w-full max-w-5xl rounded-2xl bg-white p-5 shadow-sm sm:p-9">
         <button
           type="button"

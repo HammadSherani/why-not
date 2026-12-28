@@ -14,7 +14,7 @@ export default async function AccountInactivePage() {
   const user = await getDeactivatedUser();
 
   return (
-    <main className="relative flex min-h-screen items-center justify-center overflow-hidden bg-black px-5 py-16 text-white">
+    <main className="relative flex min-h-dvh items-center justify-center overflow-hidden bg-black px-5 py-16 text-white">
       <div
         aria-hidden="true"
         className="pointer-events-none absolute -top-40 left-1/2 size-[36rem] -translate-x-1/2 rounded-full bg-[#ff5870]/15 blur-3xl"

@@ -140,7 +140,7 @@ export default async function Home() {
 
   return (
     <LandingAnimations>
-      <div className="relative isolate flex min-h-screen flex-col overflow-hidden bg-[#0b0620] text-white">
+      <div className="relative isolate flex min-h-dvh flex-col overflow-hidden bg-[#0b0620] text-white">
         <Image
           src="/assets/website-images/01.png"
           alt="Friends watching the sunset over the city skyline"
