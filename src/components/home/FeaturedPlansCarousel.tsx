@@ -118,7 +118,7 @@ export default function FeaturedPlansCarousel({ viewer }: { viewer: "guest" | "m
         <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
           <Link
             href={signedIn ? "/plan/create-my-plan" : "/auth/sign-up"}
-            className="inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-[#ff5870] to-[#ff7651] px-5 py-2.5 text-sm font-semibold text-white transition hover:opacity-90"
+            className="inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-[#ff5870] to-[#ff7651] px-5 py-2.5 text-sm font-semibold text-white shadow-lg shadow-[#ff5870]/25 transition duration-300 hover:-translate-y-0.5 hover:shadow-xl hover:shadow-[#ff5870]/40 hover:brightness-110 active:translate-y-0 active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#ff5870]"
           >
             <CalendarPlus size={16} aria-hidden />
             Create a plan
@@ -200,7 +200,7 @@ export default function FeaturedPlansCarousel({ viewer }: { viewer: "guest" | "m
                 {viewer !== "admin" && (
                 <Link
                   href={signedIn ? `/discover?category=${encodeURIComponent(plan.category.key)}` : "/auth/sign-up"}
-                  className="mt-auto flex items-center justify-center gap-2 rounded-full bg-gradient-to-r from-[#ff5870] to-[#ff7651] py-3 text-sm font-semibold text-white transition hover:opacity-90"
+                  className="mt-auto flex items-center justify-center gap-2 rounded-full bg-gradient-to-r from-[#ff5870] to-[#ff7651] py-3 text-sm font-semibold text-white shadow-lg shadow-[#ff5870]/25 transition duration-300 hover:-translate-y-0.5 hover:shadow-xl hover:shadow-[#ff5870]/40 hover:brightness-110 active:translate-y-0 active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#ff5870]"
                 >
                   {signedIn ? "View in Discover" : "Join for Free"}
                   <ArrowUpRight size={15} aria-hidden />
