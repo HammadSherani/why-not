@@ -75,14 +75,14 @@ export default function CreatePasswordPage() {
 
   return (
     <main className="min-h-dvh overflow-hidden bg-[#111827]">
-      <div className="relative min-h-dvh w-full overflow-hidden md:rounded-3xl">
+      <div className="relative min-h-dvh w-full overflow-hidden">
         <Image
           src="/assets/create-password.jpeg"
           alt="Couple sitting beside a lake at sunset"
           fill
           priority
           sizes="100vw"
-          className="object-cover md:rounded-3xl"
+          className="object-cover"
         />
 
         <div className="absolute inset-0 bg-black/10" />

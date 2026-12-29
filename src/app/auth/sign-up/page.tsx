@@ -92,7 +92,7 @@ export default function SignupCard() {
   }
 
   return (
-    <div className="relative min-h-dvh w-full overflow-hidden md:rounded-3xl">
+    <div className="relative min-h-dvh w-full overflow-hidden">
       {/* Background image */}
       <Image
         src="/assets/sign-up.jpeg"

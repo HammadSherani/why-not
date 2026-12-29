@@ -249,3 +249,8 @@ select.profile-input {
 html:has(.gsap-pending) {
   scroll-behavior: smooth;
 }
+
+/* Anchor jumps on the landing page stop below its fixed header (the variable is only set there). */
+html {
+  scroll-padding-top: var(--landing-header-h, 0px);
+}

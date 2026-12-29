@@ -4,6 +4,7 @@ import { Icon as IconifyIcon } from "@iconify/react";
 import ActivitiesCarousel from "@/components/home/ActivitiesCarousel";
 import FeaturedPlansCarousel from "@/components/home/FeaturedPlansCarousel";
 import LandingAnimations from "@/components/home/LandingAnimations";
+import LandingHeader from "@/components/home/LandingHeader";
 import Footer from "@/components/layout/Footer";
 import LandingAccountActions from "@/components/layout/LandingAccountActions";
 import ThemeToggleButton from "@/components/theme/ThemeToggleButton";
@@ -140,19 +141,7 @@ export default async function Home() {
 
   return (
     <LandingAnimations>
-      <div className="relative isolate flex min-h-dvh flex-col overflow-hidden bg-[#0b0620] text-white">
-        <Image
-          src="/assets/website-images/01.png"
-          alt="Friends watching the sunset over the city skyline"
-          fill
-          priority
-          data-parallax
-          className="object-cover will-change-transform"
-        />
-        {/* <div className="absolute inset-0 bg-gradient-to-r from-[#0b0620] via-[#0b0620]/70 to-transparent" /> */}
-
-          <div className="relative z-10 flex flex-1 flex-col">
-            <header data-hero-header className="relative z-40 flex items-center justify-between gap-4 px-5 py-5 sm:px-8 sm:py-6 lg:px-12 xl:px-20">
+      <LandingHeader>
               <Link href="/" className="flex items-center gap-2">
                 <Image src="/assets/logo.png" alt="WhyNot" width={72} height={46} className="h-auto w-[52px]" />
               </Link>
@@ -188,7 +177,19 @@ export default async function Home() {
                   </Link>
                 </div>
               )}
-            </header>
+            </LandingHeader>
+      <div className="relative isolate flex min-h-dvh flex-col overflow-hidden bg-[#0b0620] text-white">
+        <Image
+          src="/assets/website-images/01.png"
+          alt="Friends watching the sunset over the city skyline"
+          fill
+          priority
+          data-parallax
+          className="object-cover will-change-transform"
+        />
+        {/* <div className="absolute inset-0 bg-gradient-to-r from-[#0b0620] via-[#0b0620]/70 to-transparent" /> */}
+
+          <div className="relative z-10 flex flex-1 flex-col pt-[var(--landing-header-h,80px)]">
 
             {(step === "PROFILE" || step === "KYC") && <VerificationBanner status={step} />}
             {verification && (verification.status === "PENDING" || verification.status === "REJECTED") && (

@@ -75,13 +75,13 @@ function LoginForm() {
 
   return (
     <main className="min-h-dvh overflow-hidden bg-[#111827]">
-      <div className="relative min-h-dvh w-full overflow-hidden md:rounded-3xl">
+      <div className="relative min-h-dvh w-full overflow-hidden">
         <Image
           src="/assets/login.jpeg"
           alt="Mountain sunset background"
           fill
           priority
-          className="object-cover md:rounded-3xl"
+          className="object-cover"
         />
 
         <div className="absolute inset-0 bg-black/35" />

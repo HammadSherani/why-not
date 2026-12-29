@@ -288,7 +288,7 @@ export default function HeaderActions({
     <div className="flex items-center gap-1 sm:gap-1.5">
       {/* Notifications (members only: the admin has no member notifications page) */}
       {me?.role !== "ADMIN" && (
-      <div ref={notificationsRef} className="relative">
+      <div ref={notificationsRef} className="sm:relative">
         <button
           type="button"
           aria-label={unread ? `Notifications, ${unread} unread` : "Notifications"}
@@ -305,7 +305,7 @@ export default function HeaderActions({
         </button>
 
         {open === "notifications" && (
-          <div className={`${panelClass} w-[22rem] max-w-[calc(100vw-1.5rem)]`}>
+          <div className={`${panelClass} max-sm:inset-x-3 max-sm:mt-0 sm:w-[22rem] sm:max-w-[calc(100vw-1.5rem)]`}>
             <div className="flex items-center justify-between px-4 py-3">
               <p className="text-sm font-semibold">
                 Notifications

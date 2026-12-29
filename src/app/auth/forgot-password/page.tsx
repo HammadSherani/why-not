@@ -40,14 +40,14 @@ export default function ForgotPasswordPage() {
 
   return (
     <main className="min-h-dvh overflow-hidden bg-[#111827]">
-      <div className="relative min-h-dvh w-full overflow-hidden md:rounded-3xl">
+      <div className="relative min-h-dvh w-full overflow-hidden">
         <Image
           src="/assets/forgot-screen.jpeg"
           alt="Couple walking through a rainy city street"
           fill
           priority
           sizes="100vw"
-          className="object-cover md:rounded-3xl"
+          className="object-cover"
         />
 
         <div className="absolute inset-0 bg-black/10" />
