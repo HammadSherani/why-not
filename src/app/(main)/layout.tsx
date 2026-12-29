@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import Header from "@/components/layout/Header";
 import MatchCelebration from "@/components/plans/MatchCelebration";
+import PushNudge from "@/components/layout/PushNudge";
 import { pathForStep } from "@/lib/kyc";
 import { onboardingStep } from "@/server/auth/access";
 import { getCurrentUser, signedOutPath } from "@/server/auth/session";
@@ -23,6 +24,7 @@ export default async function MainLayout({ children }: { children: React.ReactNo
       <Header />
       {children}
       <MatchCelebration />
+      <PushNudge />
     </div>
   );
 }
